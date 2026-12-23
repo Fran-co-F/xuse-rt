@@ -1,0 +1,5 @@
+build/
+manifiesto
+corromper
+*.o
+*.tsv
