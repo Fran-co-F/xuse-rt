@@ -47,6 +47,7 @@ typedef struct {
     int32_t imagen;          /* +0x1a0 */
     int32_t x, y;            /* +0x184, +0x188 */
     uint32_t orden;          /* +0x194, 24 bits */
+    uint32_t sec;            /* turno de creacion: a igual orden de dibujo, la mas nueva va encima. Lo pone capa_tomar */
     uint8_t mezcla;          /* +0x180 & 0x30 */
     int32_t voz_sinc, voz_id; /* modulo 1 (VoiceSyncParts), op 0x90; -1 si no hay */
     uint8_t filtro, filtro_modo; uint16_t filtro_v; uint8_t filtro_param[28];  /* op 0x70; copiados: el pool muere al cambiar de escena */
@@ -62,6 +63,7 @@ typedef struct {
     int32_t ventana;         /* +0x6c */
     struct { int32_t escena; uint32_t offset; } pila[MAX_PILA];  /* +0x1e6, +0x236 */
     int32_t n_pila;          /* +0x286 */
+    uint32_t capa_sec;       /* contador de Capa.sec */
     Capa capas[N_CAPAS];     /* +0x28c; en el original, lista enlazada por id */
     struct {                 /* +0x4a8 */
         uint32_t banderas;   /* +0x04 */
@@ -135,6 +137,7 @@ const uint8_t *pool_leer(Motor *m, int32_t off, size_t n);  /* NULL y log si no 
 /* capas.c */
 Capa *capa_ver(Motor *m, uint32_t id);                   /* NULL si no esta */
 Capa *capa_tomar(Motor *m, uint32_t id);                 /* 0x4109a0: la deja vacia y activa, exista o no; NULL si no hay lugar */
+void capa_al_frente(Motor *m, Capa *c);                  /* 0x40a530: al reusar una capa pasa detras de las de su mismo orden */
 void capa_quitar(Motor *m, uint32_t id);                 /* 0x410f50 */
 void capas_quitar(Motor *m, uint32_t base, uint32_t n);  /* base + 1 .. base + n */
 void fondo_vacio(Motor *m);                              /* 0x421e90(0) -> 0x412fe0 */

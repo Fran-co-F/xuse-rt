@@ -1,13 +1,18 @@
 /* comparar_traza.c - ejecuta nuestro interprete contra la traza del original (grabar.py), llamada por llamada.
- *   comparar_traza CDFiles TRAZA.trz... [-v N]
+ *   comparar_traza CDFiles TRAZA.trz... [-v N] [-f HD]
+ * Con -f, ademas, cada cuadro de TRAZA.trz.fot (grabar.py --fotos) se compara con lo que compone src/pantalla.c desde nuestro estado.
  * Por cada llamada a la tarea del guion compara: valor devuelto, escena, PC, pila, skip/auto/corte y si hay transicion; al terminar
  * cada op, ademas, las capas y las variables. La entrada y el dt de cada cuadro son los de la traza. Tras cada op el estado se
  * iguala al del original, asi una diferencia no arrastra a las siguientes. Las ops sin implementar solo copian el estado.
- * No compara: cuanto tarda en escribirse el texto (se toma de la traza), dibujo ni sonido. Solo imprime numeros. */
+ * No compara: cuanto tarda en escribirse el texto (se toma de la traza) ni sonido. Solo imprime numeros. */
+#include "../../src/filtro.h"
 #include "../../src/ops.h"
+#include "../../src/pantalla.h"
+#include "fotos.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <zlib.h>
 
 typedef struct { uint32_t cuadro, tarea, accion, ret, sig, sig2, escena, pc, escena2, pc2, flags, flanco, n_pila, trans, texto, extra; } Reg;
 _Static_assert(sizeof(Reg) == 64, "registro");
@@ -128,24 +133,74 @@ static int guia(Motor *m, Tarea *t) {
     return R_CUADRO;
 }
 
-static int comparar(void) {
-    static const Salida s = { NULL, nada_sonar, nada_callar, nada_suena, nada_texto, listo, nada, nada_ventana, nada_fuente, nada_trans, nada_nivel };
+/* ---------- cuadros (-f) ---------- */
+static const char *hd; static Pantalla pant; static uint32_t foto[INI + 2 * N_PX]; static long fotos, f_iguales, f_malas, f_tapadas, f_ajenas; static double f_vistos, f_distintos;
+static int det_fotos;
+/* lo que hay que ignorar de una foto: lo que dibujaron tareas o modulos que todavia no hacemos */
+static uint8_t tapa_antes[N_PX];                          /* la de la foto anterior: lo que faltaba tambien esta en la imagen que captura un fundido */
+static void tapar_lo_que_falta(void) {
+    bool funde = false; memset(tapa, 0, N_PX);
+    for (uint32_t i = 0, n = foto[3] > TAREAS ? TAREAS : foto[3]; i < n; i++) {
+        const uint32_t *q = foto + CAB + i * 32; const int32_t *r = (const int32_t *)q + 3; int32_t img = (int32_t)q[17]; uint32_t mods = q[7]; int t = 1;
+        if (q[0] == 0x442b40) { funde = true; if (!q[7]) memset(tapa, 0, N_PX); continue; }
+        if (q[0] == 0x486d00 && (r[2] < r[0] || r[3] < r[1])) continue;
+        if (q[0] != 0x40f750) { tapar(r, 1); continue; }
+        if (mods == 1 && q[23] == 0x50581c && !q[25]) mods = 0;
+        while (t < 14 && VT[t] != q[23]) t++;
+        if (img < 0 && mods == 1 && (t <= FILTRO_MONOCROMO || t == FILTRO_COLOR || t == FILTRO_BRILLO_INV)) continue;
+        if (img == 6 * BANCO && mods == 1 && t == FILTRO_COLOR) { tapar(r, 0); continue; }
+        if (mods || (img / BANCO != 1 && img / BANCO != 2) || q[19] != 100 || q[20] != 100 || q[21] != 0x1000000 || q[22] & 255) { tapar(r, 1); continue; }
+        for (int k = 0; k < PANT_CACHE; k++) if (pant.img[k].uso && pant.img[k].n == img && pant.img[k].ok && !pant.img[k].s.alfa) tapar(r, 0);
+    }
+    if (funde) for (int i = 0; i < N_PX; i++) tapa[i] |= tapa_antes[i];
+    memcpy(tapa_antes, tapa, N_PX);
+}
+static void comparar_foto(void) {
+    fotos++; if (trans_ajena) { f_ajenas++; return; }
+    tapar_lo_que_falta(); long v = 0, d = 0; int maxd = 0;
+    for (int i = 0; i < N_PX; i++) if (!tapa[i]) {
+        v++; uint32_t a = pant.cuadro.px[i], b = foto[INI + i]; if (!((a ^ b) & 0xffffff)) continue;
+        d++; for (int k = 0; k < 24; k += 8) { int e = abs((int)(a >> k & 255) - (int)(b >> k & 255)); if (e > maxd) maxd = e; }
+    }
+    f_vistos += (double)v; f_distintos += (double)d; if (!v) f_tapadas++; else if (d) f_malas++; else f_iguales++;
+    if (d && det_fotos++ < max_detalle) printf("  %s cuadro %u, %d:%u: %ld de %ld pixeles, hasta %d\n", archivo, foto[0], (int)foto[1], foto[2] / 12, d, v, maxd);
+}
+static bool leer_foto(gzFile z) { return z && gzread(z, foto, sizeof foto) == (int)sizeof foto; }
+
+static int comparar(const char *ruta) {
+    Salida s = { NULL, nada_sonar, nada_callar, nada_suena, nada_texto, listo, nada, nada_ventana, nada_fuente, nada_trans, nada_nivel };
+    char fot[1024]; gzFile z = NULL; bool hay_foto = false;
+    if (hd) {
+        memset(tapa_antes, 0, N_PX);
+        if (!pantalla_abrir(&pant, hd)) return 1;
+        s.u = &pant; s.trans_capturar = pantalla_trans_capturar; s.trans_nivel = pantalla_trans_nivel;
+        snprintf(fot, sizeof fot, "%s.fot", ruta); z = gzopen(fot, "rb"); hay_foto = leer_foto(z);
+    }
     Motor *m = malloc(sizeof *m); if (!m || !motor_abrir(m, dir, &s) || !motor_empezar(m, 0)) { free(m); return 1; }
     m->dt = 16; m->guion->accion = guia; nuestra = NULL; k_reg = n_og = faltan = 0; hay_capas = hay_vars = en_op = trans_ajena = false; memset(vl, 0, sizeof vl); memset(vg, 0, sizeof vg);
     cuadro = 0; for (size_t i = 0; i < n_reg && !cuadro; i++) if (R[i].cuadro != ~0u) cuadro = R[i].cuadro;
-    int r = R_CUADRO; for (; k_reg < n_reg && r == R_CUADRO; cuadro++) r = tareas_cuadro(m);
+    int r = R_CUADRO; for (; k_reg < n_reg && r == R_CUADRO; cuadro++) {
+        r = tareas_cuadro(m);
+        while (hay_foto && foto[0] < cuadro) hay_foto = leer_foto(z);
+        bool esta = hay_foto && foto[0] == cuadro;
+        if (esta || (hd && pant.capturar)) pantalla_componer(&pant, m);
+        if (esta) { comparar_foto(); hay_foto = leer_foto(z); }
+    }
+    if (z) gzclose(z);
+    if (hd) pantalla_cerrar(&pant);
     motor_cerrar(m); free(m); return r != R_CUADRO;
 }
 
 int main(int argc, char **argv) {
-    if (argc < 3) { fprintf(stderr, "uso: comparar_traza CDFiles TRAZA... [-v N]\n"); return 2; }
+    if (argc < 3) { fprintf(stderr, "uso: comparar_traza CDFiles [-v N] [-f HD] TRAZA...\n"); return 2; }
     int malos = 0; dir = argv[1];
     for (int i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "-v") && i + 1 < argc) { max_detalle = atoi(argv[++i]); continue; }
+        if (!strcmp(argv[i], "-f") && i + 1 < argc) { hd = argv[++i]; continue; }
         FILE *f = fopen(argv[i], "rb"); if (!f) { perror(argv[i]); return 2; }
         fseek(f, 0, SEEK_END); long t = ftell(f); rewind(f); n_reg = (size_t)t / sizeof(Reg); Reg *v = malloc(n_reg * sizeof *v + 1); R = v;
         if (!v || fread(v, sizeof *v, n_reg, f) != n_reg) { fprintf(stderr, "%s: no se pudo leer\n", argv[i]); return 2; }
-        fclose(f); archivo = strrchr(argv[i], '/') ? strrchr(argv[i], '/') + 1 : argv[i]; malos |= comparar(); free(v);
+        fclose(f); archivo = strrchr(argv[i], '/') ? strrchr(argv[i], '/') + 1 : argv[i]; malos |= comparar(argv[i]); free(v);
     }
     uint64_t b = 0, x = 0, c = 0;
     printf("op  iguales  distintas  copiadas   diferencias\n");
@@ -156,5 +211,6 @@ int main(int argc, char **argv) {
         puts(""); b += bien[o]; x += mal[o]; c += copiadas[o];
     }
     printf("total: %llu ops iguales, %llu distintas, %llu copiadas (sin implementar); %llu llamadas comparadas, %llu registros fuera de una op\n", (unsigned long long)b, (unsigned long long)x, (unsigned long long)c, (unsigned long long)llamadas, (unsigned long long)sin_comparar);
-    return malos || x ? 1 : 0;
+    if (hd) printf("cuadros: %ld, %ld iguales, %ld distintos, %ld tapados enteros, %ld con una transicion ajena; %.1f%% de los pixeles vistos, %.0f distintos\n", fotos, f_iguales, f_malas, f_tapadas, f_ajenas, fotos ? 100 * f_vistos / ((double)fotos * N_PX) : 0, f_distintos);
+    return malos || x || f_malas ? 1 : 0;
 }

@@ -82,7 +82,7 @@ static bool bustup_aplicar(Motor *m) {                   /* 0x4345f0 -> 0x434130
     for (; n--; r += TAM_BUSTUP) {
         uint16_t f = LE16(r), slot = LE16(r + 2); if (slot < 1 || slot > 100) { aviso("bustup %u fuera de rango", slot); return false; }
         if (!(f & 1)) { capa_quitar(m, CAPA_BUSTUP + slot); continue; }
-        Capa *c = capa_ver(m, CAPA_BUSTUP + slot); if (!c || !(f & 4)) c = capa_tomar(m, CAPA_BUSTUP + slot);             /* bit 2: conserva el objeto y sus modulos */
+        Capa *c = capa_ver(m, CAPA_BUSTUP + slot); if (!c || !(f & 4)) c = capa_tomar(m, CAPA_BUSTUP + slot); else capa_al_frente(m, c);             /* bit 2: conserva el objeto y sus modulos */
         c->imagen = 2 * BANCO - 1 + LE16(r + 4); c->orden = LE16(r + 6); c->mezcla = 0x10;
         c->x = (int16_t)LE16(r + 8); c->y = (int16_t)LE16(r + 10);
         if (r[12]) aviso("bustup %u con modulo 0x77: el guion original nunca lo usa", slot);

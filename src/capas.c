@@ -7,11 +7,12 @@ static Capa *buscar(Motor *m, uint32_t id) {
     return NULL;
 }
 Capa *capa_ver(Motor *m, uint32_t id) { Capa *c = buscar(m, id); return c && c->activa ? c : NULL; }
+void capa_al_frente(Motor *m, Capa *c) { c->sec = ++m->est.capa_sec; }
 Capa *capa_tomar(Motor *m, uint32_t id) {
     Capa *c = buscar(m, id);
     for (int i = CAPA_LIBRE; !c && i < N_CAPAS; i++) if (!m->est.capas[i].activa) c = &m->est.capas[i];
     if (!c) { aviso("sin lugar para la capa %u", id); return NULL; }
-    *c = (Capa){ .activa = true, .id = id, .voz_sinc = -1, .voz_id = -1 }; return c;
+    *c = (Capa){ .activa = true, .id = id, .voz_sinc = -1, .voz_id = -1 }; capa_al_frente(m, c); return c;
 }
 void capa_quitar(Motor *m, uint32_t id) { Capa *c = buscar(m, id); if (c) *c = (Capa){ .voz_sinc = -1, .voz_id = -1 }; }
 void capas_quitar(Motor *m, uint32_t base, uint32_t n) { for (uint32_t k = 1; k <= n; k++) capa_quitar(m, base + k); }

@@ -105,6 +105,10 @@ mezcla distinta de 0 el resultado se funde con lo de abajo. Con mezcla 5 el peso
 
 Comparado con `comparar_fotos` (4.108 cuadros, 2026-12-23): 3.815 con algo a la vista, 0 píxeles distintos. La parte tapada por texto y botones no
 se cuenta: se ve el 61,6 % de la pantalla. Cubre fondos, bustups, CrossFade y los filtros 1, 3, 4, 5, 6, 8 y 9.
+A igual `orden_dibujo` va encima la capa creada o reusada más tarde (`0x4a7850`, `0x40a530`): `Capa.sec`, que pone `capa_tomar`; al reusar una capa sin
+tomarla de nuevo hay que llamar a `capa_al_frente`.
+Con nuestro intérprete y `pantalla.c` (`comparar_traza -f`): 4.529 cuadros, 4.287 iguales y 5 distintos. Esos 5 son un resto del original: una línea de
+texto que se sale de la caja (y > 190) queda en pantalla al ocultarla, hasta que cambia el fondo.
 Pendiente: el filtro 2 está escrito **sin comparar** (siempre aparece bajo un módulo sin hacer); 7 y 10–13; escala y giro de capas (`0x428df0`);
 módulos de animación y `0x50581c` (dibuja los módulos de otra lista); las 33 transiciones que no son CrossFade (8 % de los usos); texto e interfaz.
 
@@ -189,6 +193,6 @@ Además están `4c` (modo de texto, arriba) y `4d` (estilo 0–2 en +0x1c, **pen
 
 - `src/guion.c` escenas y etiquetas, `tareas.c` planificador, `interp.c` PC y saltos, `ops_*.c` opcodes, `ops_tabla.c` la tabla.
 - Para sumar una op: función en `ops_*.c`, declaración en `ops.h`, puntero en `ops_tabla.c`.
-- Dibujo, sonido y texto se piden por la interfaz `Salida`; el motor no conoce SDL. `dibujo.c` todavía no está conectado al intérprete.
+- Dibujo, sonido y texto se piden por la interfaz `Salida`; el motor no conoce SDL. `src/pantalla.c` compone el cuadro desde `Estado.capas` y se conecta por `trans_capturar` y `trans_nivel`.
 - `tools/prueba_guion.c` tiene dos pruebas sin ventana: cada instrucción implementada por separado, y las 172 escenas con clics simulados.
   Hoy 147 llegan a su final, 14 son subrutinas (cortan en su `23`) y 11 dan vueltas en la escena 4, que elige el camino con ops de variables que faltan.

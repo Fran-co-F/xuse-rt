@@ -5,11 +5,11 @@
 #include "../../src/dibujo.h"
 #include "../../src/filtro.h"
 #include "../../src/imagen.h"
+#include "fotos.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <zlib.h>
-enum { CAB = 8, TAREAS = 64, INI = CAB + TAREAS * 32, N_PX = 800 * 600, ANCHO = 800, ALTO = 600 };
 typedef struct { int32_t n; Superficie s; bool ok; } Img;
 static Img cache[64]; static int turno;
 static const Img *imagen(const char *hd, int32_t n) {
@@ -18,16 +18,9 @@ static const Img *imagen(const char *hd, int32_t n) {
     if (!c->ok) fprintf(stderr, "imagen %d: %s\n", n, e);
     return c;
 }
-static uint8_t tapa[N_PX];
-static void tapar(const int32_t *r, uint8_t v) {                       /* rect vacio = pantalla entera (0x40a650) */
-    int x0 = r[0], y0 = r[1], x1 = r[2], y1 = r[3]; if (x1 < x0 || y1 < y0) { x0 = y0 = 0; x1 = ANCHO; y1 = ALTO; }
-    x0 = x0 < 0 ? 0 : x0; y0 = y0 < 0 ? 0 : y0; x1 = x1 > ANCHO ? ANCHO : x1; y1 = y1 > ALTO ? ALTO : y1;
-    for (int y = y0; y < y1; y++) for (int x = x0; x < x1; x++) tapa[y * ANCHO + x] = v;
-}
 static struct { uint32_t f; long n; } desc[64]; static int n_desc;
 static void anotar_desc(uint32_t f) { int i = 0; while (i < n_desc && desc[i].f != f) i++; if (i == n_desc && n_desc < 64) desc[n_desc++].f = f; if (i < 64) desc[i].n++; }
 
-static const uint32_t VT[14] = { 0, 0x505690, 0x505508, 0x505244, 0x5050ac, 0x5051d0, 0x50544c, 0x50561c, 0x505184, 0x505114, 0x5052e0, 0x5054c0, 0x505748, 0x5055d0 };   /* tipo de la op 0x70 -> vtable */
 static long usos[14], usos_foto[14];   /* solo cuentan los filtros de fotos con algo a la vista */
 static bool filtro(const char *hd, Superficie *d, const uint32_t *q) {      /* q[23] vtable, q[24..] objeto + 0x1c: peso, mezcla, parametros */
     static uint8_t pal[1024]; static uint32_t cual; int t = 1; while (t < 14 && VT[t] != q[23]) t++;

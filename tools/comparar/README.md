@@ -18,7 +18,8 @@ El original corre sin ventana, se graba lo que hace la tarea del guion y nuestro
 ## Dibujo
 
     FOTOS="--fotos 5 --max-fotos 50" tools/comparar/tanda.sh CARPETA 9 30 ESCENA:INSTRUCCION...   # además guarda .fot
-    make fotos JUEGO=... FOTOS=CARPETA
+    make fotos JUEGO=... FOTOS=CARPETA                          # solo el dibujo, con las capas de la foto
+    ./comparar_traza CDFILES -f HD CARPETA/*.trz                # de punta a punta: con las capas de nuestro intérprete
 
 Cada foto trae el cuadro compuesto, la lista de lo que se dibujó (capas con sus campos, módulo y parámetros) y, durante un CrossFade, la imagen
 vieja. `comparar_fotos` lo compone con `src/dibujo.c` y cuenta píxeles distintos; lo que no sabemos dibujar se tapa y no cuenta, y al final dice cuánto
