@@ -1,7 +1,7 @@
 # xuse-rt
 
-Lectores en C11 (sin dependencias fuera de libc) para los contenedores de datos del motor Xuse de
-**最果てのイマ COMPLETE** (2015).
+Reimplementación en C11 del motor Xuse de **最果てのイマ COMPLETE** (2015). Hoy tiene los lectores de archivos y el
+intérprete de guiones, sin ventana ni sonido. Necesita los datos del juego original, que no están acá.
 
 ## Módulos (`src/`)
 
@@ -10,10 +10,13 @@ Lectores en C11 (sin dependencias fuera de libc) para los contenedores de datos 
 - `src/gaf.[ch]`: contenedores GAF4 (`.004` y GAF4 anidados en XARC), descifrado de índice y chunks (`DSET`, `PICT`, `FTAG`).
 - `src/cd.[ch]`: scripts compilados `NNNN.cd` (tabla, código de instrucciones de 12 bytes y pool).
 
+- `src/guion.c`, `tareas.c`, `interp.c`, `ops_*.c`: intérprete. Ver `docs/ESPEC.md` y `docs/opcodes.md`.
+
 ## Herramientas (`tools/`)
 
 - `tools/manifiesto.c`: recorre la carpeta del juego (`iso/`) y genera un manifiesto TSV con hashes SHA-256 (`tools/sha256.[ch]`), sin imprimir nombres internos.
 - `tools/corromper.c`: prueba de robustez que trunca y corrompe copias en memoria con semilla fija (al menos 10.000 aperturas por formato).
+- `tools/prueba_guion.c`: ejecuta los guiones sin ventana. Solo imprime números.
 
 ## Compilación y pruebas
 
@@ -30,3 +33,5 @@ También se puede pasar `JUEGO=/ruta/al/iso` a `make test` y `make asan` para in
 
 El esquema de claves y descifrado de GAF4/XARC está basado en [GARbro](https://github.com/morkt/GARbro)
 (Copyright (c) 2014-2020 morkt, licencia MIT).
+
+El código se escribió con ayuda de IA.

@@ -5,10 +5,14 @@ ASAN_FLAGS = -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-omi
 
 LIB_SRC = src/bin.c src/xarc.c src/gaf.c src/cd.c
 LIB_HDR = src/bin.h src/xarc.h src/gaf.h src/cd.h
+MOTOR_SRC = src/guion.c src/tareas.c src/interp.c $(wildcard src/ops_*.c)
+MOTOR_HDR = src/xuse.h src/ops.h src/cd.h
+MOTOR_OBJ = $(MOTOR_SRC:src/%.c=build/%.o) build/cd.o
+ASAN_MOTOR_OBJ = $(MOTOR_SRC:src/%.c=build/asan/%.o) build/asan/cd.o
 LIB_OBJ = $(LIB_SRC:src/%.c=build/%.o)
 ASAN_LIB_OBJ = $(LIB_SRC:src/%.c=build/asan/%.o)
 
-all: manifiesto corromper
+all: manifiesto corromper prueba_guion
 
 build:
 	mkdir -p build
@@ -16,7 +20,7 @@ build:
 build/asan:
 	mkdir -p build/asan
 
-build/%.o: src/%.c $(LIB_HDR) | build
+build/%.o: src/%.c $(LIB_HDR) $(MOTOR_HDR) | build
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 build/sha256.o: tools/sha256.c tools/sha256.h | build
@@ -34,7 +38,7 @@ manifiesto: $(LIB_OBJ) build/sha256.o build/manifiesto.o
 corromper: $(LIB_OBJ) build/sha256.o build/corromper.o
 	$(CC) $(CFLAGS) -o $@ $^
 
-build/asan/%.o: src/%.c $(LIB_HDR) | build/asan
+build/asan/%.o: src/%.c $(LIB_HDR) $(MOTOR_HDR) | build/asan
 	$(CC) $(ASAN_FLAGS) -c -o $@ $<
 
 build/asan/sha256.o: tools/sha256.c tools/sha256.h | build/asan
@@ -52,19 +56,35 @@ build/asan/manifiesto: $(ASAN_LIB_OBJ) build/asan/sha256.o build/asan/manifiesto
 build/asan/corromper: $(ASAN_LIB_OBJ) build/asan/sha256.o build/asan/corromper.o
 	$(CC) $(ASAN_FLAGS) -o $@ $^
 
-test: manifiesto corromper
+build/prueba_guion.o: tools/prueba_guion.c $(MOTOR_HDR) | build
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+prueba_guion: $(MOTOR_OBJ) build/prueba_guion.o
+	$(CC) $(CFLAGS) -o $@ $^
+
+build/asan/prueba_guion.o: tools/prueba_guion.c $(MOTOR_HDR) | build/asan
+	$(CC) $(ASAN_FLAGS) -c -o $@ $<
+
+build/asan/prueba_guion: $(ASAN_MOTOR_OBJ) build/asan/prueba_guion.o
+	$(CC) $(ASAN_FLAGS) -o $@ $^
+
+test: manifiesto corromper prueba_guion
 	./corromper $(JUEGO)
 ifdef JUEGO
 	./manifiesto "$(JUEGO)" > /dev/null
+	./prueba_guion "$(JUEGO)/HD/CDFiles" registros
+	./prueba_guion "$(JUEGO)/HD/CDFiles"
 endif
 
-asan: build/asan/manifiesto build/asan/corromper
+asan: build/asan/manifiesto build/asan/corromper build/asan/prueba_guion
 	./build/asan/corromper $(JUEGO)
 ifdef JUEGO
 	./build/asan/manifiesto "$(JUEGO)" > /dev/null
+	./build/asan/prueba_guion "$(JUEGO)/HD/CDFiles" registros
+	./build/asan/prueba_guion "$(JUEGO)/HD/CDFiles"
 endif
 
 clean:
-	rm -rf build manifiesto corromper
+	rm -rf build manifiesto corromper prueba_guion
 
 .PHONY: all test asan clean

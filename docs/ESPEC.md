@@ -1,0 +1,170 @@
+# Motor Xuse: especificación del intérprete (Farthest2015.exe)
+
+Base para completar las opcodes. Las direcciones son del exe; el pseudocódigo de cada función se lee en `~/src/xuse-re` con `./v DIRECCION`
+(sale de `decomp2/`, con nombres, tipos y los mensajes de depuración del motor al lado). `docs/opcodes.md` lista usos y archivo fuente.
+Lo marcado **(pendiente)** no está resuelto: hay que mirarlo en el exe, no suponerlo. Sin spoilers: nada de texto ni nombres.
+
+## Verificado contra los datos
+
+| Qué | Resultado |
+|---|---|
+| `0.cd` (etiquetas) y `1.cd` (variables) | todos los CRC bien, sin bytes sobrantes (`prueba_base.py`) |
+| Destinos de salto de las tablas | 2.862 de 2.862 iguales a la base |
+| Registros de texto | 46.578 de 46.578 se leen completos; ninguno trae ruby |
+| Números de fondo, bustup, voz, SE y BGM | todos existen en los archivos (`verif_refs.py`) |
+| Esqueleto: instrucciones implementadas, una por una | 80.269 ejecutadas, 0 fallas, con ASan/UBSan |
+
+Nada de esto se comparó todavía con el original en marcha: los tiempos y el orden de los cuadros salen solo de leer el código.
+
+## 1. Archivos de CDFiles
+
+- `NNNN.cd`: cantidades en +0x124, tabla en +0x130 con `{u32 escena, u32 etiqueta, u32 offset}`, código, pool.
+- `0.cd`, etiquetas (`0x4bcbf0`). Cifrado: `k = 0x1b; d[i] ^= k; k = ((k ^ 0xa1) >> 1) + i`, en 8 bits.
+  `u32 n, u32 offset[n], u16 crc`. En cada offset: `u32 m, u32 rel[m], u16 crc` y `m` registros
+  `{u32 l, nombre[l], u32 offset, u32 orden, u32 id, i32 visitada, u16 crc}`. El id se puede repetir dentro de una escena:
+  vale la primera etiqueta por orden de nombre (`0x4bd490`).
+- `1.cd`, variables (`0x4bbb50`). XOR con `MD5("Farthest_vo_dl" + FF FF FF FF)`, clave de 16 bytes repetida.
+  `"sVAR", u16 n, u16 crc` y `n` registros `{"eVAR", u16 id, u16 l, nombre[l], u16 crc}`. Bit 0x8000 del id: variable local
+  (21 usadas, tope 150); sin él, global (4 usadas, tope 20).
+- CRC-16/CCITT con inicial 0, guardado de modo que el total da 0 (`0x4a7be0`).
+
+## 2. Cuadro y tareas
+
+Bucle principal `0x406f30`: medir tiempo, leer entrada, `tareas_cuadro` (`0x409810`), presentar, dormir.
+`dt` (`0x519098`) son los ms del cuadro anterior, con tope de 100. Duración mínima del cuadro según la opción `0x51ed11`:
+66, 33, 16 o 1 ms; en skip o con Ctrl no duerme.
+
+Todo es una tarea (`tarea_ctor` `0x4ac250`, 0x80 bytes): el guion, cada transición, la ventana de texto, los botones.
+`tareas_actuar` (`0x409970`) las recorre por `orden` y llama a `accion`, que devuelve:
+
+| valor | significado |
+|---:|---|
+| 2 | volver a llamarla en este mismo cuadro (más de 2.999 veces es error) |
+| 0 | listo por este cuadro |
+| 1 | salir del juego |
+| otro | error fatal |
+
+`accion_sig` (+0x18) es la continuación: el patrón `accion = accion_sig; accion_sig = 0` aparece en todos lados.
+Banderas (+0x44): bit 0 viva, 1 visible, 2 suspendida, 5 y 6 **(pendiente)**, 7 tiene rectángulo anterior.
+El dibujo (`0x409bd0`) recorre otra lista, por `orden_dibujo` (+0x30), cuyo byte alto es la capa de pantalla.
+
+## 3. Intérprete
+
+No hay `switch`: el handler de la op actual **es** la `accion` de la tarea del guion. `siguiente_op` (`0x4729c0`) avanza el
+PC, guarda offset y línea en el estado y pone `accion = tabla_opcodes[op]` (`0x4fb270`). Un handler termina casi siempre con
+`siguiente_op(tarea); return 2;`. Si devuelve 0 después de avanzar, la op siguiente corre recién en el próximo cuadro: **ese 0 importa**.
+
+Instrucción: `{u16 op, i16 a, i32 b, u32 línea}`. Si `b` es un registro, está en `pool + b`, sin alinear.
+Las estructuras `Estado`, `Tarea` y `Capa`, con el offset original de cada campo, están en `src/xuse.h`.
+
+### Entrada (`input_actual` `0x52056c`, `input_flanco` `0x520570`)
+
+| bit | tecla | bit | tecla | bit | tecla |
+|---|---|---|---|---|---|
+| 0x1 | clic izq. | 0x200 | Alt | 0x40000 | A |
+| 0x2 | clic der. | 0x400 | Inicio | 0x80000 | Retroceso, D |
+| 0x4 | clic medio | 0x800 | Fin | 0x100000 | O |
+| 0x8 / 0x10 | arriba / abajo | 0x1000 | Tab | 0x200000 | X |
+| 0x20 / 0x40 | izq. / der. | 0x2000 | Espacio | 0x400000 | C |
+| 0x80 / 0x100 | RePág / AvPág | 0x4000 / 0x8000 | Enter / Esc | 0x2000000 | Shift |
+| | | 0x10000 / 0x20000 | Ctrl / S | 0x4000000, 0x8000000, 0x10000000 | B, N, V |
+
+- `corta` (`0x470450`): rueda (si la opción está activa), Ctrl apretado o flanco de `0x20ee007`.
+- `avanza` (`0x4704f0`): Ctrl, flanco de `0x4001`, skip activo o rueda hacia abajo (si la opción está activa).
+- `cancelar_skip_auto` (`0x470490`): con `corta`, apaga skip y auto. Los dos miran la misma opción, `0x51ed45`.
+- `trans_saltada` (`0x51f82e`): el jugador cortó una transición; anula las siguientes hasta el próximo texto o espera.
+
+## 4. Imágenes y capas
+
+Número de imagen = `banco * 10.000.000 + índice` (`0x40dca0`): 1 = `bg%04d.004` (índice>>6, &63), 2 = `bu%04d.004`
+(índice>>7, &127), 4 = `env.arc`, 0 y 6 = superficie vacía, 3 = error, 5 = `0x40db80` **(pendiente)**; negativo = pantalla entera (filtros).
+
+Cada capa es un AdvObject (`0x4109a0`, 0x234 bytes) con id fijo: fondos 1–10, bustups 11–110 (slot + 10), filtros 111–120.
+Campos: +0x17c id, +0x180 banderas (0x30 = mezcla), +0x184/+0x188 x/y, +0x194 orden (24 bits), +0x1a0 imagen,
++0x1a8/+0x1ac escala en %, +0x1b0 ángulo en décimas de grado, +0x1b2 0–256 **(pendiente: ¿opacidad?)**, +0x1b4 modo de anclaje.
+La posición en pantalla es x/y menos el ancla (`0x40f2b0`) **(pendiente: qué ancla usa cada modo)**.
+
+Módulos (`0x4110e0`), por tipo: 1 = VoiceSyncParts, 100–112 = filtros 1–13, 0x77 = reemplazo de partes, que el guion no usa.
+
+## 5. Sonido
+
+`0x47aab0(ms, canal, n, tocar, repetir)`. Canales: 0 BGM `bm0000.bin`, 1 SE `k%04d.bin`, 2 voz `bv%04d.xsa`, 3 voz de CG `cgv.bin`.
+`n` empieza en 1. En SE y voz, archivo = (n-1)>>8 y entrada = (n-1)&255. `n = 0` al parar significa todo el canal.
+Estado del canal (`0x47abb0`): 1 = quieto, 2 = suena, 3 = **(pendiente)**; el texto trata 2 y 3 igual.
+
+## 6. Las 20 más usadas (94,4 % de las instrucciones)
+
+Implementadas en `src/ops_*.c`. Devuelven 2 salvo que se diga otra cosa.
+
+**Flujo**
+- `10` etiqueta (`0x473d30`): b = id. Marca la etiqueta como vista si `visitada != -1`.
+- `15` saltar (`0x4742c0`): a = índice de la tabla. El destino sale de la base de etiquetas, no del offset de la tabla.
+- `22` llamar (`0x474940`): a = índice. Apila escena y offset **del propio 0x22**; tope 20.
+- `23` retornar (`0x475230`): desapila, vuelve al 0x22 y avanza una.
+- `93` (`0x478830`): prende el bit b (< 600) de `0x51eaa0`, "memoria" vista.
+
+**Texto** (registro: `{u32 voz, u32 tam, tam bytes}`; con el bit 1 de a, después va un bloque de ruby)
+- Los `tam` bytes son `{u32 índice, u32 n, n × {u32 largo, bytes ^ 0x53}}`. El índice sirve para "ya leído".
+- Bits de a: 0 = la cadena 0 es el **nombre del personaje**; 1 = trae bloque de ruby; 4 siempre prendido **(pendiente)**.
+- `40` / `41` (`0x4771c0`, mismo handler; 41 es con voz): si hay voz nueva, corta la anterior en 400 ms; en la misma pasada
+  arma el texto (`0x475f40`), espera la escritura (`0x476f50`) y el clic de página (`0x476d20`).
+- El modo de la ventana decide quién espera. Lo fija `4c`: 0 = espera el propio texto y `52`/`53` **no hacen nada**;
+  1 = el texto sigue de largo, no muestra nombre, y esperan `52`/`53`. Con 2 mandan los bits 5 y 6, que `4c` no puede prender (guarda solo 4 bits).
+- Voz: personaje = (voz-1)/100000, con su propio silencio en las opciones (`0x51ed34`); número = (voz-1) % 100000 + 1.
+- En skip o con Ctrl no suena voz. El skip se corta al llegar a un texto no leído, salvo la opción `0x51ed63`.
+- `52` / `53` (`0x476a80`): espera de fin de línea / de página. b = índice de leído, a = ventana de texto.
+- `43` (`0x4772a0`): cierra la ventana. Devuelve 0 si b ≠ 0.
+- `49` (`0x477990`): `{u16 fila, u16 columna, u16 largo, u16 tamaño, u32 color, u32 color2}`. Fila y columna desde 1, relativas
+  al cursor (+0x34, +0x36). Colores 0xFF000000–0xFF000002 = valores especiales (ninguno, por defecto, parámetro).
+
+**Imagen**
+- `54` fondo (`0x422380`): borra los fondos 1–10. b = índice + 1 (0 = solo borrar), va al id 1 y se marca como CG vista.
+  a = 1–3 agrega en el id 2 la imagen de fondo a + 4, con orden 1.
+- `8e` bustups (`0x4347b0`): a = cantidad de registros de 0x2c bytes
+  `{u16 flags, u16 slot 1–100, u16 imagen, u16 orden, i16 x, i16 y, char módulo[32]}`. Flags: bit 0 poner (si no, quitar),
+  bit 1 sin fundido, bit 2 conservar el objeto. `módulo` siempre está vacío y lo que sigue a su NUL es basura.
+  Si algún registro no tiene el bit 1, y no hay transición, skip ni corte: crea un CrossFade de 500 ms, devuelve **0** para capturar
+  la pantalla vieja, aplica los sprites en el cuadro siguiente y espera el final. Si no, los aplica en el acto.
+- `90` (`0x434960`): `{u16 slot, u32, u32 n}`. Sincroniza la boca del bustup con la voz (`lq.arc`); n = 0 la quita.
+- `70` filtro (`0x415a30`): `{u32 id 0–10, u8 mezcla, u24 orden, u32 tipo 0–13, u8, u8, u16, parámetros}`. id 0 borra todos;
+  tipo 0 borra ese. Los parámetros se convierten con la tabla `0x5013e4` (una función por tipo; ocupan de 0 a 28 bytes).
+- `76` transición (`0x449df0`): `{u32 ms, u32 flags, u8 capa, u24 orden}`, a = tipo. Mata la transición activa. flags bit 0
+  oculta la ventana; bit 0 o 1 quita los bustups. Solo se crea si los efectos están activos y no hay skip ni corte. Siempre devuelve **0**.
+- `71` (`0x449d40`): espera el fin de la transición; si el jugador corta, la mata y prende `trans_saltada`. Al terminar devuelve **0**.
+
+| tipo de `76` | clase | función | tipo | clase | función |
+|---|---|---|---|---|---|
+| 00–03 | Wave | 448fd0 | 1c–1f | BoxRolling | 4427a0 |
+| 04 | Dot4x4 | 443460 | 20–23 | RollFlip | 4465f0 |
+| 05–08 | SoftEdgeWipe | 4481e0 | 24 | SmoothCrossFade | 447760 |
+| 09 | CrossFade (3.368 de 3.670 usos) | 442c70 | 25–28 | Zoom | 449800 |
+| 0a–19 | Slide | 446f10, 447120 | 29–2c | Scroll | 446be0 |
+| 1a | Dissolve | 442f30 | 2d–2f | MeltDown | 445e50 |
+| 1b | Mosaic | 446160 | 30 | TvPowerSwitch | 448960 |
+
+CrossFade: ms entre 1 y 30.000; nivel = t·256/ms; la imagen vieja se dibuja encima con peso 256 - nivel. Pierde un cuadro antes de
+empezar (`0x40aac0`).
+
+**Sonido**
+- `57` BGM (`0x473530`): a = fundido en ms (tope 30.000), b = tema. Se repite. `58` (`0x4735a0`): lo para; b = 0, todo el canal.
+- `5a` SE (`0x4736f0`): `{u32 ms, u8 repetir, u32 n}`, sin alinear (9 bytes). En skip solo arrancan los que se repiten.
+- `5b` (`0x4737a0`): para el SE b con fundido a.
+- En skip o con Ctrl los fundidos de `57`, `58` y `5a` pasan a 0; el de `5b` no.
+
+Además están `4c` (modo de texto, arriba) y `4d` (estilo 0–2 en +0x1c, **pendiente** qué cambia).
+
+## 7. Lo que se sabe del resto
+
+- `30`–`33`: saltos y llamadas calculadas con una variable (`0x473cb0`: bit 0x8000 = local).
+- `36`/`37`/`38`: empezar, terminar y limpiar capítulo; solo valen en la escena raíz.
+- `46`: hipervínculo en el texto, `{u16 fila, u16 columna, u16 largo, u32 variable, i32 índice de tabla, u32}`. Abre una subescena.
+- `47`: volver de la subescena (profundidad en `0x519588`). `94` y `96`: finales, según `modo_juego` (`0x51ec70`).
+- `4f`/`50`: aspecto y posición de la ventana de texto.
+
+## 8. Código
+
+- `src/guion.c` escenas y etiquetas, `tareas.c` planificador, `interp.c` PC y saltos, `ops_*.c` opcodes, `ops_tabla.c` la tabla.
+- Para sumar una op: función en `ops_*.c`, declaración en `ops.h`, puntero en `ops_tabla.c`.
+- Dibujo, sonido y texto se piden por la interfaz `Salida`; el motor no conoce SDL.
+- `tools/prueba_guion.c` tiene dos pruebas sin ventana: cada instrucción implementada por separado, y las 172 escenas con clics simulados.
+  Hoy 147 llegan a su final, 14 son subrutinas (cortan en su `23`) y 11 dan vueltas en la escena 4, que elige el camino con ops de variables que faltan.
