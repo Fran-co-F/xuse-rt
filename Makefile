@@ -68,20 +68,20 @@ build/asan/prueba_guion.o: tools/prueba_guion.c $(MOTOR_HDR) | build/asan
 build/asan/prueba_guion: $(ASAN_MOTOR_OBJ) build/asan/prueba_guion.o
 	$(CC) $(ASAN_FLAGS) -o $@ $^
 
-DIBUJO = src/dibujo.c src/lienzo.c src/filtro.c src/png.c src/imagen.c src/gaf.c src/xarc.c
-DIBUJO_HDR = src/dibujo.h src/lienzo.h src/filtro.h src/png.h src/imagen.h src/gaf.h src/xarc.h
+DIBUJO = src/dibujo.c src/escala.c src/trans.c src/lienzo.c src/filtro.c src/png.c src/imagen.c src/gaf.c src/xarc.c
+DIBUJO_HDR = src/dibujo.h src/escala.h src/trans.h src/lienzo.h src/filtro.h src/png.h src/imagen.h src/gaf.h src/xarc.h
 comparar_fotos: tools/comparar/comparar_fotos.c tools/comparar/fotos.h $(DIBUJO) $(DIBUJO_HDR)
-	$(CC) $(CFLAGS) -o $@ tools/comparar/comparar_fotos.c $(DIBUJO) -lz
+	$(CC) $(CFLAGS) -o $@ tools/comparar/comparar_fotos.c $(DIBUJO) -lz -lm
 
 build/asan/comparar_fotos: tools/comparar/comparar_fotos.c tools/comparar/fotos.h $(DIBUJO) $(DIBUJO_HDR) | build/asan
-	$(CC) $(ASAN_FLAGS) -o $@ tools/comparar/comparar_fotos.c $(DIBUJO) -lz
+	$(CC) $(ASAN_FLAGS) -o $@ tools/comparar/comparar_fotos.c $(DIBUJO) -lz -lm
 
 PANT = src/pantalla.c $(DIBUJO)
 comparar_traza: $(MOTOR_OBJ) tools/comparar/comparar_traza.c tools/comparar/fotos.h src/pantalla.h $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR)
-	$(CC) $(CFLAGS) -o $@ tools/comparar/comparar_traza.c $(PANT) $(MOTOR_OBJ) -lz
+	$(CC) $(CFLAGS) -o $@ tools/comparar/comparar_traza.c $(PANT) $(MOTOR_OBJ) -lz -lm
 
 build/asan/comparar_traza: $(ASAN_MOTOR_OBJ) tools/comparar/comparar_traza.c tools/comparar/fotos.h src/pantalla.h $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR)
-	$(CC) $(ASAN_FLAGS) -o $@ tools/comparar/comparar_traza.c $(PANT) $(ASAN_MOTOR_OBJ) -lz
+	$(CC) $(ASAN_FLAGS) -o $@ tools/comparar/comparar_traza.c $(PANT) $(ASAN_MOTOR_OBJ) -lz -lm
 
 # make fotos JUEGO=... FOTOS=carpeta: nuestro dibujo contra cuadros del original
 fotos: comparar_fotos

@@ -3,16 +3,17 @@
 #include "dibujo.h"
 #include "filtro.h"
 #include "imagen.h"
+#include "trans.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 bool pantalla_abrir(Pantalla *p, const char *hd) {
     memset(p, 0, sizeof *p); if ((size_t)snprintf(p->dir, sizeof p->dir, "%s", hd) >= sizeof p->dir) return false;
-    if (sup_crear(&p->cuadro, PANT_W, PANT_H, false) && sup_crear(&p->vieja, PANT_W, PANT_H, false)) return true;
+    if (sup_crear(&p->cuadro, PANT_W, PANT_H, false) && sup_crear(&p->vieja, PANT_W, PANT_H, false) && sup_crear(&p->aux, PANT_W, PANT_H, false)) return true;
     pantalla_cerrar(p); return false;
 }
-void pantalla_cerrar(Pantalla *p) { sup_soltar(&p->cuadro); sup_soltar(&p->vieja); for (int i = 0; i < PANT_CACHE; i++) sup_soltar(&p->img[i].s); memset(p->img, 0, sizeof p->img); }
+void pantalla_cerrar(Pantalla *p) { sup_soltar(&p->cuadro); sup_soltar(&p->vieja); sup_soltar(&p->aux); for (int i = 0; i < PANT_CACHE; i++) sup_soltar(&p->img[i].s); memset(p->img, 0, sizeof p->img); }
 
 static const Superficie *imagen(Pantalla *p, int32_t n) {
     ImgCache *v = &p->img[0]; p->reloj++;
@@ -47,19 +48,26 @@ static bool una_capa(Pantalla *p, const Capa *c) {
     d.w = s->w; d.h = s->h; return capa_dibujar(&p->cuadro, s, &d);
 }
 
+static bool transicion(Pantalla *p) {
+    if (p->tr.tipo == 9 || !trans_hecha(p->tr.tipo)) { fundido_dibujar(&p->cuadro, &p->vieja, (int)p->nivel); return p->tr.tipo == 9; }   /* PENDIENTE: 4..8, 27..31, 36, 45..48 salen como fundido */
+    uint32_t ms = p->tr.ms ? p->tr.ms : 1; if (ms > 30000) ms = 30000;
+    return p->tr_t >= ms || trans_dibujar(&p->cuadro, &p->vieja, &p->aux, p->tr.tipo, p->tr_t, ms);
+}
+
 void pantalla_componer(Pantalla *p, Motor *m) {
     const Capa *v[N_CAPAS]; int n = 0; p->sin_hacer = 0;
     for (int i = 0; i < N_CAPAS; i++) if (m->est.capas[i].activa) v[n++] = &m->est.capas[i];
     qsort(v, (size_t)n, sizeof *v, por_orden); memset(p->cuadro.px, 0, (size_t)PANT_W * PANT_H * 4);
+    p->tr_t += p->tr_pasos * m->dt; p->tr_pasos = 0;
     bool viva = m->trans && m->trans->banderas & T_VIVA && m->trans->banderas & T_VISIBLE;
     for (int i = 0; i <= n; i++) {
         if (viva && (i == n || capa_orden_dibujo(v[i]) > m->trans->orden_dibujo)) {   /* la transicion se crea despues que las capas de su mismo orden */
             if (p->capturar) { memcpy(p->vieja.px, p->cuadro.px, (size_t)PANT_W * PANT_H * 4); p->capturar = false; }      /* 0x449bb0: el primer cuadro solo guarda lo de abajo */
-            else fundido_dibujar(&p->cuadro, &p->vieja, (int)p->nivel);                 /* PENDIENTE: los tipos que no son 9 */
+            else if (!transicion(p)) p->sin_hacer++;
             viva = false;
         }
         if (i < n && !una_capa(p, v[i])) p->sin_hacer++;
     }
 }
-void pantalla_trans_capturar(void *u, const RegTrans *t) { Pantalla *p = u; p->tr = *t; p->nivel = 0; p->capturar = true; }
-void pantalla_trans_nivel(void *u, uint32_t nivel) { ((Pantalla *)u)->nivel = nivel; }
+void pantalla_trans_capturar(void *u, const RegTrans *t) { Pantalla *p = u; p->tr = *t; p->nivel = p->tr_t = p->tr_pasos = 0; p->tr_n++; p->capturar = true; }
+void pantalla_trans_nivel(void *u, uint32_t nivel) { Pantalla *p = u; p->nivel = nivel; p->tr_pasos++; }

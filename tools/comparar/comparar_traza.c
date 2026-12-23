@@ -8,6 +8,7 @@
 #include "../../src/filtro.h"
 #include "../../src/ops.h"
 #include "../../src/pantalla.h"
+#include "../../src/trans.h"
 #include "fotos.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -137,11 +138,28 @@ static int guia(Motor *m, Tarea *t) {
 static const char *hd; static Pantalla pant; static uint32_t foto[INI + 2 * N_PX]; static long fotos, f_iguales, f_malas, f_tapadas, f_ajenas; static double f_vistos, f_distintos;
 static int det_fotos;
 /* lo que hay que ignorar de una foto: lo que dibujaron tareas o modulos que todavia no hacemos */
-static uint8_t tapa_antes[N_PX];                          /* la de la foto anterior: lo que faltaba tambien esta en la imagen que captura un fundido */
+static uint8_t tapa_ult[N_PX], tapa_antes[N_PX]; static uint32_t trans_vista; static Superficie mas[3];
+static const uint32_t FN_TRANS[] = { 0x442de0, 0x449160, 0x449220, 0x449270, 0x449330, 0x448b90, 0x448e70, 0x448c80, 0x448d80, 0x446d30, 0x447080, 0x4469d0, 0x446ab0, 0x446a40, 0x446b20, 0x446390 };
+/* lo tapado se mueve con la transicion: se la aplica a la mascara de la pantalla nueva y a la de la vieja */
+static void tapar_trans(void) {
+    static uint8_t r[N_PX]; memset(r, 0, N_PX);
+    for (int c = 0; c < 4; c++) {                        /* en blanco y en negro: con peso 1, 255 redondea a 0 pero de 255 baja a 254 */
+        uint32_t f = c & 2 ? 0xffffff : 0;
+        for (int i = 0; i < N_PX; i++) { mas[0].px[i] = !(c & 1) && tapa[i] ? f ^ 0xffffff : f; mas[1].px[i] = c & 1 && tapa_antes[i] ? f ^ 0xffffff : f; }
+        if (!trans_dibujar(&mas[0], &mas[1], &mas[2], pant.tr.tipo, pant.tr_t, pant.tr.ms)) { memset(tapa, 1, N_PX); return; }
+        for (int i = 0; i < N_PX; i++) r[i] |= (mas[0].px[i] & 0xffffff) != f;
+    }
+    memcpy(tapa, r, N_PX);
+}
+static long por_tipo[64], mal_tipo[64];
+                                                 /* la de la foto anterior: lo que faltaba tambien esta en la imagen que captura un fundido */
 static void tapar_lo_que_falta(void) {
+    if (trans_vista != pant.tr_n) { trans_vista = pant.tr_n; memcpy(tapa_antes, tapa_ult, N_PX); }
     bool funde = false; memset(tapa, 0, N_PX);
     for (uint32_t i = 0, n = foto[3] > TAREAS ? TAREAS : foto[3]; i < n; i++) {
         const uint32_t *q = foto + CAB + i * 32; const int32_t *r = (const int32_t *)q + 3; int32_t img = (int32_t)q[17]; uint32_t mods = q[7]; int t = 1;
+        bool otra = false; for (size_t k = 0; k < sizeof FN_TRANS / sizeof *FN_TRANS; k++) otra |= FN_TRANS[k] == q[0];
+        if (otra) { tapar_trans(); continue; }
         if (q[0] == 0x442b40) { funde = true; if (!q[7]) memset(tapa, 0, N_PX); continue; }
         if (q[0] == 0x486d00 && (r[2] < r[0] || r[3] < r[1])) continue;
         if (q[0] != 0x40f750) { tapar(r, 1); continue; }
@@ -153,16 +171,18 @@ static void tapar_lo_que_falta(void) {
         for (int k = 0; k < PANT_CACHE; k++) if (pant.img[k].uso && pant.img[k].n == img && pant.img[k].ok && !pant.img[k].s.alfa) tapar(r, 0);
     }
     if (funde) for (int i = 0; i < N_PX; i++) tapa[i] |= tapa_antes[i];
-    memcpy(tapa_antes, tapa, N_PX);
+    memcpy(tapa_ult, tapa, N_PX);
 }
 static void comparar_foto(void) {
+    bool con_trans = false; for (uint32_t i = 0; i < foto[3] && i < TAREAS; i++) { uint32_t f = foto[CAB + i * 32]; con_trans |= f == 0x442b40; for (size_t k = 0; k < sizeof FN_TRANS / sizeof *FN_TRANS; k++) con_trans |= f == FN_TRANS[k]; }
     fotos++; if (trans_ajena) { f_ajenas++; return; }
     tapar_lo_que_falta(); long v = 0, d = 0; int maxd = 0;
     for (int i = 0; i < N_PX; i++) if (!tapa[i]) {
         v++; uint32_t a = pant.cuadro.px[i], b = foto[INI + i]; if (!((a ^ b) & 0xffffff)) continue;
         d++; for (int k = 0; k < 24; k += 8) { int e = abs((int)(a >> k & 255) - (int)(b >> k & 255)); if (e > maxd) maxd = e; }
     }
-    f_vistos += (double)v; f_distintos += (double)d; if (!v) f_tapadas++; else if (d) f_malas++; else f_iguales++;
+    f_vistos += (double)v; f_distintos += (double)d; if (v && pant.tr_n && !pant.capturar && pant.tr_t < pant.tr.ms && con_trans) { por_tipo[pant.tr.tipo & 63]++; if (d) mal_tipo[pant.tr.tipo & 63]++; }
+    if (!v) f_tapadas++; else if (d) f_malas++; else f_iguales++;
     if (d && det_fotos++ < max_detalle) printf("  %s cuadro %u, %d:%u: %ld de %ld pixeles, hasta %d\n", archivo, foto[0], (int)foto[1], foto[2] / 12, d, v, maxd);
 }
 static bool leer_foto(gzFile z) { return z && gzread(z, foto, sizeof foto) == (int)sizeof foto; }
@@ -171,7 +191,7 @@ static int comparar(const char *ruta) {
     Salida s = { NULL, nada_sonar, nada_callar, nada_suena, nada_texto, listo, nada, nada_ventana, nada_fuente, nada_trans, nada_nivel };
     char fot[1024]; gzFile z = NULL; bool hay_foto = false;
     if (hd) {
-        memset(tapa_antes, 0, N_PX);
+        memset(tapa_ult, 0, N_PX); trans_vista = 0; for (int i = 0; i < 3; i++) if (!mas[i].px && !sup_crear(&mas[i], ANCHO, ALTO, false)) return 1;
         if (!pantalla_abrir(&pant, hd)) return 1;
         s.u = &pant; s.trans_capturar = pantalla_trans_capturar; s.trans_nivel = pantalla_trans_nivel;
         snprintf(fot, sizeof fot, "%s.fot", ruta); z = gzopen(fot, "rb"); hay_foto = leer_foto(z);
@@ -211,6 +231,7 @@ int main(int argc, char **argv) {
         puts(""); b += bien[o]; x += mal[o]; c += copiadas[o];
     }
     printf("total: %llu ops iguales, %llu distintas, %llu copiadas (sin implementar); %llu llamadas comparadas, %llu registros fuera de una op\n", (unsigned long long)b, (unsigned long long)x, (unsigned long long)c, (unsigned long long)llamadas, (unsigned long long)sin_comparar);
+    if (hd) for (int i = 0; i < 64; i++) if (por_tipo[i]) printf("transicion %d: %ld cuadros, %ld distintos\n", i, por_tipo[i], mal_tipo[i]);
     if (hd) printf("cuadros: %ld, %ld iguales, %ld distintos, %ld tapados enteros, %ld con una transicion ajena; %.1f%% de los pixeles vistos, %.0f distintos\n", fotos, f_iguales, f_malas, f_tapadas, f_ajenas, fotos ? 100 * f_vistos / ((double)fotos * N_PX) : 0, f_distintos);
     return malos || x || f_malas ? 1 : 0;
 }

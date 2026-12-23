@@ -8,7 +8,9 @@ typedef struct { int32_t n; bool ok; uint64_t uso; Superficie s; } ImgCache;
 typedef struct {
     char dir[512];                       /* carpeta HD */
     Superficie cuadro, vieja;            /* lo compuesto y lo capturado al empezar la transicion */
+    Superficie aux;                      /* de trabajo para trans.c */
     RegTrans tr; uint32_t nivel; bool capturar;
+    uint32_t tr_t, tr_pasos, tr_n;       /* ms transcurridos, pasos sin sumar (cada uno dura Motor.dt) y cuantas van */
     uint8_t pal[1024]; uint32_t pal_n; bool pal_ok;
     uint64_t reloj; ImgCache img[PANT_CACHE];
     uint32_t sin_hacer;                  /* capas del ultimo cuadro que no se supo dibujar */
