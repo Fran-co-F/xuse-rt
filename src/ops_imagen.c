@@ -6,17 +6,15 @@
 static const uint8_t MEZCLA[5] = { 0, 0, 0x10, 0x20, 0x30 };                          /* 0x503e68 */
 static const uint32_t ORDEN_TRANS[5] = { 0, 0, 0x4000000, 0x6000000, 0xfe000000 };    /* 0x503e54 */
 
-static void capa_quitar(Capa *c) { memset(c, 0, sizeof *c); c->voz_sinc = c->voz_id = -1; }
-
 /* ---- fondo ---- */
 int op54_fondo(Motor *m, Tarea *t) {                     /* 0x422380 */
-    const Instr *i = op_actual(m); Capa *c = m->est.capas;
-    for (int k = 1; k <= 10; k++) capa_quitar(&c[CAPA_FONDO + k]);                    /* 0x4132d0 */
+    const Instr *i = op_actual(m); Capa *c;
+    capas_quitar(m, CAPA_FONDO, 10);                    /* 0x4132d0 */
     if (i->b) {
         uint32_t n = (uint32_t)i->b - 1; uint16_t a = (uint16_t)i->a;
-        c[1] = (Capa){ .activa = true, .imagen = (int32_t)(BANCO + n), .voz_sinc = -1, .voz_id = -1 };
+        capa_tomar(m, CAPA_FONDO + 1)->imagen = (int32_t)(BANCO + n);
         if (!bit_poner(&m->cg_vista, n)) return R_ERROR;
-        if (a >= 1 && a <= 3) c[2] = (Capa){ .activa = true, .imagen = BANCO + a + 4, .orden = 1, .voz_sinc = -1, .voz_id = -1 };
+        if (a >= 1 && a <= 3) { c = capa_tomar(m, CAPA_FONDO + 2); c->imagen = BANCO + a + 4; c->orden = 1; }
     }
     siguiente_op(m, t); return R_SEGUIR;
 }
@@ -25,15 +23,15 @@ int op54_fondo(Motor *m, Tarea *t) {                     /* 0x422380 */
 int op70_filtro(Motor *m, Tarea *t) {                    /* 0x415a30 */
     const uint8_t *r = pool_leer(m, op_actual(m)->b, 16); if (!r) return R_ERROR;
     uint32_t id = LE32(r), w = LE32(r + 4), tipo = LE32(r + 8); uint8_t modo = w & 0xff;
-    if (!id) for (int k = 1; k <= 10; k++) capa_quitar(&m->est.capas[CAPA_FILTRO + k]);
+    if (!id) capas_quitar(m, CAPA_FILTRO, 10);
     else if (id > 10) return R_ERROR;
-    else if (!tipo) capa_quitar(&m->est.capas[CAPA_FILTRO + id]);                     /* 0x415960 */
+    else if (!tipo) capa_quitar(m, CAPA_FILTRO + id);                     /* 0x415960 */
     else {                                               /* 0x4156d0; los parametros dependen del tipo (0x412db0) */
         if (tipo > 13 || modo > 4) { aviso("filtro %u: tipo %u, modo %u", id, tipo, modo); return R_ERROR; }
-        m->est.capas[CAPA_FILTRO + id] = (Capa){ .activa = true, .imagen = -1, .orden = w >> 8, .mezcla = MEZCLA[modo ? modo : 2],
-            .voz_sinc = -1, .voz_id = -1, .filtro = (uint8_t)tipo, .filtro_modo = r[12], .filtro_v = LE16(r + 14) };
+        Capa *c = capa_tomar(m, CAPA_FILTRO + id);
+        c->imagen = -1; c->orden = w >> 8; c->mezcla = MEZCLA[modo ? modo : 2]; c->filtro = (uint8_t)tipo; c->filtro_modo = r[12]; c->filtro_v = LE16(r + 14);
         size_t resto = (size_t)(m->esc.pool + m->esc.tam_pool - (r + 16));            /* el tipo que mas lee (12) usa 28 bytes: 0x41dc10 */
-        memcpy(m->est.capas[CAPA_FILTRO + id].filtro_param, r + 16, resto < 28 ? resto : 28);
+        memcpy(c->filtro_param, r + 16, resto < 28 ? resto : 28);
     }
     siguiente_op(m, t); return R_SEGUIR;
 }
@@ -63,7 +61,7 @@ int op76_transicion(Motor *m, Tarea *t) {                /* 0x449df0 */
     RegTrans r = { (uint16_t)op_actual(m)->a, LE32(p), LE32(p + 4), (z < 5 ? ORDEN_TRANS[z ? z : 4] : 0) | w >> 8 };
     cancelar_skip_auto(m); tarea_matar(m->trans);
     if (r.flags & 1) m->sal.ventana(m->sal.u, false);    /* 0x46fff0 */
-    if (r.flags & 3) for (int k = 1; k <= 100; k++) capa_quitar(&m->est.capas[CAPA_BUSTUP + k]);   /* 0x4344e0 */
+    if (r.flags & 3) capas_quitar(m, CAPA_BUSTUP, 100);   /* 0x4344e0 */
     if (r.tipo <= 0x30 && m->cfg.efectos && !m->trans_saltada && !m->skip) trans_empezar(m, &r);
     siguiente_op(m, t); return R_CUADRO;                 /* 0, no 2: la captura necesita un cuadro */
 }
@@ -83,9 +81,8 @@ static bool bustup_aplicar(Motor *m) {                   /* 0x4345f0 -> 0x434130
     cancelar_skip_auto(m);
     for (; n--; r += TAM_BUSTUP) {
         uint16_t f = LE16(r), slot = LE16(r + 2); if (slot < 1 || slot > 100) { aviso("bustup %u fuera de rango", slot); return false; }
-        Capa *c = &m->est.capas[CAPA_BUSTUP + slot];
-        if (!(f & 1)) { capa_quitar(c); continue; }
-        if (!c->activa || !(f & 4)) { capa_quitar(c); c->activa = true; }             /* bit 2: conserva el objeto y sus modulos */
+        if (!(f & 1)) { capa_quitar(m, CAPA_BUSTUP + slot); continue; }
+        Capa *c = capa_ver(m, CAPA_BUSTUP + slot); if (!c || !(f & 4)) c = capa_tomar(m, CAPA_BUSTUP + slot);             /* bit 2: conserva el objeto y sus modulos */
         c->imagen = 2 * BANCO - 1 + LE16(r + 4); c->orden = LE16(r + 6); c->mezcla = 0x10;
         c->x = (int16_t)LE16(r + 8); c->y = (int16_t)LE16(r + 10);
         if (r[12]) aviso("bustup %u con modulo 0x77: el guion original nunca lo usa", slot);
@@ -114,8 +111,8 @@ int op8e_bustup(Motor *m, Tarea *t) {                    /* 0x4347b0 */
 int op90_modulo(Motor *m, Tarea *t) {                    /* 0x434960 */
     const uint8_t *r = pool_leer(m, op_actual(m)->b, 12); if (!r) return R_ERROR;
     uint32_t id = LE16(r) + (uint32_t)CAPA_BUSTUP, a = LE32(r + 4), b = LE32(r + 8);
-    if (id < N_CAPAS && m->est.capas[id].activa) {
-        Capa *c = &m->est.capas[id];
+    Capa *c = capa_ver(m, id);
+    if (c) {
         if (!b) c->voz_sinc = c->voz_id = -1;
         else { if (c->voz_id < 0) c->voz_sinc = (int32_t)a; c->voz_id = (int32_t)b - 1; }   /* a solo se guarda al crear el modulo */
     }

@@ -37,10 +37,13 @@ struct Tarea {
 };
 
 /* ---------- capas en pantalla (AdvObject, 0x4109a0) ---------- */
-enum { CAPA_FONDO = 0, CAPA_BUSTUP = 10, CAPA_FILTRO = 0x6e, CAPA_AMBIENTE = 0x78, N_CAPAS = 0x100 };    /* id = base + 1.. ; tope provisorio, el original usa una lista */
+/* id = base + 1.. ; el original es una lista por id y la op 0x7a acepta cualquiera (el guion usa el 1000). Aca los ids menores que
+ * CAPA_LIBRE van directo a su lugar y los demas ocupan los que sobran: usar siempre capa_ver / capa_tomar. */
+enum { CAPA_FONDO = 0, CAPA_BUSTUP = 10, CAPA_FILTRO = 0x6e, CAPA_AMBIENTE = 0x78, CAPA_LIBRE = 0x83, N_CAPAS = CAPA_LIBRE + 32 };
 enum { BANCO = 10000000 };   /* imagen = banco*BANCO + indice (0x40dca0): 1 bg, 2 bu, 4 env.arc, 6 vacia; <0 pantalla entera */
 typedef struct {
     bool activa;
+    uint32_t id;             /* +0x17c */
     int32_t imagen;          /* +0x1a0 */
     int32_t x, y;            /* +0x184, +0x188 */
     uint32_t orden;          /* +0x194, 24 bits */
@@ -128,6 +131,13 @@ const Etiqueta *etiqueta_buscar(const BaseEtiquetas *b, uint32_t escena, uint32_
 bool escena_cargar(Motor *m, int id);                    /* 0x46e450 */
 void escena_soltar(Escena *e);
 const uint8_t *pool_leer(Motor *m, int32_t off, size_t n);  /* NULL y log si no entra */
+
+/* capas.c */
+Capa *capa_ver(Motor *m, uint32_t id);                   /* NULL si no esta */
+Capa *capa_tomar(Motor *m, uint32_t id);                 /* 0x4109a0: la deja vacia y activa, exista o no; NULL si no hay lugar */
+void capa_quitar(Motor *m, uint32_t id);                 /* 0x410f50 */
+void capas_quitar(Motor *m, uint32_t base, uint32_t n);  /* base + 1 .. base + n */
+void fondo_vacio(Motor *m);                              /* 0x421e90(0) -> 0x412fe0 */
 
 /* tareas.c */
 Tarea *tarea_crear(Motor *m, const char *nombre, uint32_t orden, Accion a, Tarea **duenio);

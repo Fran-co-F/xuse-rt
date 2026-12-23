@@ -71,6 +71,7 @@ bool motor_abrir(Motor *m, const char *dir, const Salida *s) {
 bool motor_empezar(Motor *m, int escena) {
     if (!saltar(m, (uint32_t)escena, 0)) return false;
     if (!m->guion && !tarea_crear(m, "guion", 0x1000, NULL, &m->guion)) return false;   /* orden provisorio */
+    fondo_vacio(m);                                      /* 0x46eb40 y las otras entradas (0x46f050, 0x46f240) */
     poner_op(m, m->guion); return true;
 }
 void motor_cerrar(Motor *m) {

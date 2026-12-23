@@ -5,14 +5,14 @@ ASAN_FLAGS = -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-omi
 
 LIB_SRC = src/bin.c src/xarc.c src/gaf.c src/cd.c
 LIB_HDR = src/bin.h src/xarc.h src/gaf.h src/cd.h
-MOTOR_SRC = src/guion.c src/tareas.c src/interp.c $(wildcard src/ops_*.c)
+MOTOR_SRC = src/guion.c src/tareas.c src/interp.c src/capas.c $(wildcard src/ops_*.c)
 MOTOR_HDR = src/xuse.h src/ops.h src/cd.h
 MOTOR_OBJ = $(MOTOR_SRC:src/%.c=build/%.o) build/cd.o
 ASAN_MOTOR_OBJ = $(MOTOR_SRC:src/%.c=build/asan/%.o) build/asan/cd.o
 LIB_OBJ = $(LIB_SRC:src/%.c=build/%.o)
 ASAN_LIB_OBJ = $(LIB_SRC:src/%.c=build/asan/%.o)
 
-all: manifiesto corromper prueba_guion
+all: manifiesto corromper prueba_guion comparar_traza
 
 build:
 	mkdir -p build
@@ -68,6 +68,16 @@ build/asan/prueba_guion.o: tools/prueba_guion.c $(MOTOR_HDR) | build/asan
 build/asan/prueba_guion: $(ASAN_MOTOR_OBJ) build/asan/prueba_guion.o
 	$(CC) $(ASAN_FLAGS) -o $@ $^
 
+comparar_traza: $(MOTOR_OBJ) tools/comparar/comparar_traza.c $(MOTOR_HDR)
+	$(CC) $(CFLAGS) -o $@ tools/comparar/comparar_traza.c $(MOTOR_OBJ)
+
+build/asan/comparar_traza: $(ASAN_MOTOR_OBJ) tools/comparar/comparar_traza.c $(MOTOR_HDR)
+	$(CC) $(ASAN_FLAGS) -o $@ tools/comparar/comparar_traza.c $(ASAN_MOTOR_OBJ)
+
+# make comparar JUEGO=... TRAZAS=carpeta: nuestro interprete contra trazas del original (tools/comparar/README.md)
+comparar: comparar_traza
+	./comparar_traza "$(JUEGO)/HD/CDFiles" $(TRAZAS)/*.trz
+
 test: manifiesto corromper prueba_guion
 	./corromper $(JUEGO)
 ifdef JUEGO
@@ -85,6 +95,6 @@ ifdef JUEGO
 endif
 
 clean:
-	rm -rf build manifiesto corromper prueba_guion
+	rm -rf build manifiesto corromper prueba_guion comparar_traza
 
-.PHONY: all test asan clean
+.PHONY: all comparar test asan clean

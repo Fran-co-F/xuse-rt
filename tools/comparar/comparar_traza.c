@@ -1,0 +1,160 @@
+/* comparar_traza.c - ejecuta nuestro interprete contra la traza del original (grabar.py), llamada por llamada.
+ *   comparar_traza CDFiles TRAZA.trz... [-v N]
+ * Por cada llamada a la tarea del guion compara: valor devuelto, escena, PC, pila, skip/auto/corte y si hay transicion; al terminar
+ * cada op, ademas, las capas y las variables. La entrada y el dt de cada cuadro son los de la traza. Tras cada op el estado se
+ * iguala al del original, asi una diferencia no arrastra a las siguientes. Las ops sin implementar solo copian el estado.
+ * No compara: cuanto tarda en escribirse el texto (se toma de la traza), dibujo ni sonido. Solo imprime numeros. */
+#include "../../src/ops.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct { uint32_t cuadro, tarea, accion, ret, sig, sig2, escena, pc, escena2, pc2, flags, flanco, n_pila, trans, texto, extra; } Reg;
+_Static_assert(sizeof(Reg) == 64, "registro");
+typedef struct { uint32_t id, banderas; int32_t x, y; uint32_t orden; int32_t imagen; uint32_t resto[6]; } CapaOg;
+
+enum { D_RET, D_PC, D_PILA, D_FLAGS, D_TRANS, D_FIN, D_CAPAS, D_VARS, N_D };
+static const char *const NOMBRE_D[N_D] = { "devuelve", "pc", "pila", "skip/corte", "transicion", "duracion", "capas", "variables" };
+static uint64_t dif[0x9e][N_D], bien[0x9e], mal[0x9e], copiadas[0x9e], llamadas, sin_comparar;
+static int detalle = 0, max_detalle = 10; static const char *archivo;
+
+static bool texto_fin;                                   /* lo dicta la traza */
+static void nada_sonar(void *u, int c, uint32_t n, uint32_t ms, bool r) { (void)u; (void)c; (void)n; (void)ms; (void)r; }
+static void nada_callar(void *u, int c, uint32_t n, uint32_t ms) { (void)u; (void)c; (void)n; (void)ms; }
+static bool nada_suena(void *u, int c) { (void)u; (void)c; return false; }
+static void nada_texto(void *u, const RegTexto *t) { (void)u; (void)t; }
+static bool listo(void *u) { (void)u; return texto_fin; }
+static void nada(void *u) { (void)u; }
+static void nada_ventana(void *u, bool v) { (void)u; (void)v; }
+static void nada_fuente(void *u, const uint8_t r[16]) { (void)u; (void)r; }
+static void nada_trans(void *u, const RegTrans *t) { (void)u; (void)t; }
+static void nada_nivel(void *u, uint32_t n) { (void)u; (void)n; }
+
+static void anotar(uint16_t op, int d, const Reg *r, long og, long nuestro) {
+    dif[op][d]++;
+    if (detalle++ < max_detalle) printf("  %s cuadro %u, %d:%u op %02x (0x%x): %s original %ld, nuestro %ld\n", archivo, r->cuadro, (int)r->escena, r->pc / 12, op, r->accion, NOMBRE_D[d], og, nuestro);
+}
+
+static bool capa_igual(const Capa *c, const CapaOg *o) {
+    return c && c->activa && c->imagen == o->imagen && c->x == o->x && c->y == o->y && c->orden == (o->orden & 0xffffff) && c->mezcla == (o->banderas & 0x30);
+}
+/* las ops de cada escena, aparte: consultar no debe tocar la escena cargada en el motor que se prueba */
+static uint16_t op_en(const char *dir, uint32_t escena, uint32_t pc) {
+    static struct { uint16_t *op; uint32_t n; } cache[4096]; static Motor aux;
+    if (escena >= 4096 || pc == ~0u) return 0xffff;
+    if (!cache[escena].op) {
+        snprintf(aux.dir, sizeof aux.dir, "%s", dir); if (!escena_cargar(&aux, (int)escena)) return 0xffff;
+        uint16_t *v = malloc((aux.esc.n_instr + 1) * sizeof *v); if (!v) return 0xffff;
+        for (uint32_t i = 0; i < aux.esc.n_instr; i++) v[i] = aux.esc.codigo[i].op;
+        cache[escena].op = v; cache[escena].n = aux.esc.n_instr;
+    }
+    return pc / 12 < cache[escena].n ? cache[escena].op[pc / 12] : 0xffff;
+}
+static bool es_op(const char *m, uint32_t escena, uint32_t pc, uint32_t accion) { uint16_t o = op_en(m, escena, pc); return o < 0x9e && tabla_ops[o].dir == accion; }
+
+/* estado de la comparacion en curso */
+static const char *dir; static const Reg *R; static size_t n_reg, k_reg; static uint32_t cuadro;
+static CapaOg og[N_CAPAS]; static uint32_t n_og, faltan; static bool hay_capas, hay_vars; static int32_t vl[N_VAR_LOCAL], vg[N_VAR_GLOBAL];
+static bool en_op, comparo, difiere, trans_ajena; static uint16_t op; static Accion nuestra;
+
+/* accion de la tarea del guion: ejecuta la nuestra para el registro que toca y devuelve lo que devolvio el original, asi el
+ * planificador (tareas_cuadro) y las demas tareas corren como en el juego */
+static int guia(Motor *m, Tarea *t) {
+    for (; k_reg < n_reg; k_reg++) {
+        const Reg *r = &R[k_reg]; const uint32_t *w = (const uint32_t *)r;
+        if (r->cuadro == ~0u) {                          /* anexos: describen como queda el registro que sigue */
+            if (r->accion == 1) { n_og = 0; faltan = w[4]; hay_capas = true; }
+            else if (r->accion == 2 && faltan) { faltan--; if (n_og < N_CAPAS) memcpy(&og[n_og++], w + 4, sizeof *og); }
+            else if (r->accion == 3 || r->accion == 4) {
+                int32_t *v = r->accion == 3 ? vl : vg; uint32_t tope = r->accion == 3 ? N_VAR_LOCAL : N_VAR_GLOBAL;
+                for (uint32_t k = 0; k < 11 && w[4] + k < tope; k++) v[w[4] + k] = (int32_t)w[5 + k];
+                hay_vars = true;
+            } else if (r->accion == 5) {
+                m->cfg.efectos = w[4] & 1; m->cfg.rueda_avanza = w[5]; m->cfg.input_corta_skip = w[6]; m->cfg.input_corta_auto = w[7]; m->cfg.voz_sigue = w[8]; m->cfg.skip_no_leido = w[9];
+            }
+            continue;
+        }
+        if (r->cuadro != cuadro) return R_CUADRO;        /* lo que sigue es de otro cuadro */
+        k_reg++; t->accion = nuestra; m->input = m->flanco = r->flanco & 0x7fffffff;
+        if (!en_op) {
+            if (!es_op(dir, r->escena, r->pc, r->accion)) { sin_comparar++; goto fin; }
+            op = op_en(dir, r->escena, r->pc); en_op = true; difiere = false;
+            if (!saltar(m, r->escena, r->pc)) return R_ERROR;
+            poner_op(m, m->guion);
+            comparo = tabla_ops[op].f && !(trans_ajena && (op == 0x71 || op == 0x8e || op == 0x40 || op == 0x41));
+        }
+        bool termina = r->sig2 == 0 && (r->pc2 != r->pc || r->escena2 != r->escena) && es_op(dir, r->escena2, r->pc2, r->sig);
+        if (comparo && !difiere) {
+            texto_fin = r->sig != 0x476f50; llamadas++;
+            int ret = t->accion ? t->accion(m, t) : R_CUADRO; uint32_t f = (uint32_t)m->skip | (uint32_t)m->autom << 8 | (uint32_t)m->trans_saltada << 16;
+            #define VER(d, a, b) if ((long)(a) != (long)(b)) { anotar(op, d, r, (long)(a), (long)(b)); difiere = true; }
+            VER(D_RET, (int32_t)r->ret, ret)
+            VER(D_PC, r->escena2 * 100000L + r->pc2 / 12, m->esc.id * 100000L + m->pc)
+            VER(D_PILA, r->n_pila, m->est.n_pila)
+            VER(D_FLAGS, r->flags & 0xffffff, f)
+            if (!trans_ajena) VER(D_TRANS, r->trans != 0, m->trans && m->trans->banderas & T_VIVA)
+            if (r->flanco >> 31 && r->n_pila && m->est.n_pila == (int)r->n_pila) VER(D_PILA, r->texto * 1000000L + r->extra, m->est.pila[r->n_pila - 1].escena * 1000000L + m->est.pila[r->n_pila - 1].offset)
+        }
+        if (termina) {
+            if (comparo) {
+                if (hay_capas) {
+                    uint32_t nuestras = 0; bool mal_capa = false; for (int k = 0; k < N_CAPAS; k++) nuestras += m->est.capas[k].activa;
+                    for (uint32_t k = 0; k < n_og; k++) if (!capa_igual(capa_ver(m, og[k].id), &og[k])) {
+                        const Capa *c = capa_ver(m, og[k].id); mal_capa = true;
+                        if (detalle < max_detalle) printf("    capa %u: original img %d x %d y %d orden %u band %x; nuestra %s img %d x %d y %d orden %u mezcla %x\n", og[k].id, og[k].imagen, og[k].x, og[k].y, og[k].orden, og[k].banderas, c && c->activa ? "si" : "NO", c ? c->imagen : 0, c ? c->x : 0, c ? c->y : 0, c ? c->orden : 0, c ? c->mezcla : 0);
+                        break;
+                    }
+                    if (mal_capa || nuestras != n_og) { anotar(op, D_CAPAS, r, n_og, nuestras); difiere = true; }
+                }
+                if (hay_vars && (memcmp(vl, m->vars_local, sizeof vl) || memcmp(vg, m->vars_global, sizeof vg))) { anotar(op, D_VARS, r, 0, 0); difiere = true; }
+                if (difiere) mal[op]++; else bien[op]++;
+            } else copiadas[op]++;
+            /* igualar al original */
+            m->est.n_pila = (int32_t)(r->n_pila > MAX_PILA ? MAX_PILA : r->n_pila);
+            if (r->flanco >> 31 && m->est.n_pila) { m->est.pila[m->est.n_pila - 1].escena = (int32_t)r->texto; m->est.pila[m->est.n_pila - 1].offset = r->extra; }
+            m->skip = r->flags & 1; m->autom = r->flags >> 8 & 1; m->trans_saltada = r->flags >> 16 & 1;
+            if (!r->trans) { tarea_matar(m->trans); trans_ajena = false; } else if (!m->trans) trans_ajena = true;
+            for (int k = 0; k < N_CAPAS; k++) { Capa *c = &m->est.capas[k]; bool esta = !c->activa; for (uint32_t q = 0; q < n_og; q++) esta |= og[q].id == c->id; if (!esta) capa_quitar(m, c->id); }
+            for (uint32_t q = 0; q < n_og; q++) if (!capa_igual(capa_ver(m, og[q].id), &og[q])) {
+                Capa *c = capa_tomar(m, og[q].id); if (!c) continue;
+                c->imagen = og[q].imagen; c->x = og[q].x; c->y = og[q].y; c->orden = og[q].orden & 0xffffff; c->mezcla = og[q].banderas & 0x30;
+            }
+            memcpy(m->vars_local, vl, sizeof vl); memcpy(m->vars_global, vg, sizeof vg);
+            en_op = false;
+        } else if (comparo && !difiere && m->guion->accion && (m->pc != r->pc / 12 || m->esc.id != (int)r->escena)) { anotar(op, D_FIN, r, 0, 1); difiere = true; }
+    fin:
+        nuestra = t->accion; t->accion = guia; return r->ret == R_SEGUIR ? R_SEGUIR : R_CUADRO;
+    }
+    return R_CUADRO;
+}
+
+static int comparar(void) {
+    static const Salida s = { NULL, nada_sonar, nada_callar, nada_suena, nada_texto, listo, nada, nada_ventana, nada_fuente, nada_trans, nada_nivel };
+    Motor *m = malloc(sizeof *m); if (!m || !motor_abrir(m, dir, &s) || !motor_empezar(m, 0)) { free(m); return 1; }
+    m->dt = 16; m->guion->accion = guia; nuestra = NULL; k_reg = n_og = faltan = 0; hay_capas = hay_vars = en_op = trans_ajena = false; memset(vl, 0, sizeof vl); memset(vg, 0, sizeof vg);
+    cuadro = 0; for (size_t i = 0; i < n_reg && !cuadro; i++) if (R[i].cuadro != ~0u) cuadro = R[i].cuadro;
+    int r = R_CUADRO; for (; k_reg < n_reg && r == R_CUADRO; cuadro++) r = tareas_cuadro(m);
+    motor_cerrar(m); free(m); return r != R_CUADRO;
+}
+
+int main(int argc, char **argv) {
+    if (argc < 3) { fprintf(stderr, "uso: comparar_traza CDFiles TRAZA... [-v N]\n"); return 2; }
+    int malos = 0; dir = argv[1];
+    for (int i = 2; i < argc; i++) {
+        if (!strcmp(argv[i], "-v") && i + 1 < argc) { max_detalle = atoi(argv[++i]); continue; }
+        FILE *f = fopen(argv[i], "rb"); if (!f) { perror(argv[i]); return 2; }
+        fseek(f, 0, SEEK_END); long t = ftell(f); rewind(f); n_reg = (size_t)t / sizeof(Reg); Reg *v = malloc(n_reg * sizeof *v + 1); R = v;
+        if (!v || fread(v, sizeof *v, n_reg, f) != n_reg) { fprintf(stderr, "%s: no se pudo leer\n", argv[i]); return 2; }
+        fclose(f); archivo = strrchr(argv[i], '/') ? strrchr(argv[i], '/') + 1 : argv[i]; malos |= comparar(); free(v);
+    }
+    uint64_t b = 0, x = 0, c = 0;
+    printf("op  iguales  distintas  copiadas   diferencias\n");
+    for (int o = 0; o < 0x9e; o++) {
+        if (!bien[o] && !mal[o] && !copiadas[o]) continue;
+        printf("%02x %8llu %10llu %9llu  ", o, (unsigned long long)bien[o], (unsigned long long)mal[o], (unsigned long long)copiadas[o]);
+        for (int d = 0; d < N_D; d++) if (dif[o][d]) printf(" %s=%llu", NOMBRE_D[d], (unsigned long long)dif[o][d]);
+        puts(""); b += bien[o]; x += mal[o]; c += copiadas[o];
+    }
+    printf("total: %llu ops iguales, %llu distintas, %llu copiadas (sin implementar); %llu llamadas comparadas, %llu registros fuera de una op\n", (unsigned long long)b, (unsigned long long)x, (unsigned long long)c, (unsigned long long)llamadas, (unsigned long long)sin_comparar);
+    return malos || x ? 1 : 0;
+}

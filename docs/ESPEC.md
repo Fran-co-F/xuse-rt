@@ -14,7 +14,9 @@ Lo marcado **(pendiente)** no está resuelto: hay que mirarlo en el exe, no supo
 | Números de fondo, bustup, voz, SE y BGM | todos existen en los archivos (`verif_refs.py`) |
 | Esqueleto: instrucciones implementadas, una por una | 80.269 ejecutadas, 0 fallas, con ASan/UBSan |
 
-Nada de esto se comparó todavía con el original en marcha: los tiempos y el orden de los cuadros salen solo de leer el código.
+**Contra el original en marcha** (`tools/comparar`, 50 trazas, 23-12-2026): 16.150 ops de las 23 implementadas, 105.065 llamadas, 0 diferencias en
+valor devuelto, cuadros que tarda, PC, pila, skip/auto/corte, transición viva, capas (id, imagen, x, y, orden, mezcla) y variables.
+No se compara todavía: dibujo, sonido, cuánto tarda en escribirse el texto (se toma de la traza), los parámetros de los filtros, skip y auto encendidos.
 
 ## 1. Archivos de CDFiles
 
@@ -43,6 +45,9 @@ Todo es una tarea (`tarea_ctor` `0x4ac250`, 0x80 bytes): el guion, cada transici
 | 0 | listo por este cuadro |
 | 1 | salir del juego |
 | otro | error fatal |
+
+La tarea siguiente se lee **antes** de ejecutar la actual (`0x409986`): si el guion crea una tarea que queda justo detrás, arranca en el
+cuadro siguiente. Un fundido de 500 ms a 16 ms por cuadro dura por eso un cuadro más.
 
 `accion_sig` (+0x18) es la continuación: el patrón `accion = accion_sig; accion_sig = 0` aparece en todos lados.
 Banderas (+0x44): bit 0 viva, 1 visible, 2 suspendida, 5 y 6 **(pendiente)**, 7 tiene rectángulo anterior.
@@ -79,7 +84,9 @@ Las estructuras `Estado`, `Tarea` y `Capa`, con el offset original de cada campo
 Número de imagen = `banco * 10.000.000 + índice` (`0x40dca0`): 1 = `bg%04d.004` (índice>>6, &63), 2 = `bu%04d.004`
 (índice>>7, &127), 4 = `env.arc`, 0 y 6 = superficie vacía, 3 = error, 5 = `0x40db80` **(pendiente)**; negativo = pantalla entera (filtros).
 
-Cada capa es un AdvObject (`0x4109a0`, 0x234 bytes) con id fijo: fondos 1–10, bustups 11–110 (slot + 10), filtros 111–120.
+Cada capa es un AdvObject (`0x4109a0`, 0x234 bytes) con id fijo: fondos 1–10, bustups 11–110 (slot + 10), filtros 111–120,
+ambiente 121–130. La op `7a` acepta cualquier id (clase 0 = directo; el guion usa el 1000): es una lista, no una tabla. En `src/capas.c`,
+usar `capa_ver`, `capa_tomar` y `capa_quitar`. Una partida nueva empieza con la capa 1 en la imagen 60000000 (`0x421e90(0)`).
 Campos: +0x17c id, +0x180 banderas (0x30 = mezcla), +0x184/+0x188 x/y, +0x194 orden (24 bits), +0x1a0 imagen,
 +0x1a8/+0x1ac escala en %, +0x1b0 ángulo en décimas de grado, +0x1b2 0–256 **(pendiente: ¿opacidad?)**, +0x1b4 modo de anclaje.
 La posición en pantalla es x/y menos el ancla (`0x40f2b0`) **(pendiente: qué ancla usa cada modo)**.

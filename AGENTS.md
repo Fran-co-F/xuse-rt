@@ -7,5 +7,6 @@
 4. **Sin archivos del juego** en el repo, ni tablas copiadas de él: se leen de la instalación.
 5. C11, sin avisos con `-Wall -Wextra`. Sin POSIX ni Win32 en `src/`. Comentarios, mensajes y commits en español.
 6. `Estado` no lleva punteros: se copia entero al abrir una subescena y al guardar.
-7. Antes de dar algo por terminado: `make test` y `make asan` con `JUEGO=...`, y los números en el informe.
+7. Antes de dar algo por terminado: `make test`, `make asan` y `make comparar`, y los números en el informe. `make comparar` ejecuta el
+   intérprete contra trazas grabadas del original: una diferencia es un error nuestro hasta demostrar lo contrario.
 8. No abrir el juego original ni el gamepad del usuario. Commits locales; el push lo decide el usuario.

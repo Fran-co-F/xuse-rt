@@ -18,8 +18,8 @@ void tarea_matar(Tarea *t) {
 }
 
 int tareas_cuadro(Motor *m) {
-    for (Tarea *t = m->tareas; t; t = t->sig) {          /* 0x409970 */
-        unsigned n = 0;
+    for (Tarea *t = m->tareas, *sig; t; t = sig) {       /* 0x409970 */
+        unsigned n = 0; sig = t->sig;                    /* se lee antes de ejecutar: la tarea que t cree justo detras empieza en el cuadro siguiente */
         while ((t->banderas & (T_VIVA | T_SUSPENDIDA)) == T_VIVA) {
             int r = t->accion ? t->accion(m, t) : R_CUADRO;
             if (r == R_CUADRO) break;

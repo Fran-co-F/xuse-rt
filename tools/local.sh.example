@@ -1,0 +1,3 @@
+# Copiar a tools/local.sh (no va al repo) y poner las rutas de esta maquina.
+export JUEGO=/ruta/a/iso                 # carpeta con HD/ y CD/
+export XUSE_OG_DIR=/ruta/a/saihate-og    # copia del prefijo de Wine para correr el original sin ventana (ver tools/comparar/README.md)
