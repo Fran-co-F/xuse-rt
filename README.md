@@ -1,7 +1,7 @@
 # xuse-rt
 
 Reimplementación en C11 del motor Xuse de **最果てのイマ COMPLETE** (2015). Hoy tiene los lectores de archivos y el
-intérprete de guiones, sin ventana ni sonido. Necesita los datos del juego original, que no están acá.
+intérprete de guiones y el dibujo de capas y filtros, sin ventana ni sonido. Requiere zlib. Necesita los datos del juego original, que no están acá.
 
 ## Módulos (`src/`)
 
@@ -10,6 +10,8 @@ intérprete de guiones, sin ventana ni sonido. Necesita los datos del juego orig
 - `src/gaf.[ch]`: contenedores GAF4 (`.004` y GAF4 anidados en XARC), descifrado de índice y chunks (`DSET`, `PICT`, `FTAG`).
 - `src/cd.[ch]`: scripts compilados `NNNN.cd` (tabla, código de instrucciones de 12 bytes y pool).
 
+- `src/lienzo.[ch]`, `dibujo.[ch]`, `filtro.[ch]`: superficies, mezclas, capas y filtros por software, con el redondeo del original.
+- `src/imagen.[ch]`, `png.[ch]`: imagen por número y decodificador PNG (usa zlib).
 - `src/guion.c`, `tareas.c`, `interp.c`, `ops_*.c`: intérprete. Ver `docs/ESPEC.md` y `docs/opcodes.md`.
 
 ## Herramientas (`tools/`)
@@ -17,6 +19,7 @@ intérprete de guiones, sin ventana ni sonido. Necesita los datos del juego orig
 - `tools/manifiesto.c`: recorre la carpeta del juego (`iso/`) y genera un manifiesto TSV con hashes SHA-256 (`tools/sha256.[ch]`), sin imprimir nombres internos.
 - `tools/corromper.c`: prueba de robustez que trunca y corrompe copias en memoria con semilla fija (al menos 10.000 aperturas por formato).
 - `tools/prueba_guion.c`: ejecuta los guiones sin ventana. Solo imprime números.
+- `tools/comparar/`: compara el intérprete y el dibujo con el juego original corriendo.
 
 ## Compilación y pruebas
 

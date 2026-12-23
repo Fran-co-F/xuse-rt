@@ -12,7 +12,7 @@ ASAN_MOTOR_OBJ = $(MOTOR_SRC:src/%.c=build/asan/%.o) build/asan/cd.o
 LIB_OBJ = $(LIB_SRC:src/%.c=build/%.o)
 ASAN_LIB_OBJ = $(LIB_SRC:src/%.c=build/asan/%.o)
 
-all: manifiesto corromper prueba_guion comparar_traza
+all: manifiesto corromper prueba_guion comparar_traza comparar_fotos
 
 build:
 	mkdir -p build
@@ -74,6 +74,18 @@ comparar_traza: $(MOTOR_OBJ) tools/comparar/comparar_traza.c $(MOTOR_HDR)
 build/asan/comparar_traza: $(ASAN_MOTOR_OBJ) tools/comparar/comparar_traza.c $(MOTOR_HDR)
 	$(CC) $(ASAN_FLAGS) -o $@ tools/comparar/comparar_traza.c $(ASAN_MOTOR_OBJ)
 
+DIBUJO = src/dibujo.c src/lienzo.c src/filtro.c src/png.c src/imagen.c src/gaf.c src/xarc.c
+DIBUJO_HDR = src/dibujo.h src/lienzo.h src/filtro.h src/png.h src/imagen.h src/gaf.h src/xarc.h
+comparar_fotos: tools/comparar/comparar_fotos.c $(DIBUJO) $(DIBUJO_HDR)
+	$(CC) $(CFLAGS) -o $@ tools/comparar/comparar_fotos.c $(DIBUJO) -lz
+
+build/asan/comparar_fotos: tools/comparar/comparar_fotos.c $(DIBUJO) $(DIBUJO_HDR) | build/asan
+	$(CC) $(ASAN_FLAGS) -o $@ tools/comparar/comparar_fotos.c $(DIBUJO) -lz
+
+# make fotos JUEGO=... FOTOS=carpeta: nuestro dibujo contra cuadros del original
+fotos: comparar_fotos
+	./comparar_fotos "$(JUEGO)/HD" $(FOTOS)/*.fot
+
 # make comparar JUEGO=... TRAZAS=carpeta: nuestro interprete contra trazas del original (tools/comparar/README.md)
 comparar: comparar_traza
 	./comparar_traza "$(JUEGO)/HD/CDFiles" $(TRAZAS)/*.trz
@@ -95,6 +107,6 @@ ifdef JUEGO
 endif
 
 clean:
-	rm -rf build manifiesto corromper prueba_guion comparar_traza
+	rm -rf build manifiesto corromper prueba_guion comparar_traza comparar_fotos
 
-.PHONY: all comparar test asan clean
+.PHONY: all comparar fotos test asan clean

@@ -25,7 +25,7 @@ SAVES = f'{DOCS}/Xuse'
 SINK = 'xuse_og_nulo_' + os.path.basename(O).replace('-', '_')
 HUECO, FIN = 0x4f6320, 0x4f7000
 CTL = 0x566f00          # final de .data (bss); se verifica que este en cero antes de usarlo
-CAMPOS = 'activo buf tam escritos cuadro dt clic escena tarea_guion forzar parar parado leidos todas tecla x y offset h_capas h_vars'.split()
+CAMPOS = 'activo buf tam escritos cuadro dt clic escena tarea_guion forzar parar parado leidos todas tecla x y offset foto_cada foto_buf foto_n fotos fotos_leidas h_capas h_vars'.split()
 REG = struct.Struct('<16I')
 NOMBRES = 'cuadro tarea accion ret sig sig2 escena pc escena2 pc2 flags flanco n_pila transicion texto extra'.split()
 
@@ -139,6 +139,12 @@ class Original:
         self.ctl('leidos', w)
         return list(REG.iter_unpack(d))
 
+    TAM_FOTO = (8 + 64 * 32 + 2 * 800 * 600) * 4
+    def leer_fotos(self):
+        """las fotos nuevas (ver foto() en gancho.c)"""
+        w, r, n, buf = (self.ctl(c) for c in ('fotos', 'fotos_leidas', 'foto_n', 'foto_buf')); out = []
+        for k in range(r, w): out.append(self.rd(buf + k % n * self.TAM_FOTO, self.TAM_FOTO)); self.ctl('fotos_leidas', k + 1)
+        return out
     def principal(self):
         """la tarea del guion: en el titulo es la que ejecuta 0x44f720"""
         t0 = time.time()

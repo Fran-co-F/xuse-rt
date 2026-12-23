@@ -8,3 +8,5 @@ comparar_traza
 __pycache__/
 *.trz
 tools/local.sh
+comparar_fotos
+*.fot

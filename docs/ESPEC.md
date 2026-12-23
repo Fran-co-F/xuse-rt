@@ -16,7 +16,8 @@ Lo marcado **(pendiente)** no está resuelto: hay que mirarlo en el exe, no supo
 
 **Contra el original en marcha** (`tools/comparar`, 50 trazas, 23-12-2026): 16.150 ops de las 23 implementadas, 105.065 llamadas, 0 diferencias en
 valor devuelto, cuadros que tarda, PC, pila, skip/auto/corte, transición viva, capas (id, imagen, x, y, orden, mezcla) y variables.
-No se compara todavía: dibujo, sonido, cuánto tarda en escribirse el texto (se toma de la traza), los parámetros de los filtros, skip y auto encendidos.
+No se compara todavía: sonido, cuánto tarda en escribirse el texto (se toma de la traza), los parámetros de los filtros, skip y auto encendidos.
+El dibujo se compara aparte, píxel por píxel, con las capas leídas del original: sección 4.
 
 ## 1. Archivos de CDFiles
 
@@ -88,8 +89,24 @@ Cada capa es un AdvObject (`0x4109a0`, 0x234 bytes) con id fijo: fondos 1–10, 
 ambiente 121–130. La op `7a` acepta cualquier id (clase 0 = directo; el guion usa el 1000): es una lista, no una tabla. En `src/capas.c`,
 usar `capa_ver`, `capa_tomar` y `capa_quitar`. Una partida nueva empieza con la capa 1 en la imagen 60000000 (`0x421e90(0)`).
 Campos: +0x17c id, +0x180 banderas (0x30 = mezcla), +0x184/+0x188 x/y, +0x194 orden (24 bits), +0x1a0 imagen,
-+0x1a8/+0x1ac escala en %, +0x1b0 ángulo en décimas de grado, +0x1b2 0–256 **(pendiente: ¿opacidad?)**, +0x1b4 modo de anclaje.
-La posición en pantalla es x/y menos el ancla (`0x40f2b0`) **(pendiente: qué ancla usa cada modo)**.
++0x1a8/+0x1ac escala en %, +0x1b0 ángulo en décimas de grado, +0x1b2 peso 0–256, +0x1b4 modo de mezcla.
+La posición en pantalla es x/y menos el ancla y menos el corrimiento +0x18c/+0x190 (`0x40f2b0`). El ancla (`0x40f220`) son los bits 0–3 de
++0x180: 1 centro, 2 derecha; 4 medio, 8 abajo. Fondo 0, bustup 5.
+
+### Dibujo (`src/dibujo.c`, `lienzo.c`, `filtro.c`)
+
+Todo se compone por CPU en 800x600x32, de atrás para adelante por `orden_dibujo`. Se usan las rutinas MMX (`0x404110`, tabla `0x518308`):
+0 normal `d + ((s-d)·a >> 8)` por canal, 1 suma, 2 multiplicar, 3 pantalla, 4 suma con signo, 5 copia (ignora el peso), 6 disolver.
+Hechas: 0, 1, 2 y 5. Con alfa en la imagen, `a = peso·alfa >> 8`. Si el destino también tiene alfa hay una división entera (`0x4228e0`).
+
+Filtros (op `70`, tipo + 99 = módulo): 1 suavizado, 2 negativo, 3 tono/saturación, 4 brillo, 5 grises, 6 monocromo (paleta de `pal.arc`),
+7 rotar, 8 color liso, 9 brillo invertido, 10 destello, 11 mosaico, 12 zigzag, 13 reemplazo. Se aplican sobre lo ya compuesto; con peso < 256 o
+mezcla distinta de 0 el resultado se funde con lo de abajo. Con mezcla 5 el peso no cuenta.
+
+Comparado con `comparar_fotos` (4.108 cuadros, 2026-12-23): 3.815 con algo a la vista, 0 píxeles distintos. La parte tapada por texto y botones no
+se cuenta: se ve el 61,6 % de la pantalla. Cubre fondos, bustups, CrossFade y los filtros 1, 3, 4, 5, 6, 8 y 9.
+Pendiente: el filtro 2 está escrito **sin comparar** (siempre aparece bajo un módulo sin hacer); 7 y 10–13; escala y giro de capas (`0x428df0`);
+módulos de animación y `0x50581c` (dibuja los módulos de otra lista); las 33 transiciones que no son CrossFade (8 % de los usos); texto e interfaz.
 
 Módulos (`0x4110e0`), por tipo: 1 = VoiceSyncParts, 100–112 = filtros 1–13, 0x77 = reemplazo de partes, que el guion no usa.
 
@@ -172,6 +189,6 @@ Además están `4c` (modo de texto, arriba) y `4d` (estilo 0–2 en +0x1c, **pen
 
 - `src/guion.c` escenas y etiquetas, `tareas.c` planificador, `interp.c` PC y saltos, `ops_*.c` opcodes, `ops_tabla.c` la tabla.
 - Para sumar una op: función en `ops_*.c`, declaración en `ops.h`, puntero en `ops_tabla.c`.
-- Dibujo, sonido y texto se piden por la interfaz `Salida`; el motor no conoce SDL.
+- Dibujo, sonido y texto se piden por la interfaz `Salida`; el motor no conoce SDL. `dibujo.c` todavía no está conectado al intérprete.
 - `tools/prueba_guion.c` tiene dos pruebas sin ventana: cada instrucción implementada por separado, y las 172 escenas con clics simulados.
   Hoy 147 llegan a su final, 14 son subrutinas (cortan en su `23`) y 11 dan vueltas en la escena 4, que elige el camino con ops de variables que faltan.

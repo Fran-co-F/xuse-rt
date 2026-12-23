@@ -22,7 +22,8 @@ typedef struct {
     uint32_t escena, tarea_guion, forzar;    /* escena pedida; forzar = 1: la tarea del guion pasa a 0x46eb40 */
     uint32_t parar, parado;                  /* freno: el hilo principal espera mientras parar != 0 */
     uint32_t leidos;                         /* hasta donde leyo og.py, para no pisar lo que falta */
-    uint32_t todas, tecla, x, y, offset;                 /* todas: registrar tambien las demas tareas */
+    uint32_t todas, tecla, x, y, offset;
+    uint32_t foto_cada, foto_buf, foto_n, fotos, fotos_leidas;   /* anillo de foto_n fotos de TAM_FOTO bytes. todas: registrar tambien las demas tareas */
     uint32_t h_capas, h_vars;                /* lo ultimo que se volco */
 } Ctl;
 #define C ((volatile Ctl *)CTL)
@@ -98,9 +99,39 @@ uint32_t gancho_tarea(uint32_t t, uint32_t arg) {
     if (C->activo && (C->todas || t == C->tarea_guion)) { if (t == C->tarea_guion) volcar(); anotar((uint32_t *)&r); }
     return r.ret;
 }
+/* Una foto: FOTO_CAB dwords de cabecera, FOTO_TAREAS x 32 dwords con lo que se dibujo (en orden, 0x409bd0), el cuadro compuesto 800x600 XRGB
+ * y, si hay un CrossFade (0x442b40) dibujandose, la imagen vieja que funde. */
+enum { FOTO_CAB = 8, FOTO_TAREAS = 64, FOTO_INI = FOTO_CAB + FOTO_TAREAS * 32, N_PX = 800 * 600, TAM_FOTO = (FOTO_INI + 2 * N_PX) * 4 };
+typedef API uint32_t (*Lock)(uint32_t, void *, uint32_t *, uint32_t, uint32_t);
+static uint32_t copiar(uint32_t s, volatile uint32_t *o) {            /* s: IDirectDrawSurface */
+    uint32_t d[27]; for (int i = 0; i < 27; i++) d[i] = 0;
+    d[0] = 0x6c; if ((int32_t)((Lock)U32(U32(s) + 0x64))(s, 0, d, 1, 0) < 0) return 0;
+    if (d[2] >= 600 && d[3] >= 800) for (uint32_t y = 0; y < 600; y++) for (uint32_t x = 0; x < 800; x++) *o++ = U32(d[9] + y * d[4] + x * 4);
+    ((Api2)U32(U32(s) + 0x80))(s, 0); return d[21];
+}
+static void foto(void) {
+    static const uint16_t campo[15] = { 0x17c, 0x180, 0x184, 0x188, 0x18c, 0x190, 0x194, 0x198, 0x19c, 0x1a0, 0x1a4, 0x1a8, 0x1ac, 0x1b0, 0x1b4 };
+    if (!C->foto_buf) C->foto_buf = GlobalAlloc(0x40, C->foto_n * TAM_FOTO);
+    uint32_t s = U32(0x51fa10), g = U32(0x51e794); if (!C->foto_buf || !s || !g) return;
+    while (C->fotos - C->fotos_leidas >= C->foto_n) Sleep(1);
+    volatile uint32_t *o = (volatile uint32_t *)(C->foto_buf + C->fotos % C->foto_n * TAM_FOTO), *q = o + FOTO_CAB; uint32_t e, pc, n = 0, vieja = 0, fin = U32(g + 0x14);
+    for (uint32_t t = U32(U32(fin + 0x24) + 0xc); t != fin && n < FOTO_TAREAS; t = U32(U32(t + 0x24) + 0xc)) {
+        if ((U32(t + 0x44) & 6) != 2) continue;                       /* visible y no suspendida */
+        uint32_t f = U32(t + 0x34), obj = U32(t + 0x48); for (int i = 0; i < 32; i++) q[i] = 0;
+        q[0] = f; q[1] = U32(t + 0x30); q[2] = U32(t + 0x44); for (int i = 0; i < 4; i++) q[3 + i] = U32(t + 0x58 + 4 * i);
+        if (f == 0x40f750) {                                           /* una capa */
+            for (int i = 0; i < 15; i++) q[8 + i] = U32(obj + campo[i]);
+            for (uint32_t k = U32(obj + 0x78); k != obj + 0x68; k = U32(k + 0x10)) { if (!q[7]) { q[23] = U32(U32(k + 8)); for (int i = 0; i < 8; i++) q[24 + i] = U32(U32(k + 8) + 0x1c + 4 * i); } q[7]++; }   /* modulos que dibujan; vtable y parametros del primero */
+        } else if (f == 0x442b40) { q[7] = U32(obj + 0x18); if (n < FOTO_TAREAS) vieja = U32(U32(obj + 0x14) + 0x48); }
+        q += 32; n++;
+    }
+    donde(&e, &pc); o[0] = C->cuadro; o[1] = e; o[2] = pc; o[3] = n; o[5] = copiar(s, o + FOTO_INI); o[4] = vieja ? copiar(vieja, o + FOTO_INI + N_PX) : 0; o[6] = o[7] = 0;
+    C->fotos++;
+}
 void gancho_cuadro(void) {
     if (!C->buf) C->buf = GlobalAlloc(0x40, C->tam * sizeof(Reg));
     while (C->parar) { C->parado = 1; Sleep(1); }
+    if (C->foto_cada && C->escena == ~0u && !C->forzar && C->cuadro % C->foto_cada == 0) foto();   /* el cuadro que acaba de terminar */
     C->parado = 0; C->cuadro++;
     if (C->clic) {
         uint32_t v = C->cuadro % C->clic == 0 ? C->tecla : 0, antes = U32(0x52056c);
