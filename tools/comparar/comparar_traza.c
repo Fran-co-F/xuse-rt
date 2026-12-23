@@ -62,7 +62,7 @@ static bool es_op(const char *m, uint32_t escena, uint32_t pc, uint32_t accion) 
 /* estado de la comparacion en curso */
 static const char *dir; static const Reg *R; static size_t n_reg, k_reg; static uint32_t cuadro;
 static CapaOg og[N_CAPAS]; static uint32_t n_og, faltan; static bool hay_capas, hay_vars; static int32_t vl[N_VAR_LOCAL], vg[N_VAR_GLOBAL];
-static bool en_op, comparo, difiere, trans_ajena; static uint16_t op; static Accion nuestra;
+static bool en_op, comparo, difiere, trans_ajena; static uint16_t op; static uint32_t op_esc, op_pc; static Accion nuestra;
 
 /* accion de la tarea del guion: ejecuta la nuestra para el registro que toca y devuelve lo que devolvio el original, asi el
  * planificador (tareas_cuadro) y las demas tareas corren como en el juego */
@@ -85,12 +85,13 @@ static int guia(Motor *m, Tarea *t) {
         k_reg++; t->accion = nuestra; m->input = m->flanco = r->flanco & 0x7fffffff;
         if (!en_op) {
             if (!es_op(dir, r->escena, r->pc, r->accion)) { sin_comparar++; goto fin; }
-            op = op_en(dir, r->escena, r->pc); en_op = true; difiere = false;
+            op = op_en(dir, r->escena, r->pc); op_esc = r->escena; op_pc = r->pc; en_op = true; difiere = false;
             if (!saltar(m, r->escena, r->pc)) return R_ERROR;
             poner_op(m, m->guion);
             comparo = tabla_ops[op].f && !(trans_ajena && (op == 0x71 || op == 0x8e || op == 0x40 || op == 0x41));
         }
-        bool termina = r->sig2 == 0 && (r->pc2 != r->pc || r->escena2 != r->escena) && es_op(dir, r->escena2, r->pc2, r->sig);
+        /* la 72 y la 74 pasan a la op siguiente al empezar y la dejan en accion_sig hasta terminar */
+        bool termina = r->sig2 == 0 && (r->pc2 != op_pc || r->escena2 != op_esc) && es_op(dir, r->escena2, r->pc2, r->sig);
         if (comparo && !difiere) {
             texto_fin = r->sig != 0x476f50; llamadas++;
             int ret = t->accion ? t->accion(m, t) : R_CUADRO; uint32_t f = (uint32_t)m->skip | (uint32_t)m->autom << 8 | (uint32_t)m->trans_saltada << 16;
@@ -129,7 +130,7 @@ static int guia(Motor *m, Tarea *t) {
             }
             memcpy(m->vars_local, vl, sizeof vl); memcpy(m->vars_global, vg, sizeof vg);
             en_op = false;
-        } else if (comparo && !difiere && m->guion->accion && (m->pc != r->pc / 12 || m->esc.id != (int)r->escena)) { anotar(op, D_FIN, r, 0, 1); difiere = true; }
+        } else if (comparo && !difiere && m->guion->accion && !m->guion->accion_sig && (m->pc != op_pc / 12 || m->esc.id != (int)op_esc)) { anotar(op, D_FIN, r, 0, 1); difiere = true; }
     fin:
         nuestra = t->accion; t->accion = guia; return r->ret == R_SEGUIR ? R_SEGUIR : R_CUADRO;
     }
@@ -142,7 +143,7 @@ static int det_fotos;
 /* lo que hay que ignorar de una foto: lo que dibujaron tareas o modulos que todavia no hacemos */
 static uint8_t tapa_ult[N_PX], tapa_antes[N_PX]; static uint32_t trans_vista; static Superficie mas; static Trans mast;
 static const uint32_t VT_MOD[] = { 0x504a00, 0x504ce4, 0x504ee4, 0x50496c, 0x50581c };        /* 0x72, 0x73, 0x74, 0x77 y PresetModule */
-static const uint32_t FN_TRANS[] = { 0x442de0, 0x449160, 0x449220, 0x449270, 0x449330, 0x448b90, 0x448e70, 0x448c80, 0x448d80, 0x446d30, 0x447080, 0x4469d0, 0x446ab0, 0x446a40, 0x446b20, 0x446390,
+static const uint32_t FN_TRANS[] = { 0x442de0, 0x449160, 0x449220, 0x449270, 0x449330, 0x448b90, 0x448e70, 0x448c80, 0x448d80, 0x446d30, 0x447080, 0x4469d0, 0x446ab0, 0x446a40, 0x446b20, 0x446390, 0x443a50,
     0x443230, 0x447c90, 0x447fb0, 0x447b80, 0x447ea0, 0x447a70, 0x447d90, 0x446010, 0x442190, 0x447270, 0x445d20, 0x448810 };
 /* lo tapado se mueve con la transicion: se la aplica a la mascara de la pantalla nueva y a la de la vieja */
 static void tapar_trans(void) {
@@ -152,7 +153,7 @@ static void tapar_trans(void) {
         for (int i = 0; i < N_PX; i++) tapa[i] |= r[i];
         return;
     }
-    mast.tt = pant.trans.tt; memcpy(mast.altura, pant.trans.altura, sizeof mast.altura); mast.solo_mover = true;
+    mast.tt = pant.trans.tt; memcpy(mast.altura, pant.trans.altura, sizeof mast.altura); mast.solo_mover = true; mast.mascara = pant.trans.mascara; mast.borde = pant.trans.borde;
     for (int c = 0; c < 4; c++) {                        /* en blanco y en negro: con peso 1, 255 redondea a 0 pero de 255 baja a 254 */
         uint32_t f = c & 2 ? 0xffffff : 0;
         for (int i = 0; i < N_PX; i++) { mas.px[i] = !(c & 1) && tapa[i] ? f ^ 0xffffff : f; mast.vieja.px[i] = c & 1 && tapa_antes[i] ? f ^ 0xffffff : f; }
@@ -172,6 +173,7 @@ static void tapar_lo_que_falta(void) {
         if (otra) { tapar_trans(); continue; }
         if (q[0] == 0x442b40) { funde = true; if (!q[7]) memset(tapa, 0, N_PX); continue; }
         if (q[0] == 0x486d00 && (r[2] < r[0] || r[3] < r[1])) continue;
+        if (q[0] == 0x435f20 || q[0] == 0x441320 || q[0] == 0x4415b0 || q[0] == 0x441ec0) continue;      /* cierre, destello, golpe y sacudida: ops_efectos.c */
         if (q[0] != 0x40f750) { tapar(r, 1); continue; }
         while (t < 14 && VT[t] != q[23]) t++;
         if (img < 0 && mods == 1 && t < 14 && t != FILTRO_ROTAR && t != FILTRO_DESTELLO && t != FILTRO_MOSAICO) continue;
@@ -225,7 +227,7 @@ static int comparar(const char *ruta) {
         r = tareas_cuadro(m);
         while (hay_foto && foto[0] < cuadro) hay_foto = leer_foto(z);
         bool esta = hay_foto && foto[0] == cuadro;
-        if (esta || (hd && pantalla_hace_falta(&pant))) pantalla_componer(&pant, m);
+        if (esta || (hd && pantalla_hace_falta(&pant, m))) pantalla_componer(&pant, m);
         if (esta) { comparar_foto(m); hay_foto = leer_foto(z); }
     }
     if (z) gzclose(z);

@@ -1,5 +1,6 @@
 /* trans.c - ver trans.h. Los calculos en float redondean donde el original guarda en memoria. Los tipos salen del switch de 0x449df0. */
 #include "trans.h"
+#include <stdlib.h>
 #include "curva.h"
 #include "escala.h"
 #include "dibujo.h"
@@ -166,6 +167,22 @@ static bool apagar_tele(Superficie *c, const Superficie *v, const Superficie *lu
     return luz->px && sup_escalar(c, luz, px, py, z[3], z[4], 0, z[5], MZ_AGREGA);
 }
 
+/* op 0x77 MaskBlend2 (0x443a50, 0x443ad0; tabla en 0x429470): la vieja se va segun el gris de la mascara, con un borde de |borde| niveles */
+static bool por_mascara(Superficie *c, const Superficie *v, const Superficie *masc, int32_t borde, uint32_t t, uint32_t ms) {
+    if (!masc || masc->w != c->w || masc->h != c->h || !borde) return false;
+    if (borde < -0x400) borde = -0x400; else if (borde > 0x400) borde = 0x400;                                     /* 0x443c40 */
+    int32_t u = (int32_t)((t << 16) / ms), paso = 0x1000000 / borde, b = abs(borde); if (paso < 0) u = 0x10000 - u;
+    int32_t pos = ((b + 0x100) * u >> 16) - b; int resto[256];
+    for (int i = 0; i < 256; i++) { int32_t e = ((i - pos) * paso >> 16) + (paso < 0 ? 0xff : 0); resto[i] = 0x100 - (e > 255 ? 255 : e < 0 ? 0 : e); }
+    for (int i = 0; i < c->w * c->h; i++) {              /* 0x4296b0: no es la mezcla de siempre, parte de la vieja y por eso redondea distinto */
+        int k = resto[masc->px[i] & 255]; uint32_t s = v->px[i], d = c->px[i], r = d & 0xff000000u;
+        if (k == 0x100) continue;
+        for (int n = 0; n < 24; n += 8) { int o = (int)(s >> n & 255); r |= (uint32_t)(uint8_t)(k < 2 ? o : (((int)(d >> n & 255) - o) * k >> 8) + o) << n; }
+        c->px[i] = r;
+    }
+    return true;
+}
+
 bool trans_abrir(Trans *a, int w, int h) {
     memset(a, 0, sizeof *a); if (sup_crear(&a->vieja, w, h, false) && sup_crear(&a->tmp, w, h, false) && sup_crear(&a->nueva, w, h, false) && sup_crear(&a->suave, w, h, false)) return true;
     trans_cerrar(a); return false;
@@ -176,6 +193,7 @@ void trans_iniciar(Trans *a, int tipo, uint32_t ms, uint32_t *azar) {
 }
 bool trans_dibujar(Trans *a, Superficie *c) {
     const Superficie *v = &a->vieja; Superficie *tmp = &a->tmp; int tipo = a->tt.tipo; uint32_t t = a->tt.t, ms = a->tt.ms;
+    if (tipo == 49) return por_mascara(c, v, a->mascara, a->borde, t, ms);
     if (tipo < 0 || tipo > 48) return false;
     if (tipo <= 3) ondas(c, v, tipo, t, ms);
     else if (tipo == 4) puntos(c, v, t, ms);

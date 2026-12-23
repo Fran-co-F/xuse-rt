@@ -54,13 +54,16 @@ void trans_empezar(Motor *m, const RegTrans *r) {        /* 0x442c70; las demas 
     m->sal.trans_capturar(m->sal.u, r);
 }
 
+uint32_t trans_orden(uint32_t w) { uint32_t z = w & 0xff; return (z < 5 ? ORDEN_TRANS[z ? z : 4] : 0) | w >> 8; }
+void trans_preparar(Motor *m, uint32_t flags) {
+    if (flags & 1) m->sal.ventana(m->sal.u, false);      /* 0x46fff0 */
+    if (flags & 3) capas_quitar(m, CAPA_BUSTUP, 100);     /* 0x4344e0 */
+}
 int op76_transicion(Motor *m, Tarea *t) {                /* 0x449df0 */
     const uint8_t *p = pool_leer(m, op_actual(m)->b, 12); if (!p) return R_ERROR;
-    uint32_t w = LE32(p + 8), z = w & 0xff;
-    RegTrans r = { (uint16_t)op_actual(m)->a, LE32(p), LE32(p + 4), (z < 5 ? ORDEN_TRANS[z ? z : 4] : 0) | w >> 8 };
+    RegTrans r = { .tipo = (uint16_t)op_actual(m)->a, .ms = LE32(p), .flags = LE32(p + 4), .orden = trans_orden(LE32(p + 8)) };
     cancelar_skip_auto(m); tarea_matar(m->trans);
-    if (r.flags & 1) m->sal.ventana(m->sal.u, false);    /* 0x46fff0 */
-    if (r.flags & 3) capas_quitar(m, CAPA_BUSTUP, 100);   /* 0x4344e0 */
+    trans_preparar(m, r.flags);
     if (r.tipo <= 0x30 && m->cfg.efectos && !m->trans_saltada && !m->skip) trans_empezar(m, &r);
     siguiente_op(m, t); return R_CUADRO;                 /* 0, no 2: la captura necesita un cuadro */
 }
@@ -105,7 +108,7 @@ int op8e_bustup(Motor *m, Tarea *t) {                    /* 0x4347b0 */
     bool funde = false; for (uint32_t k = 0; k < n; k++) funde |= !(r[k * TAM_BUSTUP] & 2);   /* bit 1: sin fundido */
     t->accion_sig = NULL;
     if (!funde || (m->trans && m->trans->banderas & T_VIVA) || !m->cfg.efectos || m->trans_saltada || m->skip) { t->accion = bustup_y_seguir; return R_SEGUIR; }
-    trans_empezar(m, &(RegTrans){ 9, 500, 0, 0xffffffff });
+    trans_empezar(m, &(RegTrans){ .tipo = 9, .ms = 500, .orden = 0xffffffff });
     t->accion = bustup_y_esperar; return R_CUADRO;       /* un cuadro para capturar antes de cambiar los sprites */
 }
 int op90_modulo(Motor *m, Tarea *t) {                    /* 0x434960 */

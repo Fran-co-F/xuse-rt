@@ -63,6 +63,7 @@ typedef struct {
     bool visible;            /* +0x180 & 0x100 */
     bool nueva;              /* se creo en este cuadro: su tarea recien corre en el siguiente */
     bool recien;             /* se creo en el cuadro anterior: ver mods_paso */
+    uint8_t color[3];        /* fondo de color (imagen 60000000): el parametro de su modulo 0x6b */
     int32_t preset, preset_orden; /* modulo 0 de tipo 1 (PresetModule), op 0x90: que Preset se le aplica; -1 si no hay */
     uint8_t filtro, filtro_modo; uint16_t filtro_v; uint8_t filtro_param[28];  /* op 0x70; copiados: el pool muere al cambiar de escena */
 } Capa;
@@ -105,7 +106,8 @@ typedef struct {                                                                
     uint16_t flags; uint32_t voz, indice, n;
     const uint8_t *cadenas; size_t tam;  /* n x {u32 largo, bytes ^ 0x53}; con flags & 1 la 0 es el nombre */
 } RegTexto;
-typedef struct { uint16_t tipo; uint32_t ms, flags, orden; } RegTrans;            /* pool de 0x76 */
+typedef struct { uint16_t tipo; uint32_t ms, flags, orden, mascara; int32_t borde; } RegTrans;   /* pool de 0x76 y 0x77; los dos ultimos, solo TRANS_MASCARA */
+enum { TRANS_MASCARA = 49 };         /* la de 0x77: el original no le da numero */
 typedef struct {
     void *u;
     /* n es 1..; 0 = todo el canal. ms es el fundido. */
@@ -122,12 +124,22 @@ typedef struct {
 } Salida;
 
 typedef struct { uint32_t *bits; size_t n; } Bits;
+/* ---------- efectos de pantalla entera: Tarea.datos (ops_efectos.c); los dibuja pantalla.c ---------- */
+typedef struct { uint32_t ms, t, nivel; bool blanco; } Cierre;                    /* nivel 0..0x100 */
+typedef struct { uint32_t color, t, acum; bool apagado; } Destello;
+typedef struct { int32_t ms, t, peso, ex, ey; int tipo; bool capturar; } Golpe;   /* ex, ey: lo que se agranda, en 16.16 */
+typedef struct { uint32_t amp[2], vel, baja, t, cuenta, i; int32_t fase, de[2], a[2], d[2]; } Sacudida;     /* d: corrimiento de este cuadro */
+typedef struct { int32_t ex, ey, peso; uint32_t color; int peso_color, mezcla; } TipoGolpe;
+extern const TipoGolpe GOLPES[9];
+
 struct Motor {
     char dir[512];                       /* carpeta CDFiles */
     BaseEtiquetas etiquetas;
     Escena esc; uint32_t pc;             /* 0x5194e4, 0x5194e8: indice, no bytes */
     Estado est;
     Tarea *tareas, *guion, *trans, *t_capas;       /* 0x51e794, tarea del guion, 0x51dd18 */
+    Tarea *cierre, *destello, *golpe, *sacudida;   /* 0x51e65c, 0x51e8ac, 0x51e680, 0x51e548 */
+    bool cierre_blanco;                  /* 0x51ea0c: de que color queda la pantalla */
     uint32_t input, flanco; int rueda;   /* 0x52056c, 0x520570, 0x51fbd0 */
     bool en_cuadro;                      /* dentro de tareas_cuadro */
     uint32_t dt;                         /* 0x519098, ms, tope 100 */
@@ -189,5 +201,8 @@ void aviso(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 typedef struct { Accion f; uint32_t dir; const char *nombre; } OpInfo;  /* f NULL: sin implementar; dir 0: no existe */
 extern const OpInfo tabla_ops[0x9e];                     /* 0x4fb270 */
 void trans_empezar(Motor *m, const RegTrans *r);
+uint32_t trans_orden(uint32_t w);                        /* {u8 capa, u24 orden} -> orden de dibujo */
+void trans_preparar(Motor *m, uint32_t flags);           /* lo que se saca de la pantalla antes: ventana y bustups */
+void fondo_color(Motor *m, uint32_t n, uint8_t banda, uint32_t orden, uint32_t color);    /* 0x412fe0, modo 1 */
 int op_esperar_trans(Motor *m, Tarea *t);                /* 0x449d40 */
 #endif

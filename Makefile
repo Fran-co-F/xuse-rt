@@ -60,13 +60,13 @@ build/prueba_guion.o: tools/prueba_guion.c $(MOTOR_HDR) | build
 	$(CC) $(CFLAGS) -c -o $@ $<
 
 prueba_guion: $(MOTOR_OBJ) build/prueba_guion.o
-	$(CC) $(CFLAGS) -o $@ $^
+	$(CC) $(CFLAGS) -o $@ $^ -lm
 
 build/asan/prueba_guion.o: tools/prueba_guion.c $(MOTOR_HDR) | build/asan
 	$(CC) $(ASAN_FLAGS) -c -o $@ $<
 
 build/asan/prueba_guion: $(ASAN_MOTOR_OBJ) build/asan/prueba_guion.o
-	$(CC) $(ASAN_FLAGS) -o $@ $^
+	$(CC) $(ASAN_FLAGS) -o $@ $^ -lm
 
 DIBUJO = src/dibujo.c src/escala.c src/trans.c src/lienzo.c src/filtro.c src/png.c src/imagen.c src/gaf.c src/efectos.c src/xarc.c src/bin.c
 DIBUJO_HDR = src/efectos.h src/curva.h src/dibujo.h src/escala.h src/trans.h src/trans_tiempo.h src/lienzo.h src/filtro.h src/png.h src/imagen.h src/gaf.h src/xarc.h

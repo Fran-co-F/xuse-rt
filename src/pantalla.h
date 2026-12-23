@@ -11,6 +11,8 @@ typedef struct {
     char dir[512];                       /* carpeta HD */
     Superficie cuadro;                   /* lo compuesto */
     Trans trans; uint32_t *azar;         /* la transicion en curso, con la pantalla vieja, y el rand() del motor (Motor.azar) */
+    Superficie golpe;                    /* la pantalla que agranda la op 0x6f */
+    uint32_t tr_masc;                    /* mascara de la transicion en curso */
     bool capturar; uint32_t pasos, tr_n; /* pasos: los de la tarea que falta contar (cada uno dura Motor.dt); tr_n: cuantas transiciones van */
     uint8_t pal[1024]; uint32_t pal_n; bool pal_ok;
     uint64_t reloj; ImgCache img[PANT_CACHE];
@@ -22,7 +24,7 @@ bool pantalla_abrir(Pantalla *p, const char *hd, uint32_t *azar);
 void pantalla_cerrar(Pantalla *p);
 int pantalla_orden(const Motor *m, const Capa *v[N_CAPAS]);      /* las capas a la vista, de abajo hacia arriba; devuelve cuantas */
 void pantalla_componer(Pantalla *p, Motor *m);    /* una vez por cuadro, despues de tareas_cuadro */
-bool pantalla_hace_falta(const Pantalla *p);      /* este cuadro hay que componerlo aunque no se muestre: algo se guarda de el */
+bool pantalla_hace_falta(const Pantalla *p, const Motor *m);      /* este cuadro hay que componerlo aunque no se muestre: algo se guarda de el */
 void pantalla_trans_capturar(void *p, const RegTrans *t);
 void pantalla_trans_nivel(void *p, uint32_t nivel);
 uint32_t capa_orden_dibujo(const Capa *c);        /* 0x4126c0 */

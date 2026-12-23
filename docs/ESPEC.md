@@ -14,7 +14,7 @@ Lo marcado **(pendiente)** no está resuelto: hay que mirarlo en el exe, no supo
 | Números de fondo, bustup, voz, SE y BGM | todos existen en los archivos (`verif_refs.py`) |
 | Esqueleto: instrucciones implementadas, una por una | 80.269 ejecutadas, 0 fallas, con ASan/UBSan |
 
-**Contra el original en marcha** (`tools/comparar`, 50 trazas, 23-12-2026): 16.150 ops de las 23 implementadas, 105.065 llamadas, 0 diferencias en
+**Contra el original en marcha** (`tools/comparar`, 50 trazas, 23-12-2026): 17.071 ops de las 47 implementadas, 107.170 llamadas, 0 diferencias en
 valor devuelto, cuadros que tarda, PC, pila, skip/auto/corte, transición viva, capas (id, imagen, x, y, orden, mezcla) y variables.
 No se compara todavía: sonido, cuánto tarda en escribirse el texto (se toma de la traza), los parámetros de los filtros, skip y auto encendidos.
 El dibujo se compara aparte, píxel por píxel, con las capas leídas del original: sección 4.
@@ -151,8 +151,8 @@ Cada capa tiene módulos indexados por número (`0x4110e0` los crea por tipo). L
 - **Orden de dibujo**: una capa nueva queda arriba de las de igual orden después de su primer dibujo, aunque en ese cuadro otra haya pasado al frente (medido
   en 7:3118; `Capa.recien`). El original no recompone la pantalla mientras nada cambia, así que ahí el orden nuevo se ve hasta 5 cuadros más tarde que acá.
 
-Comparado con `comparar_traza -f` en 149 grabaciones con módulos, casi todas con fondo real debajo: 19.473 cuadros, 8 distintos. Cinco son ops sin hacer que
-tapan la pantalla (`56` y el cierre de `72`, `0x44a1f0`), uno es texto viejo que el original deja un cuadro y dos son el caso del orden de recién. El orden de las capas coincide en todas.
+Comparado con `comparar_traza -f` en 149 grabaciones con módulos, casi todas con fondo real debajo: 19.473 cuadros, 3 distintos.
+Uno es texto viejo que el original deja un cuadro y dos son el caso del orden de recién. El orden de las capas coincide en todas.
 Con fallas metidas a propósito, cada parte de los módulos las detecta, salvo donde el guion no llega (ver abajo).
 
 **Sin usos en el guion**, así que escrito o no, nadie lo comprobó: ambiente 1 y 3, filtros 7, 10 y 11, bancos 4 y 5, repetición del movimiento (modos 1 y 2),
@@ -225,6 +225,18 @@ empezar (`0x40aac0`).
 - `88` conjunto de filtros (`0x415b50`): `{u32 conjunto, filtro, orden, tipo; u16 mezcla, peso; parámetros}`. Conjunto 0 borra todos, filtro 0 borra ese conjunto.
 - `8b` partes animadas, con el nombre del `.ap` (32 bytes). `8a` espera a que termine un módulo.
 - `8c` ambiente (`0x4153c0`): `{u32 n, u8 banda, u24 orden, u32 tipo, parámetros}`. n = 0 borra todos, tipo 0 borra ese. `8d` (`0x4155c0`) lo espera.
+
+**Fondos sueltos y efectos de pantalla entera** (`src/ops_efectos.c`; el dibujo, en `pantalla.c`)
+- `55` fondo n (`0x422440`): `{u8 n 1–10, u8 banda, u32 orden, u32 imagen + 1, u8 marcar}`. n = 0 borra todos, imagen 0 borra ese. Devuelve 2.
+- `56` fondo de color (`0x4224a0`): `{u8 n, u8 banda, u32 orden, u32 color}`, rojo en el byte bajo. Devuelve 2.
+- `6d` sacudida (`0x442000`): `{u32 velocidad, x, y}`. Cuatro puntos de `0x500b30` a pleno y después baja a velocidad/4 por segundo (mínimo 50).
+- `6e` destello (`0x441550`): b = color; 100 ms a medio peso, sumado. Es la única que no mira la opción de efectos, y la única espera que no corta skip ni auto.
+- `6f` golpe (`0x441a00`): `{u32 ms, i32 tipo 0–8}`, tabla `0x500b68`. Agranda una copia de la pantalla según medio seno y vuelve.
+- `72` / `74` cerrar en negro / en blanco (`0x44a2f0`): b = ms. Avanza el PC enseguida y deja la op siguiente en `accion_sig`; al terminar (`0x44a1f0`) oculta la
+  ventana, borra todas las capas y los conjuntos, y pone el fondo 1 de ese color. b >> 16 elige un cierre por brillo que el guion no usa: da error.
+- `77` transición por máscara (`0x444090`): `{u32 máscara, i32 borde, u32 ms, u32 flags, u8 capa, u24 orden}`. Como la `76`, pero la vieja se va según el gris de la
+  máscara. La mezcla es otra rutina (`0x4296b0`), que redondea distinto de la normal. Máscara 0 y |borde| < 2 no se usan: dan error.
+- `6d`, `6e`, `6f`, `72`, `74` y `77` devuelven 0. Si no hay efectos, o hay skip o corte, avanzan sin crear nada (las `72` y `74` igual cierran).
 
 **Sonido**
 - `57` BGM (`0x473530`): a = fundido en ms (tope 30.000), b = tema. Se repite. `58` (`0x4735a0`): lo para; b = 0, todo el canal.

@@ -17,4 +17,4 @@ Capa *capa_tomar(Motor *m, uint32_t id) {
 }
 void capa_quitar(Motor *m, uint32_t id) { Capa *c = buscar(m, id); if (c && c->activa) { mods_quitar(m, id); *c = (Capa){ .preset = -1 }; } }
 void capas_quitar(Motor *m, uint32_t base, uint32_t n) { for (uint32_t k = 1; k <= n; k++) capa_quitar(m, base + k); }
-void fondo_vacio(Motor *m) { Capa *c = capa_tomar(m, CAPA_FONDO + 1); if (c) c->imagen = 6 * BANCO; }   /* PENDIENTE: lleva el modulo 0x6b */
+void fondo_vacio(Motor *m) { fondo_color(m, 1, 1, 0, 0); }

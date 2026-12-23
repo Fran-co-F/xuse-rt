@@ -9,6 +9,7 @@ typedef struct {
     Superficie tmp, nueva, suave;        /* de trabajo; las dos ultimas solo las usa SmoothCrossFade */
     Superficie brillo;                   /* TvConcentratedLight.png (fx.arc), para la 48 */
     int32_t altura[800];                 /* MeltDown */
+    const Superficie *mascara; int32_t borde;     /* TRANS_MASCARA (op 0x77); los pone quien llama */
     int hecha;                           /* SmoothCrossFade: ultima fase preparada */
     bool solo_mover;                     /* para mascaras: sin cambios de brillo ni sumas */
 } Trans;

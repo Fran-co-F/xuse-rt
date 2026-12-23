@@ -2,6 +2,7 @@
 #include "pantalla.h"
 #include "dibujo.h"
 #include "efectos.h"
+#include "escala.h"
 #include "filtro.h"
 #include "imagen.h"
 #include <stdio.h>
@@ -11,14 +12,14 @@
 bool pantalla_abrir(Pantalla *p, const char *hd, uint32_t *azar) {
     memset(p, 0, sizeof *p); if ((size_t)snprintf(p->dir, sizeof p->dir, "%s", hd) >= sizeof p->dir) return false;
     p->azar = azar;
-    if (sup_crear(&p->cuadro, PANT_W, PANT_H, false) && trans_abrir(&p->trans, PANT_W, PANT_H)) return true;
+    if (sup_crear(&p->cuadro, PANT_W, PANT_H, false) && sup_crear(&p->golpe, PANT_W, PANT_H, false) && trans_abrir(&p->trans, PANT_W, PANT_H)) return true;
     pantalla_cerrar(p); return false;
 }
 void pantalla_cerrar(Pantalla *p) {
     sup_soltar(&p->cuadro); trans_cerrar(&p->trans); for (int i = 0; i < PANT_CACHE; i++) sup_soltar(&p->img[i].s);
     for (int i = 0; i < MASC_CACHE; i++) sup_soltar(&p->masc[i]);
     for (int i = 0; i < CELDA_CACHE; i++) sup_soltar(&p->celda[i].s);
-    sup_soltar(&p->tmp); free(p->par); memset(p, 0, sizeof *p);
+    sup_soltar(&p->tmp); sup_soltar(&p->golpe); free(p->par); memset(p, 0, sizeof *p);
 }
 
 static const Superficie *imagen(Pantalla *p, int32_t n) {
@@ -121,7 +122,7 @@ static bool una_capa(Pantalla *p, Motor *m, const Capa *c) {
         return !modulos(p, &p->cuadro, m, c, true, &(Recorte){ x, y, x + c->w, y + c->h });
     }
     CapaDib d = { .x = c->x, .y = c->y, .dx = c->dx, .dy = c->dy, .peso = c->peso, .mezcla = c->mezcla_px, .ancla = c->ancla, .ex = c->ex, .ey = c->ey, .ang = c->ang };
-    if (c->imagen == 6 * BANCO) { d.w = PANT_W; d.h = PANT_H; return capa_lisa(&p->cuadro, &d, 0x100, MZ_NORMAL, (const uint8_t[3]){ 0 }); }          /* fondo_vacio: 0x412fe0 modo 1, color 0 */
+    if (c->imagen == 6 * BANCO) { d.w = PANT_W; d.h = PANT_H; return capa_lisa(&p->cuadro, &d, 0x100, MZ_NORMAL, c->color); }          /* 0x412fe0 modo 1 */
     const Superficie *s = imagen(p, c->imagen); if (!s) return false;
     d.w = s->w; d.h = s->h; int malos = 0; const Preset *v = c->preset >= 0 ? preset_ver(m, (uint32_t)c->preset) : NULL; bool con = v && v->n;
     for (int i = 0; i < N_MODS && !con; i++) con = m->est.mods[i].tipo && m->est.mods[i].tipo != MOD_MOVER && m->est.mods[i].capa == c->id;
@@ -137,22 +138,42 @@ int pantalla_orden(const Motor *m, const Capa *v[N_CAPAS]) {
     int n = 0; for (int i = 0; i < N_CAPAS; i++) if (m->est.capas[i].activa && m->est.capas[i].visible) v[n++] = &m->est.capas[i];
     qsort(v, (size_t)n, sizeof *v, por_orden); return n;
 }
+static bool liso(Superficie *d, uint32_t color, int peso, int mezcla) { return filtro_aplicar(d, FILTRO_COLOR, peso, mezcla, (const uint8_t[4]){ (uint8_t)color, (uint8_t)(color >> 8), (uint8_t)(color >> 16), 0 }, NULL); }   /* 0x428b50 */
+/* lo que se dibuja entre las capas: la transicion y los efectos de ops_efectos.c */
+static bool efecto(Pantalla *p, Tarea *t, int que) {
+    Superficie *d = &p->cuadro; size_t tam = (size_t)PANT_W * PANT_H * 4;
+    switch (que) {
+    case 0:
+        if (p->capturar) { memcpy(p->trans.vieja.px, d->px, tam); p->capturar = false; return true; }            /* 0x449bb0: el primer cuadro solo guarda lo de abajo */
+        if (p->trans.tt.tipo == TRANS_MASCARA) p->trans.mascara = mascara(p, p->tr_masc);
+        return trans_dibujar(&p->trans, d);
+    case 1: {                                            /* 0x4415b0 */
+        Golpe *g = t->datos; const TipoGolpe *q = GOLPES + g->tipo; bool ok = true;
+        if (g->capturar) { memcpy(p->golpe.px, d->px, tam); g->capturar = false; if (q->peso_color) ok = liso(&p->golpe, q->color, q->peso_color, q->mezcla); }
+        return sup_escalar(d, &p->golpe, PANT_W << 15, PANT_H << 15, 0x10000 + g->ex, 0x10000 + g->ey, 0, g->peso, MZ_NORMAL) && ok;
+    }
+    case 2: { const Sacudida *s = t->datos; efecto_correr(d, s->d[0], s->d[1]); return true; }                    /* 0x441ec0 */
+    case 3: { const Cierre *c = t->datos; return liso(d, c->blanco ? 0xffffff : 0, (int)c->nivel, MZ_NORMAL); }     /* 0x435f20 */
+    default: { const Destello *c = t->datos; return c->apagado || liso(d, c->color, 0x80, MZ_SUMA); }              /* 0x441320 */
+    }
+}
 void pantalla_componer(Pantalla *p, Motor *m) {
     const Capa *v[N_CAPAS]; int n = pantalla_orden(m, v); p->sin_hacer = 0; memset(p->cuadro.px, 0, (size_t)PANT_W * PANT_H * 4);
     for (; p->pasos; p->pasos--) transt_paso(&p->trans.tt, m->dt);
-    bool viva = m->trans && m->trans->banderas & T_VIVA && m->trans->banderas & T_VISIBLE; uint32_t orden = viva ? p->trans.tt.tipo == 4 ? ~0u : m->trans->orden_dibujo : 0;   /* 0x443460: Dot4x4 va siempre encima de todo */
+    struct { uint32_t orden; int que; } e[5]; int k = 0, n_e = 0; Tarea *const T[5] = { m->trans, m->golpe, m->sacudida, m->cierre, m->destello };
+    for (int i = 0; i < 5; i++) if (T[i] && (T[i]->banderas & (T_VIVA | T_VISIBLE)) == (T_VIVA | T_VISIBLE)) {
+        uint32_t o = !i && p->trans.tt.tipo == 4 ? ~0u : T[i]->orden_dibujo; int j = n_e++;                      /* 0x443460: Dot4x4 va siempre encima de todo */
+        for (; j > 0 && e[j - 1].orden > o; j--) e[j] = e[j - 1];
+        e[j].orden = o; e[j].que = i;
+    }
     for (int i = 0; i <= n; i++) {
-        if (viva && (i == n || capa_orden_dibujo(v[i]) > orden)) {   /* la transicion se crea despues que las capas de su mismo orden */
-            if (p->capturar) { memcpy(p->trans.vieja.px, p->cuadro.px, (size_t)PANT_W * PANT_H * 4); p->capturar = false; }      /* 0x449bb0: el primer cuadro solo guarda lo de abajo */
-            else if (!trans_dibujar(&p->trans, &p->cuadro)) p->sin_hacer++;
-            viva = false;
-        }
+        for (; k < n_e && (i == n || capa_orden_dibujo(v[i]) > e[k].orden); k++) if (!efecto(p, T[e[k].que], e[k].que)) p->sin_hacer++;   /* van encima de las capas de su mismo orden */
         if (i < n && !una_capa(p, m, v[i])) p->sin_hacer++;
     }
 }
-bool pantalla_hace_falta(const Pantalla *p) { return p->capturar || (p->trans.tt.tipo == 36 && !p->trans.hecha && p->pasos); }
+bool pantalla_hace_falta(const Pantalla *p, const Motor *m) { return p->capturar || (m->golpe && ((const Golpe *)m->golpe->datos)->capturar) || (p->trans.tt.tipo == 36 && !p->trans.hecha && p->pasos); }
 void pantalla_trans_capturar(void *u, const RegTrans *t) {
-    Pantalla *p = u; p->pasos = 0; p->tr_n++; p->capturar = true; trans_iniciar(&p->trans, t->tipo, t->ms, p->azar); char e[200];
+    Pantalla *p = u; p->pasos = 0; p->tr_n++; p->capturar = true; trans_iniciar(&p->trans, t->tipo, t->ms, p->azar); p->tr_masc = t->mascara; p->trans.borde = t->borde; char e[200];
     if (t->tipo == 48 && !p->trans.brillo.px && !arc_png(&p->trans.brillo, p->dir, "fx.arc", "TvConcentratedLight.png", e, sizeof e)) aviso("%s", e);
 }
 void pantalla_trans_nivel(void *u, uint32_t nivel) { (void)nivel; ((Pantalla *)u)->pasos++; }
