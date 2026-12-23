@@ -7,4 +7,6 @@
 bool imagen_cargar(Superficie *s, const char *dir, int32_t imagen, char *err, size_t err_tam);
 // Paleta del filtro monocromo (0x41c920): entrada n de pal.arc, 256 x RGBx.
 bool paleta_cargar(uint8_t pal[1024], const char *dir, uint32_t n, char *err, size_t err_tam);
+// Un PNG suelto de un XARC de la carpeta HD (fx.arc).
+bool arc_png(Superficie *s, const char *dir, const char *arc, const char *nombre, char *err, size_t err_tam);
 #endif

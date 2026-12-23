@@ -1,5 +1,6 @@
 /* ops_imagen.c - 0x54 fondo, 0x70 filtro, 0x71/0x76 transiciones, 0x8e/0x90 bustups. */
 #include "ops.h"
+#include "trans_tiempo.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -37,19 +38,17 @@ int op70_filtro(Motor *m, Tarea *t) {                    /* 0x415a30 */
 }
 
 /* ---- transiciones ---- */
-typedef struct { uint32_t ms, t; } DatosTrans;
 static int trans_paso(Motor *m, Tarea *t) {              /* 0x442b80 */
-    DatosTrans *d = t->datos; d->t += m->dt;
-    if (d->t >= d->ms) { d->t = d->ms; t->banderas = 0; }
-    m->sal.trans_nivel(m->sal.u, (d->t << 8) / d->ms);
+    TransTiempo *d = t->datos; if (transt_paso(d, m->dt)) t->banderas = 0;
+    m->sal.trans_nivel(m->sal.u, d->t < d->ms ? (d->t << 8) / d->ms : 0x100);
     return R_CUADRO;
 }
 static int trans_cuadro_cero(Motor *m, Tarea *t) { (void)m; t->accion = t->accion_sig; t->accion_sig = NULL; return R_CUADRO; }  /* 0x40aac0 */
 
-void trans_empezar(Motor *m, const RegTrans *r) {        /* 0x442c70; las demas comparten tarea, orden y duracion */
+void trans_empezar(Motor *m, const RegTrans *r) {        /* 0x442c70; las demas comparten tarea y orden; la duracion, en trans_tiempo.h */
     tarea_matar(m->trans);
-    DatosTrans *d = calloc(1, sizeof *d); if (!d) return;
-    d->ms = r->ms ? r->ms : 1; if (d->ms > 30000) d->ms = 30000;
+    TransTiempo *d = calloc(1, sizeof *d); if (!d) return;
+    transt_iniciar(d, r->tipo, r->ms);
     Tarea *t = tarea_crear(m, "transicion", 0x1000009, trans_cuadro_cero, &m->trans); if (!t) { free(d); return; }
     t->datos = d; t->accion_sig = trans_paso; t->orden_dibujo = r->orden; t->banderas |= T_VISIBLE;
     m->sal.trans_capturar(m->sal.u, r);

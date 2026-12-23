@@ -83,3 +83,15 @@ bool filtro_aplicar(Superficie *d, int tipo, int peso, int mezcla, const uint8_t
     }
     free(o); return ok;
 }
+bool filtro_suavizar(Superficie *d, int rx, int ry) {
+    size_t n = (size_t)d->w * (size_t)d->h * 4; uint32_t *s = malloc(n); if (!s) return false;
+    memcpy(s, d->px, n); bool ok = suavizar(d->px, s, d->w, d->h, rx, ry); free(s); return ok;
+}
+void filtro_mosaico(Superficie *d, int bx, int by) {
+    if (bx < 1) bx = 1;
+    if (by < 1) by = 1;
+    for (int y = 0; y < d->h; y += by) for (int x = 0; x < d->w; x += bx) {
+        int x1 = x + bx > d->w ? d->w : x + bx, y1 = y + by > d->h ? d->h : y + by; uint32_t p = d->px[((y + y1) >> 1) * d->w + ((x + x1) >> 1)];
+        for (int j = y; j < y1; j++) for (int i = x; i < x1; i++) d->px[j * d->w + i] = p;
+    }
+}

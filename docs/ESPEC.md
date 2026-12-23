@@ -110,17 +110,24 @@ tomarla de nuevo hay que llamar a `capa_al_frente`.
 Con nuestro intérprete y `pantalla.c` (`comparar_traza -f`): 4.529 cuadros, 4.287 iguales y 5 distintos. Esos 5 son un resto del original: una línea de
 texto que se sale de la caja (y > 190) queda en pantalla al ocultarla, hasta que cambia el fondo.
 
-**Transiciones** (`src/trans.c`, tipos de la op 0x76, `0x449df0`): 0–3 Wave, 10–17 SlideIn, 18–25 SlideOut, 26 Dissolve, 32–35 RollFlip, 37–40 Zoom, 41–44
-Scroll. RollFlip y Zoom usan `src/escala.c` (`0x428df0`), que es también la escala y el giro de las capas, todavía sin conectar ahí. Con el fundido (9) cubren
-3.625 de los 3.670 usos del guion. 7.282 cuadros grabados en 60 puntos: 7.059 iguales, 0 distintos, 223 tapados; 1.219 son de estas transiciones y aparecen
-todos los tipos hechos que el guion usa. Los que no usa (11, 13–15, 17–19, 21–23, 25, 41, 43) comparten código, pero no se compararon. Tampoco el giro de
-`sup_escalar` (siempre 0) ni su mezcla con alfa. Faltan 4 Dot4x4, 5–8 SoftEdgeWipe, 27 Mosaic, 28–31 BoxRolling, 36 SmoothCrossFade, 45–47 MeltDown y 48
-TvPowerSwitch: salen como un fundido y suman en `Pantalla.sin_hacer`. `Salida.trans_nivel` no pasa los milisegundos, así que `pantalla.c` los cuenta con `Motor.dt`.
+**Transiciones** (`src/trans.c`, tipos de la op 0x76, `0x449df0`): 0–3 Wave, 4 Dot4x4, 5–8 SoftEdgeWipe, 9 CrossFade, 10–17 SlideIn, 18–25 SlideOut,
+26 Dissolve, 27 Mosaic, 28–31 BoxRolling, 32–35 RollFlip, 36 SmoothCrossFade, 37–40 Zoom, 41–44 Scroll, 45–47 MeltDown, 48 TvPowerSwitch: están todas.
+RollFlip, Zoom, BoxRolling y la 48 usan `src/escala.c` (`0x428df0`). Comparados todos los tipos que usa el guion, 0 píxeles distintos: 1.219 cuadros de los
+20 primeros y 987 de los 13 últimos (4–8, 27, 29–31, 36, 46–48). Los que el guion no usa (11, 13–15, 17–19, 21–23, 25, 28, 41, 43, 45) comparten código, pero
+no se compararon. Tampoco el giro de `sup_escalar` (siempre 0 en transiciones), su mezcla con alfa, la tercera línea que estira BoxRolling ni que Dot4x4
+vaya siempre encima (`0x443460`): sacarlos no cambia ningún cuadro grabado.
+- **Duración** (`src/trans_tiempo.h`, compartido por `ops_imagen.c` y `pantalla.c`): SoftEdgeWipe dura más que los ms pedidos (hasta que sale el borde de 64),
+  SmoothCrossFade son tres tramos de ms/3 y la 48 dura siempre 700 ms. `Salida.trans_nivel` no pasa los ms: `pantalla.c` cuenta los pasos con `Motor.dt`.
+- **Claves** (`0x41e5a0`): en una secuencia de tiempos absolutos la primera clave empieza en 0 aunque diga 1; el largo de la segunda es su propio valor.
+- MeltDown usa `rand()` y el original nunca llama a `srand`. Al grabar, el gancho le da una serie propia (`gancho_azar`), igual a `Pantalla.azar`; en una
+  partida real la serie depende de qué más pidió números antes, así que las columnas no tienen por qué coincidir.
+- SmoothCrossFade guarda la pantalla nueva del primer cuadro: ese cuadro hay que componerlo aunque no se muestre (`pantalla_hace_falta`).
+
 **Sin comprobar** en `pantalla.c`: la capa de pantalla 0x4000000 (anularla no cambia ningún cuadro grabado) y que el primer cuadro de la transición solo
 capture (la falla que se probó no cambiaba el resultado, así que no dice nada). Tampoco se compara lo que tapan el texto, la interfaz y los módulos sin hacer:
-se vio cerca del 60–65 % de los píxeles, y 24 cuadros se saltearon por tener una transición sin implementar.
+se vio cerca del 60–65 % de los píxeles.
 Pendiente: el filtro 2 está escrito **sin comparar** (siempre aparece bajo un módulo sin hacer); 7 y 10–13; escala y giro de capas (`0x428df0`);
-módulos de animación y `0x50581c` (dibuja los módulos de otra lista); las 33 transiciones que no son CrossFade (8 % de los usos); texto e interfaz.
+módulos de animación y `0x50581c` (dibuja los módulos de otra lista); texto e interfaz.
 
 Módulos (`0x4110e0`), por tipo: 1 = VoiceSyncParts, 100–112 = filtros 1–13, 0x77 = reemplazo de partes, que el guion no usa.
 

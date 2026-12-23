@@ -69,7 +69,7 @@ build/asan/prueba_guion: $(ASAN_MOTOR_OBJ) build/asan/prueba_guion.o
 	$(CC) $(ASAN_FLAGS) -o $@ $^
 
 DIBUJO = src/dibujo.c src/escala.c src/trans.c src/lienzo.c src/filtro.c src/png.c src/imagen.c src/gaf.c src/xarc.c
-DIBUJO_HDR = src/dibujo.h src/escala.h src/trans.h src/lienzo.h src/filtro.h src/png.h src/imagen.h src/gaf.h src/xarc.h
+DIBUJO_HDR = src/dibujo.h src/escala.h src/trans.h src/trans_tiempo.h src/lienzo.h src/filtro.h src/png.h src/imagen.h src/gaf.h src/xarc.h
 comparar_fotos: tools/comparar/comparar_fotos.c tools/comparar/fotos.h $(DIBUJO) $(DIBUJO_HDR)
 	$(CC) $(CFLAGS) -o $@ tools/comparar/comparar_fotos.c $(DIBUJO) -lz -lm
 

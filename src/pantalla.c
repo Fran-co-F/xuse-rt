@@ -3,17 +3,17 @@
 #include "dibujo.h"
 #include "filtro.h"
 #include "imagen.h"
-#include "trans.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 bool pantalla_abrir(Pantalla *p, const char *hd) {
     memset(p, 0, sizeof *p); if ((size_t)snprintf(p->dir, sizeof p->dir, "%s", hd) >= sizeof p->dir) return false;
-    if (sup_crear(&p->cuadro, PANT_W, PANT_H, false) && sup_crear(&p->vieja, PANT_W, PANT_H, false) && sup_crear(&p->aux, PANT_W, PANT_H, false)) return true;
+    p->azar = 1;
+    if (sup_crear(&p->cuadro, PANT_W, PANT_H, false) && trans_abrir(&p->trans, PANT_W, PANT_H)) return true;
     pantalla_cerrar(p); return false;
 }
-void pantalla_cerrar(Pantalla *p) { sup_soltar(&p->cuadro); sup_soltar(&p->vieja); sup_soltar(&p->aux); for (int i = 0; i < PANT_CACHE; i++) sup_soltar(&p->img[i].s); memset(p->img, 0, sizeof p->img); }
+void pantalla_cerrar(Pantalla *p) { sup_soltar(&p->cuadro); trans_cerrar(&p->trans); for (int i = 0; i < PANT_CACHE; i++) sup_soltar(&p->img[i].s); memset(p->img, 0, sizeof p->img); }
 
 static const Superficie *imagen(Pantalla *p, int32_t n) {
     ImgCache *v = &p->img[0]; p->reloj++;
@@ -48,26 +48,24 @@ static bool una_capa(Pantalla *p, const Capa *c) {
     d.w = s->w; d.h = s->h; return capa_dibujar(&p->cuadro, s, &d);
 }
 
-static bool transicion(Pantalla *p) {
-    if (p->tr.tipo == 9 || !trans_hecha(p->tr.tipo)) { fundido_dibujar(&p->cuadro, &p->vieja, (int)p->nivel); return p->tr.tipo == 9; }   /* PENDIENTE: 4..8, 27..31, 36, 45..48 salen como fundido */
-    uint32_t ms = p->tr.ms ? p->tr.ms : 1; if (ms > 30000) ms = 30000;
-    return p->tr_t >= ms || trans_dibujar(&p->cuadro, &p->vieja, &p->aux, p->tr.tipo, p->tr_t, ms);
-}
-
 void pantalla_componer(Pantalla *p, Motor *m) {
     const Capa *v[N_CAPAS]; int n = 0; p->sin_hacer = 0;
     for (int i = 0; i < N_CAPAS; i++) if (m->est.capas[i].activa) v[n++] = &m->est.capas[i];
     qsort(v, (size_t)n, sizeof *v, por_orden); memset(p->cuadro.px, 0, (size_t)PANT_W * PANT_H * 4);
-    p->tr_t += p->tr_pasos * m->dt; p->tr_pasos = 0;
-    bool viva = m->trans && m->trans->banderas & T_VIVA && m->trans->banderas & T_VISIBLE;
+    for (; p->pasos; p->pasos--) transt_paso(&p->trans.tt, m->dt);
+    bool viva = m->trans && m->trans->banderas & T_VIVA && m->trans->banderas & T_VISIBLE; uint32_t orden = viva ? p->trans.tt.tipo == 4 ? ~0u : m->trans->orden_dibujo : 0;   /* 0x443460: Dot4x4 va siempre encima de todo */
     for (int i = 0; i <= n; i++) {
-        if (viva && (i == n || capa_orden_dibujo(v[i]) > m->trans->orden_dibujo)) {   /* la transicion se crea despues que las capas de su mismo orden */
-            if (p->capturar) { memcpy(p->vieja.px, p->cuadro.px, (size_t)PANT_W * PANT_H * 4); p->capturar = false; }      /* 0x449bb0: el primer cuadro solo guarda lo de abajo */
-            else if (!transicion(p)) p->sin_hacer++;
+        if (viva && (i == n || capa_orden_dibujo(v[i]) > orden)) {   /* la transicion se crea despues que las capas de su mismo orden */
+            if (p->capturar) { memcpy(p->trans.vieja.px, p->cuadro.px, (size_t)PANT_W * PANT_H * 4); p->capturar = false; }      /* 0x449bb0: el primer cuadro solo guarda lo de abajo */
+            else if (!trans_dibujar(&p->trans, &p->cuadro)) p->sin_hacer++;
             viva = false;
         }
         if (i < n && !una_capa(p, v[i])) p->sin_hacer++;
     }
 }
-void pantalla_trans_capturar(void *u, const RegTrans *t) { Pantalla *p = u; p->tr = *t; p->nivel = p->tr_t = p->tr_pasos = 0; p->tr_n++; p->capturar = true; }
-void pantalla_trans_nivel(void *u, uint32_t nivel) { Pantalla *p = u; p->nivel = nivel; p->tr_pasos++; }
+bool pantalla_hace_falta(const Pantalla *p) { return p->capturar || (p->trans.tt.tipo == 36 && !p->trans.hecha && p->pasos); }
+void pantalla_trans_capturar(void *u, const RegTrans *t) {
+    Pantalla *p = u; p->pasos = 0; p->tr_n++; p->capturar = true; trans_iniciar(&p->trans, t->tipo, t->ms, &p->azar); char e[200];
+    if (t->tipo == 48 && !p->trans.brillo.px && !arc_png(&p->trans.brillo, p->dir, "fx.arc", "TvConcentratedLight.png", e, sizeof e)) aviso("%s", e);
+}
+void pantalla_trans_nivel(void *u, uint32_t nivel) { (void)nivel; ((Pantalla *)u)->pasos++; }

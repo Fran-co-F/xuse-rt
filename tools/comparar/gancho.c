@@ -2,6 +2,7 @@
  * Se compila a binario plano de 32 bits en BASE, el hueco del final de .text (0x4f630b..0x4f7000).
  *   gancho_tarea   reemplaza la llamada de 0x409333 (la unica que ejecuta la accion de una tarea)
  *   gancho_cuadro  se antepone a tareas_cuadro (0x409810): cuenta cuadros y pone la entrada sintetica
+ *   gancho_azar    reemplaza la llamada a rand() de MeltDown (0x445497): serie propia que arranca en 1 con cada grabacion
  *   gancho_reloj   reemplaza 0x4bb8c0: dt fijo, para que dos corridas den lo mismo
  * Solo guarda numeros. Lo lee og.py con /proc/PID/mem. */
 #include <stdint.h>
@@ -24,6 +25,7 @@ typedef struct {
     uint32_t leidos;                         /* hasta donde leyo og.py, para no pisar lo que falta */
     uint32_t todas, tecla, x, y, offset;
     uint32_t foto_cada, foto_buf, foto_n, fotos, fotos_leidas;   /* anillo de foto_n fotos de TAM_FOTO bytes. todas: registrar tambien las demas tareas */
+    uint32_t azar;                           /* estado de gancho_azar */
     uint32_t h_capas, h_vars;                /* lo ultimo que se volco */
 } Ctl;
 #define C ((volatile Ctl *)CTL)
@@ -83,9 +85,11 @@ __attribute__((section(".text.2"))) void gancho_reloj(void) {        /* 0x4bb8c0
     U32(0x5190a0) += dt; U32(0x5190a4) += dt;
 }
 
+__attribute__((section(".text.3"))) int gancho_azar(void) { C->azar = C->azar * 214013u + 2531011u; return (int)(C->azar >> 16 & 0x7fff); }
+
 uint32_t gancho_tarea(uint32_t t, uint32_t arg) {
     Reg r; uint32_t a = U32(t + 0x14);
-    if (C->forzar && t == C->tarea_guion) { a = 0x46eb40; U32(t + 0x14) = a; U32(t + 0x18) = 0; C->forzar = 0; C->cuadro = 1; }   /* el cuadro vuelve a 1: el ritmo de clic no depende de cuando se engancho */
+    if (C->forzar && t == C->tarea_guion) { a = 0x46eb40; U32(t + 0x14) = a; U32(t + 0x18) = 0; C->forzar = 0; C->cuadro = 1; C->azar = 1; }   /* el cuadro vuelve a 1: el ritmo de clic no depende de cuando se engancho */
     if (a == 0x46ea80 && C->escena != ~0u && U32(0x51f868)) { U32(U32(0x51f868) + 0x3c) = C->escena; U32(U32(0x51f868) + 0x40) = C->offset; C->escena = ~0u; }
     r.cuadro = C->cuadro; r.tarea = C->todas ? t : timeGetTime();   /* grabando solo el guion, la hora real */ r.accion = a; donde(&r.escena, &r.pc);
     r.flanco = U32(0x520570);

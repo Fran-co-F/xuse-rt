@@ -8,7 +8,6 @@
 #include "../../src/filtro.h"
 #include "../../src/ops.h"
 #include "../../src/pantalla.h"
-#include "../../src/trans.h"
 #include "fotos.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -138,16 +137,23 @@ static int guia(Motor *m, Tarea *t) {
 static const char *hd; static Pantalla pant; static uint32_t foto[INI + 2 * N_PX]; static long fotos, f_iguales, f_malas, f_tapadas, f_ajenas; static double f_vistos, f_distintos;
 static int det_fotos;
 /* lo que hay que ignorar de una foto: lo que dibujaron tareas o modulos que todavia no hacemos */
-static uint8_t tapa_ult[N_PX], tapa_antes[N_PX]; static uint32_t trans_vista; static Superficie mas[3];
-static const uint32_t FN_TRANS[] = { 0x442de0, 0x449160, 0x449220, 0x449270, 0x449330, 0x448b90, 0x448e70, 0x448c80, 0x448d80, 0x446d30, 0x447080, 0x4469d0, 0x446ab0, 0x446a40, 0x446b20, 0x446390 };
+static uint8_t tapa_ult[N_PX], tapa_antes[N_PX]; static uint32_t trans_vista; static Superficie mas; static Trans mast;
+static const uint32_t FN_TRANS[] = { 0x442de0, 0x449160, 0x449220, 0x449270, 0x449330, 0x448b90, 0x448e70, 0x448c80, 0x448d80, 0x446d30, 0x447080, 0x4469d0, 0x446ab0, 0x446a40, 0x446b20, 0x446390,
+    0x443230, 0x447c90, 0x447fb0, 0x447b80, 0x447ea0, 0x447a70, 0x447d90, 0x446010, 0x442190, 0x447270, 0x445d20, 0x448810 };
 /* lo tapado se mueve con la transicion: se la aplica a la mascara de la pantalla nueva y a la de la vieja */
 static void tapar_trans(void) {
-    static uint8_t r[N_PX]; memset(r, 0, N_PX);
+    static uint8_t r[N_PX]; memset(r, 0, N_PX); int tipo = pant.trans.tt.tipo;
+    if (tipo == 36) {                                    /* el suavizado corre lo tapado 2 pixeles */
+        for (int i = 0; i < N_PX; i++) if (tapa_antes[i]) for (int y = i / ANCHO - 2; y <= i / ANCHO + 2; y++) for (int x = i % ANCHO - 2; x <= i % ANCHO + 2; x++) if (y >= 0 && y < ALTO && x >= 0 && x < ANCHO) r[y * ANCHO + x] = 1;
+        for (int i = 0; i < N_PX; i++) tapa[i] |= r[i];
+        return;
+    }
+    mast.tt = pant.trans.tt; memcpy(mast.altura, pant.trans.altura, sizeof mast.altura); mast.solo_mover = true;
     for (int c = 0; c < 4; c++) {                        /* en blanco y en negro: con peso 1, 255 redondea a 0 pero de 255 baja a 254 */
         uint32_t f = c & 2 ? 0xffffff : 0;
-        for (int i = 0; i < N_PX; i++) { mas[0].px[i] = !(c & 1) && tapa[i] ? f ^ 0xffffff : f; mas[1].px[i] = c & 1 && tapa_antes[i] ? f ^ 0xffffff : f; }
-        if (!trans_dibujar(&mas[0], &mas[1], &mas[2], pant.tr.tipo, pant.tr_t, pant.tr.ms)) { memset(tapa, 1, N_PX); return; }
-        for (int i = 0; i < N_PX; i++) r[i] |= (mas[0].px[i] & 0xffffff) != f;
+        for (int i = 0; i < N_PX; i++) { mas.px[i] = !(c & 1) && tapa[i] ? f ^ 0xffffff : f; mast.vieja.px[i] = c & 1 && tapa_antes[i] ? f ^ 0xffffff : f; }
+        if (!trans_dibujar(&mast, &mas)) { memset(tapa, 1, N_PX); return; }
+        for (int i = 0; i < N_PX; i++) r[i] |= (mas.px[i] & 0xffffff) != f;
     }
     memcpy(tapa, r, N_PX);
 }
@@ -181,7 +187,7 @@ static void comparar_foto(void) {
         v++; uint32_t a = pant.cuadro.px[i], b = foto[INI + i]; if (!((a ^ b) & 0xffffff)) continue;
         d++; for (int k = 0; k < 24; k += 8) { int e = abs((int)(a >> k & 255) - (int)(b >> k & 255)); if (e > maxd) maxd = e; }
     }
-    f_vistos += (double)v; f_distintos += (double)d; if (v && pant.tr_n && !pant.capturar && pant.tr_t < pant.tr.ms && con_trans) { por_tipo[pant.tr.tipo & 63]++; if (d) mal_tipo[pant.tr.tipo & 63]++; }
+    f_vistos += (double)v; f_distintos += (double)d; if (v && pant.tr_n && !pant.capturar && con_trans) { por_tipo[pant.trans.tt.tipo & 63]++; if (d) mal_tipo[pant.trans.tt.tipo & 63]++; }
     if (!v) f_tapadas++; else if (d) f_malas++; else f_iguales++;
     if (d && det_fotos++ < max_detalle) printf("  %s cuadro %u, %d:%u: %ld de %ld pixeles, hasta %d\n", archivo, foto[0], (int)foto[1], foto[2] / 12, d, v, maxd);
 }
@@ -191,7 +197,7 @@ static int comparar(const char *ruta) {
     Salida s = { NULL, nada_sonar, nada_callar, nada_suena, nada_texto, listo, nada, nada_ventana, nada_fuente, nada_trans, nada_nivel };
     char fot[1024]; gzFile z = NULL; bool hay_foto = false;
     if (hd) {
-        memset(tapa_ult, 0, N_PX); trans_vista = 0; for (int i = 0; i < 3; i++) if (!mas[i].px && !sup_crear(&mas[i], ANCHO, ALTO, false)) return 1;
+        memset(tapa_ult, 0, N_PX); trans_vista = 0; if (!mas.px && (!sup_crear(&mas, ANCHO, ALTO, false) || !trans_abrir(&mast, ANCHO, ALTO))) return 1;
         if (!pantalla_abrir(&pant, hd)) return 1;
         s.u = &pant; s.trans_capturar = pantalla_trans_capturar; s.trans_nivel = pantalla_trans_nivel;
         snprintf(fot, sizeof fot, "%s.fot", ruta); z = gzopen(fot, "rb"); hay_foto = leer_foto(z);
@@ -203,7 +209,7 @@ static int comparar(const char *ruta) {
         r = tareas_cuadro(m);
         while (hay_foto && foto[0] < cuadro) hay_foto = leer_foto(z);
         bool esta = hay_foto && foto[0] == cuadro;
-        if (esta || (hd && pant.capturar)) pantalla_componer(&pant, m);
+        if (esta || (hd && pantalla_hace_falta(&pant))) pantalla_componer(&pant, m);
         if (esta) { comparar_foto(); hay_foto = leer_foto(z); }
     }
     if (z) gzclose(z);

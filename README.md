@@ -11,7 +11,7 @@ intérprete de guiones y el dibujo de capas y filtros, sin ventana ni sonido. Re
 - `src/cd.[ch]`: scripts compilados `NNNN.cd` (tabla, código de instrucciones de 12 bytes y pool).
 
 - `src/lienzo.[ch]`, `dibujo.[ch]`, `filtro.[ch]`: superficies, mezclas, capas y filtros por software, con el redondeo del original.
-- `src/trans.[ch]`, `escala.[ch]`: transiciones y copia con escala y giro.
+- `src/trans.[ch]`, `trans_tiempo.h`, `escala.[ch]`: transiciones (las 49), cuánto dura cada una, y copia con escala y giro.
 - `src/pantalla.[ch]`: compone el cuadro completo desde el estado del intérprete.
 - `src/imagen.[ch]`, `png.[ch]`: imagen por número y decodificador PNG (usa zlib).
 - `src/guion.c`, `tareas.c`, `interp.c`, `ops_*.c`: intérprete. Ver `docs/ESPEC.md` y `docs/opcodes.md`.

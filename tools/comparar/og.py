@@ -25,7 +25,7 @@ SAVES = f'{DOCS}/Xuse'
 SINK = 'xuse_og_nulo_' + os.path.basename(O).replace('-', '_')
 HUECO, FIN = 0x4f6320, 0x4f7000
 CTL = 0x566f00          # final de .data (bss); se verifica que este en cero antes de usarlo
-CAMPOS = 'activo buf tam escritos cuadro dt clic escena tarea_guion forzar parar parado leidos todas tecla x y offset foto_cada foto_buf foto_n fotos fotos_leidas h_capas h_vars'.split()
+CAMPOS = 'activo buf tam escritos cuadro dt clic escena tarea_guion forzar parar parado leidos todas tecla x y offset foto_cada foto_buf foto_n fotos fotos_leidas azar h_capas h_vars'.split()
 REG = struct.Struct('<16I')
 NOMBRES = 'cuadro tarea accion ret sig sig2 escena pc escena2 pc2 flags flanco n_pila transicion texto extra'.split()
 
@@ -99,7 +99,7 @@ class Original:
         d = os.path.join(O, 'gancho'); os.makedirs(d, exist_ok=True)
         subprocess.run(['gcc', '-m32', '-march=i686', '-ffreestanding', '-Os', '-fno-pic', '-fno-pie', '-fno-stack-protector', '-fcf-protection=none', '-fno-asynchronous-unwind-tables',
                         '-fno-toplevel-reorder', '-mno-sse', '-Wall', '-Wextra', f'-DCTL={CTL:#x}', '-c', '-o', f'{d}/g.o', f'{AQUI}/gancho.c'], check=True)
-        open(f'{d}/g.ld', 'w').write('SECTIONS { . = %#x; .text : { *(.text.0) *(.text.1) *(.text.2) *(.text*) *(.rodata*) } .data : { *(.data*) *(.bss*) } /DISCARD/ : { *(.note*) *(.comment*) *(.eh_frame*) } }' % HUECO)
+        open(f'{d}/g.ld', 'w').write('SECTIONS { . = %#x; .text : { *(.text.0) *(.text.1) *(.text.2) *(.text.3) *(.text*) *(.rodata*) } .data : { *(.data*) *(.bss*) } /DISCARD/ : { *(.note*) *(.comment*) *(.eh_frame*) } }' % HUECO)
         subprocess.run(['ld', '-m', 'elf_i386', '-T', f'{d}/g.ld', '-o', f'{d}/g.elf', f'{d}/g.o'], check=True)
         subprocess.run(['objcopy', '-O', 'binary', f'{d}/g.elf', f'{d}/g.bin'], check=True)
         sim = {l.split()[2]: int(l.split()[0], 16) for l in subprocess.run(['nm', f'{d}/g.elf'], capture_output=True, text=True).stdout.splitlines()}
@@ -109,9 +109,9 @@ class Original:
         assert self.base == 0x400000, f'el exe se cargo en {self.base:#x}'
         b, s = self.compilar(); assert len(b) <= FIN - HUECO, len(b)
         assert not any(self.rd(HUECO, len(b))) and not any(self.rd(CTL, 4 * len(CAMPOS))), 'el hueco no esta vacio'
-        assert self.rd(0x40932f, 6) == bytes.fromhex('8b571456ffd2') and self.rd(0x406fd3, 5) == bytes.fromhex('e838280000')
+        assert self.rd(0x40932f, 6) == bytes.fromhex('8b571456ffd2') and self.rd(0x406fd3, 5) == bytes.fromhex('e838280000') and self.rd(0x445497, 6) == bytes.fromhex('ff15c4714f00')
         jmp = lambda de, a, op=0xe9: struct.pack('<Bi', op, a - de - 5)
-        for c, v in dict(tam=tam, dt=dt, clic=clic, escena=0xffffffff, activo=1, todas=1, tecla=1, x=400, y=120).items(): self.ctl(c, v)
+        for c, v in dict(tam=tam, dt=dt, clic=clic, escena=0xffffffff, activo=1, todas=1, tecla=1, x=400, y=120, azar=1).items(): self.ctl(c, v)
         self.wr(HUECO, b)
         # frenar el proceso mientras se cambia codigo en uso, y solo si el hilo principal esta dentro de una llamada al sistema
         for _ in range(500):
@@ -123,6 +123,7 @@ class Original:
         self.wr(0x4bb8c0, jmp(0x4bb8c0, s['gancho_reloj']))
         self.wr(0x406fd3, jmp(0x406fd3, s['entrada_cuadro'], 0xe8))
         self.wr(0x40932f, jmp(0x40932f, s['entrada_tarea']) + b'\x90')
+        self.wr(0x445497, jmp(0x445497, s['gancho_azar'], 0xe8) + b'\x90')
         os.kill(self.pid, signal.SIGCONT)
         if rapido:
             self.wr(0x51ed11, b'\x03')                # 1 ms por cuadro; dt sigue fijo

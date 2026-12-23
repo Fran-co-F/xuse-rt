@@ -1,8 +1,20 @@
-// Transiciones de la op 0x76, salvo el fundido comun (tipo 9, dibujo.h). Cada una dibuja la pantalla vieja sobre la nueva ya compuesta.
+// Transiciones de la op 0x76. Cada una dibuja la pantalla vieja sobre la nueva ya compuesta.
 #ifndef XUSE_TRANS_H
 #define XUSE_TRANS_H
 #include "lienzo.h"
-bool trans_hecha(int tipo);
-// t: ms transcurridos (< ms). tmp: del tamanio de la pantalla, se pisa. false si el tipo no esta hecho.
-bool trans_dibujar(Superficie *cuadro, const Superficie *vieja, Superficie *tmp, int tipo, uint32_t t, uint32_t ms);
+#include "trans_tiempo.h"
+typedef struct {
+    TransTiempo tt;
+    Superficie vieja;                    /* lo que habia al empezar; SmoothCrossFade la va cambiando */
+    Superficie tmp, nueva, suave;        /* de trabajo; las dos ultimas solo las usa SmoothCrossFade */
+    Superficie brillo;                   /* TvConcentratedLight.png (fx.arc), para la 48 */
+    int32_t altura[800];                 /* MeltDown */
+    int hecha;                           /* SmoothCrossFade: ultima fase preparada */
+    bool solo_mover;                     /* para mascaras: sin cambios de brillo ni sumas */
+} Trans;
+bool trans_abrir(Trans *a, int w, int h);        /* reserva; brillo lo pone quien llama */
+void trans_cerrar(Trans *a);
+void trans_iniciar(Trans *a, int tipo, uint32_t ms, uint32_t *azar);   /* azar: estado de rand(), 1 al arrancar el juego */
+bool trans_dibujar(Trans *a, Superficie *cuadro);                      /* false si el tipo no existe */
+int azar_msvc(uint32_t *s);                      /* rand() de msvcr90; el original nunca llama a srand */
 #endif

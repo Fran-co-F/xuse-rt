@@ -1,6 +1,8 @@
-/* trans.c - ver trans.h. Los tipos salen del switch de 0x449df0. */
+/* trans.c - ver trans.h. Los calculos en float redondean donde el original guarda en memoria. Los tipos salen del switch de 0x449df0. */
 #include "trans.h"
 #include "escala.h"
+#include "dibujo.h"
+#include "filtro.h"
 #include <math.h>
 #include <string.h>
 
@@ -63,14 +65,137 @@ static bool acercar(Superficie *c, const Superficie *v, Superficie *tmp, int k, 
     e = (int)((float)((double)b * inv + 1.0) * 65536.0); return centrada(c, v, e, e, peso, MZ_NORMAL);
 }
 
-bool trans_hecha(int t) { return (t >= 0 && t <= 3) || (t >= 10 && t <= 26) || (t >= 32 && t <= 35) || (t >= 37 && t <= 44); }
-bool trans_dibujar(Superficie *c, const Superficie *v, Superficie *tmp, int tipo, uint32_t t, uint32_t ms) {
-    if (!trans_hecha(tipo) || !ms || t >= ms) return false;
+
+static bool vertical(int dir) { return dir < 2; }
+static void linea(Superficie *c, const Superficie *v, int dir, int a, int b, int peso) {     /* la vieja en las filas o columnas [a, b) */
+    if (a < b) sup_mezclar(c, 0, 0, v, peso, MZ_NORMAL, vertical(dir) ? &(Recorte){ 0, a, c->w, b } : &(Recorte){ a, 0, b, c->h });
+}
+/* 0x518428: tabla del borde, 256 * sin^2 */
+static int curva(int i) { return (int)(128.0 * (1.0 - cos(3.141592653589793 * i / 256.0)) + 0.5); }
+/* 5..8 SoftEdgeWipe: borde de 64 que avanza. 0x447c90/0x447fb0 al entrar, 0x447b80/0x447ea0 en el medio, 0x447a70/0x447d90 al salir */
+static void borde(Superficie *c, const Superficie *v, const TransTiempo *tt) {
+    int dir = borde_dir(tt->tipo), n = borde_largo(tt->tipo), pos = borde_pos(tt), p = (int16_t)(pos >> 16); bool rev = dir & 1;
+    if (pos < BORDE * 0x10000) for (int i = 0, k = p; i < p; i++, k--) { int y = rev ? n - 1 - p + k : i; linea(c, v, dir, y, y + 1, 0x100 - curva(k << 2)); }
+    else if (pos < n * 0x10000) for (int i = 0, y = rev ? n - p : p - BORDE; i < BORDE; i++, y++) linea(c, v, dir, y, y + 1, 0x100 - curva(rev ? i << 2 : 0x100 - (i << 2)));
+    else { for (int i = 0, y = p - BORDE; y < n; y++, i++) { int z = rev ? n - y : y; linea(c, v, dir, z, z + 1, 0x100 - curva(0x100 - (i << 2))); } return; }
+    linea(c, v, dir, rev ? 0 : p, rev ? n - p : n, 0x100);
+}
+/* 4 Dot4x4 (0x443310, 0x4431b0): los 16 puntos de cada cuadradito de 4x4 pasan a la nueva en el orden de 0x51ca08 */
+static void puntos(Superficie *c, const Superficie *v, uint32_t t, uint32_t ms) {
+    static const uint8_t X[16] = { 0, 2, 0, 2, 1, 3, 1, 3, 0, 2, 0, 2, 1, 3, 1, 3 }, Y[16] = { 0, 2, 2, 0, 1, 3, 3, 1, 1, 3, 3, 1, 0, 2, 2, 0 };
+    uint32_t d = (ms & 0xffffff) << 4, n = (t * 0x100 + (d >> 1)) / d; bool nueva[16] = { false };
+    for (uint32_t i = 0; i < n && i < 16; i++) nueva[Y[i] * 4 + X[i]] = true;
+    for (int y = 0; y < c->h; y++) for (int x = 0; x < c->w; x++) if (!nueva[(y & 3) * 4 + (x & 3)]) c->px[y * c->w + x] = v->px[y * c->w + x];
+}
+/* 27 Mosaic (0x446050, 0x446010) */
+static void mosaico(Superficie *c, const Superficie *v, uint32_t t, uint32_t ms) {
+    float f = (float)((double)t / ms), r = 1.0f; bool antes = t < ms >> 1; if (!antes) f = (float)(1.0 - f);
+    f = (float)((double)f + f); r = f; f = (float)((double)f * f); r = (float)((double)r * f);                              /* al cubo, redondeando en cada paso */
+    int b = (int)(float)(100.0 * r); if (antes) copiar(c, v);
+    filtro_mosaico(c, b, b);
+}
+/* 28..31 BoxRolling (0x442420, 0x442190): la nueva empuja a la vieja como la cara de un cubo. 29 y 31 de costado */
+static bool cubo(Superficie *c, const Superficie *v, Superficie *tmp, int k, uint32_t t, uint32_t ms) {
+    bool lado = k & 1, inv = k == 1 || k == 2; float g = (float)((float)((double)t / ms) * (inv ? -1.5707963705062866 : 1.5707963705062866));
+    double s = (float)sin(g), o = (float)cos(g), n = lado ? c->w : c->h; float a = (float)(-0.5 * o - 0.5 * s), b = (float)(0.5 * o - 0.5 * s);
+    double d = (double)b - a; int pv = (int)((float)((0.5 + a + 0.5 * d) * n) * 65536.0), ev = (int)((float)d * 65536.0);
+    float x = inv ? -b : b, y = inv ? a : -a; double e = (double)y - x; int pn = (int)((float)((x + 0.5 * e + 0.5) * n) * 65536.0), en = (int)((float)e * 65536.0);
+    int q = (int)(((inv ? a : b) + 0.5) * n), mx = c->w / 2 << 16, my = c->h / 2 << 16, l = inv ? q + 1 : q - 2;
+    copiar(tmp, c); if (!sup_escalar(c, v, lado ? pv : mx, lado ? my : pv, lado ? ev : 0x10000, lado ? 0x10000 : ev, 0, 0x100, MZ_COPIA)) return false;
+    for (int i = 1; i < 4 && l >= 0 && l < (int)n; i++) {                                /* 0x4291f0: estira tres veces la linea del borde */
+        int z = inv ? l - i : l + i; if (z < 0 || z >= (int)n) continue;
+        if (lado) for (int j = 0; j < c->h; j++) c->px[j * c->w + z] = c->px[j * c->w + l];
+        else memcpy(c->px + z * c->w, c->px + l * c->w, (size_t)c->w * 4);
+    }
+    return sup_escalar(c, tmp, lado ? pn : mx, lado ? my : pn, lado ? en : 0x10000, lado ? 0x10000 : en, 0, 0x100, MZ_COPIA);
+}
+/* 36 SmoothCrossFade (0x447270): vieja -> vieja suavizada -> nueva suavizada, como estaba al empezar -> nueva.
+ * 0x447660 suaviza las dos: corre despues del primer dibujo, que es el que copia la nueva */
+static bool fundir_suave(Trans *a, Superficie *c) {
+    if (a->hecha < 1) { copiar(&a->nueva, c); copiar(&a->suave, &a->vieja); if (!filtro_suavizar(&a->suave, 2, 2) || !filtro_suavizar(&a->nueva, 2, 2)) return false; a->hecha = 1; }
+    if (a->tt.fase >= 2 && a->hecha < 2) { copiar(&a->vieja, &a->suave); a->hecha = 2; }
+    if (a->tt.fase >= 4 && a->hecha < 4) { copiar(&a->vieja, &a->nueva); a->hecha = 4; }
+    int n = (int)(a->tt.ms >= 3 ? a->tt.t * 0x100 / (a->tt.ms / 3) : 0);
+    if (a->tt.fase == 1) copiar(c, &a->suave); else if (a->tt.fase == 3) copiar(c, &a->nueva);
+    fundido_dibujar(c, &a->vieja, n); return true;
+}
+/* 45..47 MeltDown: cada columna de la vieja cae cuando le llega el turno */
+int azar_msvc(uint32_t *s) { *s = *s * 214013u + 2531011u; return (int)(*s >> 16 & 0x7fff); }
+/* 0x407540: curva cubica por p5 y p6 con vecinos p4 y p7; l*: largos de los tramos. Los float son los que el original guarda en memoria */
+static float tramo(double l1, double l2, double l3, double p4, double p5, double p6, double p7, float t) {
+    float t2 = (float)((double)t * t), t3 = (float)((double)t2 * t), f = (float)(3.0 * t2 - t3 - t3), d = (float)(p6 - p5); double e = (double)t3 - t2;
+    float a1 = (float)(l2 / (l1 + l2)), b1 = (float)(a1 * (p5 - p4 + d)), g = (float)(t + (e - t2)), h = (float)(1.0 - f);
+    double s = p5 * h + f * p6 + (double)b1 * g; float a2 = (float)(l2 / (l3 + l2)), b2 = (float)(a2 * (p7 - p6 + d)), ef = (float)e;
+    return (float)(s + (double)b2 * ef);
+}
+/* 0x41e5a0: la primera clave dice 1 pero empieza en 0; su largo, que solo entra en la curva, si es 1 */
+static void derretir_iniciar(int32_t *alt, int w, int h, uint32_t *azar) {                /* 0x445310 */
+    int K[11], V[11]; for (int i = 0; i < 11; i++) { K[i] = w * i / 10; V[i] = azar_msvc(azar) & h; }
+    float mn = 0, mx = 0, v[800]; if (w > 800) w = 800;
+    for (int x = 0, i = 0; x < w; x++) {
+        while (i < 10 && x >= K[i + 1]) i++;
+        #define KEY(n) ((n) < 0 ? 0 : (n) > 10 ? 10 : (n))
+        #define LARGO(n) (KEY(n) ? K[KEY(n)] - K[KEY(n) - 1] : 1)
+        uint32_t u = (uint32_t)(x - K[i]) * 0x10000u / (uint32_t)LARGO(i + 1);
+        v[x] = tramo(LARGO(i), LARGO(i + 1), LARGO(i + 2), V[KEY(i - 1)], V[i], V[KEY(i + 1)], V[KEY(i + 2)], (float)(u * 1.52587890625e-05));
+        if (mn > v[x]) mn = v[x]; else if (mx < v[x]) mx = v[x];
+    }
+    float r = (float)((double)mx - mn), k = (int)r ? (float)(h / (double)r) : 0;
+    for (int x = 0; x < w; x++) alt[x] = (int)r ? (int)(float)(((double)v[x] - mn) * k) - h : 0;
+}
+static void derretir(Superficie *c, const Superficie *v, const int32_t *alt, int tipo, uint32_t t, uint32_t ms) {   /* 0x445d20, 0x4456b0, 0x4458e0 */
+    double q = (tipo == 45 ? 0 : tipo == 46 ? 0x80 : 0xff) / 255.0; uint32_t g = (uint32_t)((q * q * 0.4499999899417162 + 0.029999999329447746) / c->h * 65536.0); if (g < 3) g = 3;
+    double gp = g * 1.52587890625e-05, r = c->h / gp; int tot = (int)sqrt(r + r) + c->h, p = (int)((int64_t)tot * (int64_t)(((uint64_t)t << 16) / ms) >> 16);
+    for (int x = 0; x < c->w; x++) {
+        int i = alt[x] - c->h + p; uint32_t pos = 0, vel = 0; if (i > 0) { pos = (uint32_t)(int64_t)(gp * 0.5 * i * i * 65536.0); vel = (uint32_t)(int64_t)(i * gp * 65536.0); }
+        for (int y = 0; y < c->h; y++) {
+            if (y + p + alt[x] < c->h) { c->px[y * c->w + x] = v->px[y * c->w + x]; continue; }
+            int j = y - (int16_t)(pos >> 16); if (j >= 0 && j < c->h) c->px[y * c->w + x] = v->px[j * c->w + x];
+            vel += g; pos += vel;
+        }
+    }
+}
+/* 48 TvPowerSwitch (0x448810; claves en 0x5005f8): la vieja se aplasta en una linea que se apaga con un destello. No usa los ms del guion */
+static bool apagar_tele(Superficie *c, const Superficie *v, const Superficie *luz, uint32_t t, bool solo_mover) {
+    static const int32_t K[9][6] = { { 0, 65536, 65536, 0, 0, 0 }, { 260, 655, 65536, 0, 0, 0 }, { 280, 327, 65536, 0, 0, 0 }, { 300, 327, 65536, 0, 0, 0 }, { 380, 327, 32768, 0, 0, 256 },
+        { 400, 327, 0, 131072, 26214, 256 }, { 460, 327, 0, 6553, 6553, 256 }, { 461, 327, 0, 65536, 98304, 256 }, { 700, 327, 0, 0, 0, 256 } };
+    int i = 0, z[6]; while (i < 7 && (int)t >= K[i + 1][0]) i++;
+    int32_t u = (int32_t)(((t - (uint32_t)K[i][0]) << 16) / (uint32_t)(K[i + 1][0] - K[i][0]));
+    for (int k = 1; k < 6; k++) z[k] = K[i][k] + (int32_t)((int64_t)(K[i + 1][k] - K[i][k]) * u >> 16);                 /* 0x4484b0 */
+    int32_t px = c->w << 15, py = c->h << 15; if (!sup_escalar(c, v, px, py, z[2], z[1], 0, 0x100, MZ_COPIA)) return false;
+    if (solo_mover) return true;
+    Recorte r = escala_caja(c->w, c->h, c->w, c->h, px, py, z[2], z[1], 0); int b = (0x100 - (z[1] >> 8)) >> 1;
+    for (int y = r.y0; y < r.y1; y++) for (int x = r.x0; x < r.x1; x++) {                /* 0x436420 */
+        uint32_t *p = c->px + y * c->w + x, q = 0; for (int k = 0; k < 24; k += 8) { int e = (int)(*p >> k & 255) + b; q |= (uint32_t)(e > 255 ? 255 : e < 0 ? 0 : e) << k; }
+        *p = q;
+    }
+    return luz->px && sup_escalar(c, luz, px, py, z[3], z[4], 0, z[5], MZ_AGREGA);
+}
+
+bool trans_abrir(Trans *a, int w, int h) {
+    memset(a, 0, sizeof *a); if (sup_crear(&a->vieja, w, h, false) && sup_crear(&a->tmp, w, h, false) && sup_crear(&a->nueva, w, h, false) && sup_crear(&a->suave, w, h, false)) return true;
+    trans_cerrar(a); return false;
+}
+void trans_cerrar(Trans *a) { sup_soltar(&a->vieja); sup_soltar(&a->tmp); sup_soltar(&a->nueva); sup_soltar(&a->suave); sup_soltar(&a->brillo); }
+void trans_iniciar(Trans *a, int tipo, uint32_t ms, uint32_t *azar) {
+    transt_iniciar(&a->tt, tipo, ms); a->hecha = 0; if (tipo >= 45 && tipo <= 47) derretir_iniciar(a->altura, a->vieja.w, a->vieja.h, azar);
+}
+bool trans_dibujar(Trans *a, Superficie *c) {
+    const Superficie *v = &a->vieja; Superficie *tmp = &a->tmp; int tipo = a->tt.tipo; uint32_t t = a->tt.t, ms = a->tt.ms;
+    if (tipo < 0 || tipo > 48) return false;
     if (tipo <= 3) ondas(c, v, tipo, t, ms);
+    else if (tipo == 4) puntos(c, v, t, ms);
+    else if (tipo <= 8) borde(c, v, &a->tt);
+    else if (tipo == 9) fundido_dibujar(c, v, (int)((t << 8) / ms));
     else if (tipo <= 25) deslizar(c, v, tmp, tipo, t, ms);
     else if (tipo == 26) disolver(c, v, t, ms);
+    else if (tipo == 27) mosaico(c, v, t, ms);
+    else if (tipo <= 31) return cubo(c, v, tmp, tipo - 28, t, ms);
     else if (tipo <= 35) return voltear(c, v, tmp, tipo - 32, t, ms);
+    else if (tipo == 36) return fundir_suave(a, c);
     else if (tipo <= 40) return acercar(c, v, tmp, tipo - 37, t, ms);
-    else empujar(c, v, tmp, tipo - 41, t, ms);
+    else if (tipo <= 44) empujar(c, v, tmp, tipo - 41, t, ms);
+    else if (tipo <= 47) derretir(c, v, a->altura, tipo, t, ms);
+    else return apagar_tele(c, v, &a->brillo, t, a->solo_mover);
     return true;
 }
