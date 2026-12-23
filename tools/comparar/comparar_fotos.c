@@ -46,7 +46,7 @@ int main(int argc, char **argv) {
                 }
                 if (q[0] == 0x486d00 && (r[2] < r[0] || r[3] < r[1])) continue;                    /* texto vacio: no dibuja (0x4866a0) */
                 if (q[0] != 0x40f750) { anotar_desc(q[0]); tapar(r, 1); continue; }
-                CapaDib c = { (int32_t)q[10], (int32_t)q[11], (int32_t)q[12], (int32_t)q[13], (int32_t)q[15], (int32_t)q[16], q[9] & 15, (int16_t)(q[21] >> 16), (uint8_t)q[22] };
+                CapaDib c = { (int32_t)q[10], (int32_t)q[11], (int32_t)q[12], (int32_t)q[13], (int32_t)q[15], (int32_t)q[16], q[9] & 15, (int16_t)(q[21] >> 16), (uint8_t)q[22], (int32_t)q[19], (int32_t)q[20], (int16_t)(q[21] & 0xffff) };
                 int32_t img = (int32_t)q[17]; uint32_t mods = q[7]; bool entera = q[19] == 100 && q[20] == 100 && !(q[21] & 0xffff);
                 if (mods == 1 && q[23] == 0x50581c && !q[25]) mods = 0;                             /* apunta a otra capa que no existe: no dibuja (0x41dfc0) */
                 if (img < 0 && filtro(argv[1], &d, q)) continue;                                  /* un filtro sobre toda la pantalla */
@@ -54,9 +54,9 @@ int main(int argc, char **argv) {
                     if (c.peso == 0x100 && (q[24] & 0xffff) == 0x100) tapar(r, 0);
                     lisas++; continue;
                 }
-                const Img *im = img >= 0 && !mods && entera ? imagen(argv[1], img) : NULL;
+                const Img *im = img >= 0 && !mods ? imagen(argv[1], img) : NULL;
                 if (!im || !im->ok || !capa_dibujar(&d, &im->s, &c)) { anotar_desc(mods ? q[23] : 0x40f750); tapar(r, 1); continue; }
-                if (!im->s.alfa && c.peso == 0x100 && c.mezcla == MZ_NORMAL) tapar(r, 0);           /* opaca: lo de abajo ya no importa */
+                if (entera && !im->s.alfa && c.peso == 0x100 && c.mezcla == MZ_NORMAL) tapar(r, 0);           /* opaca: lo de abajo ya no importa */
                 capas++;
             }
             long v = 0, m = 0; int maxd = 0;

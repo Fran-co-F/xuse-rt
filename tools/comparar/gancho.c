@@ -2,7 +2,7 @@
  * Se compila a binario plano de 32 bits en BASE, el hueco del final de .text (0x4f630b..0x4f7000).
  *   gancho_tarea   reemplaza la llamada de 0x409333 (la unica que ejecuta la accion de una tarea)
  *   gancho_cuadro  se antepone a tareas_cuadro (0x409810): cuenta cuadros y pone la entrada sintetica
- *   gancho_azar    reemplaza la llamada a rand() de MeltDown (0x445497): serie propia que arranca en 1 con cada grabacion
+ *   gancho_azar    reemplaza las llamadas a rand() de MeltDown (0x445497) y del ruido (0x4195ec): serie propia que arranca en 1 con cada grabacion
  *   gancho_reloj   reemplaza 0x4bb8c0: dt fijo, para que dos corridas den lo mismo
  * Solo guarda numeros. Lo lee og.py con /proc/PID/mem. */
 #include <stdint.h>

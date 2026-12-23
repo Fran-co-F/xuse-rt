@@ -5,6 +5,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#include "modulos.h"
+
 typedef struct Motor Motor;
 typedef struct Tarea Tarea;
 
@@ -33,6 +35,7 @@ struct Tarea {
     void (*dibujar)(Motor *, Tarea *);  /* +0x34 */
     uint32_t banderas;       /* +0x44 */
     void *datos;             /* +0x48 */
+    bool nueva;              /* se creo en este cuadro: corre desde el siguiente (medido en el original) */
     Tarea **duenio;          /* +0x78 variable global que la apunta; se pone en NULL al morir */
 };
 
@@ -49,7 +52,18 @@ typedef struct {
     uint32_t orden;          /* +0x194, 24 bits */
     uint32_t sec;            /* turno de creacion: a igual orden de dibujo, la mas nueva va encima. Lo pone capa_tomar */
     uint8_t mezcla;          /* +0x180 & 0x30 */
-    int32_t voz_sinc, voz_id; /* modulo 1 (VoiceSyncParts), op 0x90; -1 si no hay */
+    int32_t dx, dy;          /* +0x18c, +0x190 */
+    int32_t w, h;            /* +0x198, +0x19c; solo si imagen < 0: las demas miden lo que su imagen */
+    int32_t ex, ey;          /* +0x1a8, +0x1ac, en % */
+    int16_t ang;             /* +0x1b0, decimas de grado */
+    uint16_t peso;           /* +0x1b2, 0..0x100 */
+    uint8_t mezcla_px;       /* +0x1b4, MZ_* de lienzo.h */
+    uint8_t ancla;           /* +0x180 & 15: 1 centro, 2 derecha; 4 medio, 8 abajo */
+    uint8_t cuadro;          /* +0x1a4: que imagen del grupo; siempre 0 */
+    bool visible;            /* +0x180 & 0x100 */
+    bool nueva;              /* se creo en este cuadro: su tarea recien corre en el siguiente */
+    bool recien;             /* se creo en el cuadro anterior: ver mods_paso */
+    int32_t preset, preset_orden; /* modulo 0 de tipo 1 (PresetModule), op 0x90: que Preset se le aplica; -1 si no hay */
     uint8_t filtro, filtro_modo; uint16_t filtro_v; uint8_t filtro_param[28];  /* op 0x70; copiados: el pool muere al cambiar de escena */
 } Capa;
 
@@ -65,6 +79,8 @@ typedef struct {
     int32_t n_pila;          /* +0x286 */
     uint32_t capa_sec;       /* contador de Capa.sec */
     Capa capas[N_CAPAS];     /* +0x28c; en el original, lista enlazada por id */
+    Modulo mods[N_MODS];     /* en el original cuelgan de cada capa (+0x38) */
+    Preset presets[N_PRESETS]; /* +0x28c + 0xc0 */
     struct {                 /* +0x4a8 */
         uint32_t banderas;   /* +0x04 */
         bool con_nombre;     /* +0x08 bit 0 */
@@ -111,17 +127,21 @@ struct Motor {
     BaseEtiquetas etiquetas;
     Escena esc; uint32_t pc;             /* 0x5194e4, 0x5194e8: indice, no bytes */
     Estado est;
-    Tarea *tareas, *guion, *trans;       /* 0x51e794, tarea del guion, 0x51dd18 */
+    Tarea *tareas, *guion, *trans, *t_capas;       /* 0x51e794, tarea del guion, 0x51dd18 */
     uint32_t input, flanco; int rueda;   /* 0x52056c, 0x520570, 0x51fbd0 */
+    bool en_cuadro;                      /* dentro de tareas_cuadro */
     uint32_t dt;                         /* 0x519098, ms, tope 100 */
     bool skip, autom, trans_saltada;     /* 0x51f82c, 0x51f82d, 0x51f82e */
     struct {
         bool efectos, rueda_avanza;      /* 0x51ed14 bit 0, 0x51ed5a */
         bool input_corta_skip, input_corta_auto;  /* 0x51ed44, 0x51ed45 */
         bool voz_sigue, skip_no_leido;   /* 0x51ed5d, 0x51ed63 */
+        bool partes;                     /* 0x51ed18 bit 2: animar las partes (0x77) */
     } cfg;
     int32_t vars_local[N_VAR_LOCAL], vars_global[N_VAR_GLOBAL];   /* 0x51955c, 0x51954c */
     Bits leido, etiqueta_vista, cg_vista, memoria;  /* 0x519490, 0x5194a8, 0x51ea18, 0x51eaa0 */
+    Partes *partes; uint32_t n_partes;   /* los .ap ya leidos */
+    uint32_t azar;                       /* estado de rand(); ver azar() */
     Salida sal;
     bool saltar_faltantes;               /* solo pruebas: avanza las ops sin implementar en vez de parar */
     uint64_t usos[0x9e], faltas[0x9e], pasos;
@@ -138,7 +158,7 @@ const uint8_t *pool_leer(Motor *m, int32_t off, size_t n);  /* NULL y log si no 
 Capa *capa_ver(Motor *m, uint32_t id);                   /* NULL si no esta */
 Capa *capa_tomar(Motor *m, uint32_t id);                 /* 0x4109a0: la deja vacia y activa, exista o no; NULL si no hay lugar */
 void capa_al_frente(Motor *m, Capa *c);                  /* 0x40a530: al reusar una capa pasa detras de las de su mismo orden */
-void capa_quitar(Motor *m, uint32_t id);                 /* 0x410f50 */
+void capa_quitar(Motor *m, uint32_t id);                 /* 0x410f50; tambien sus modulos */
 void capas_quitar(Motor *m, uint32_t base, uint32_t n);  /* base + 1 .. base + n */
 void fondo_vacio(Motor *m);                              /* 0x421e90(0) -> 0x412fe0 */
 
@@ -162,6 +182,7 @@ uint32_t leido_num(int escena, uint32_t n);
 bool corta(const Motor *m);                              /* 0x470450 */
 void cancelar_skip_auto(Motor *m);                       /* 0x470490 */
 bool avanza(const Motor *m);                             /* 0x4704f0 */
+int azar(Motor *m);                                      /* rand() de MSVC, 0..0x7fff */
 void aviso(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
 /* ops_*.c */

@@ -48,7 +48,8 @@ Todo es una tarea (`tarea_ctor` `0x4ac250`, 0x80 bytes): el guion, cada transici
 | otro | error fatal |
 
 La tarea siguiente se lee **antes** de ejecutar la actual (`0x409986`): si el guion crea una tarea que queda justo detrás, arranca en el
-cuadro siguiente. Un fundido de 500 ms a 16 ms por cuadro dura por eso un cuadro más.
+cuadro siguiente. Un fundido de 500 ms a 16 ms por cuadro dura por eso un cuadro más. Medido en el original con todas las tareas a la vista: primero corre
+el guion, después las capas (orden 10), y toda tarea creada en un cuadro corre recién en el siguiente (`Tarea.nueva`, `Capa.nueva`).
 
 `accion_sig` (+0x18) es la continuación: el patrón `accion = accion_sig; accion_sig = 0` aparece en todos lados.
 Banderas (+0x44): bit 0 viva, 1 visible, 2 suspendida, 5 y 6 **(pendiente)**, 7 tiene rectángulo anterior.
@@ -126,10 +127,36 @@ vaya siempre encima (`0x443460`): sacarlos no cambia ningún cuadro grabado.
 **Sin comprobar** en `pantalla.c`: la capa de pantalla 0x4000000 (anularla no cambia ningún cuadro grabado) y que el primer cuadro de la transición solo
 capture (la falla que se probó no cambiaba el resultado, así que no dice nada). Tampoco se compara lo que tapan el texto, la interfaz y los módulos sin hacer:
 se vio cerca del 60–65 % de los píxeles.
-Pendiente: el filtro 2 está escrito **sin comparar** (siempre aparece bajo un módulo sin hacer); 7 y 10–13; escala y giro de capas (`0x428df0`);
-módulos de animación y `0x50581c` (dibuja los módulos de otra lista); texto e interfaz.
+Pendiente: texto e interfaz. Filtros 7, 10 y 11: el guion no los usa.
 
-Módulos (`0x4110e0`), por tipo: 1 = VoiceSyncParts, 100–112 = filtros 1–13, 0x77 = reemplazo de partes, que el guion no usa.
+### Módulos de capa (`src/modulos.c`, `efectos.c`, `pantalla.c`)
+
+Cada capa tiene módulos indexados por número (`0x4110e0` los crea por tipo). Los que hacen algo en el tiempo avanzan con la tarea de su capa (`0x40ea90`):
+
+| tipo | clase | uso |
+|---:|---|---|
+| 1 | PresetModule `0x50581c` | aplica el conjunto de filtros que armó la op `88`; lo pone la op `90` |
+| 100–112 | filtros 1–13 | op `70` |
+| 0x6b | color liso | fondo de color (`0x412fe0`) |
+| 0x72 | ruido | ambiente 2: `rand()` por cuadro recalculado, cambia cada `intervalo` ms |
+| 0x73 | desplazar por mapa | ambiente 4; el mismo núcleo que el filtro 13 (`0x43d9d0`) |
+| 0x74 | temblor | ambiente 5: seno, o con la bandera 1 los 7 puntos de `0x501300` |
+| 0x76 | movimiento por claves | op `86` |
+| 0x77 | partes animadas (`.ap`) | op `8b`, 85 usos |
+
+- Si la capa tiene imagen, los módulos trabajan sobre una copia de ella (`0x40ebf0`). En una capa de pantalla entera trabajan sobre lo ya compuesto y dibuja
+  **solo el primero** (`0x40ed5a`); de un conjunto de la op `88` también se aplica solo el primero (`0x410520`).
+- El vector de desplazar y del zigzag es (0, r) girado `ang` décimas de grado (`0x41a39f`): x = -r·sen, y = r·cos.
+- Un efecto de ambiente reusado con el mismo tipo conserva la fase (`0x412ec0`). Al terminar su tiempo desaparece solo si lo piden sus banderas.
+- **Orden de dibujo**: una capa nueva queda arriba de las de igual orden después de su primer dibujo, aunque en ese cuadro otra haya pasado al frente (medido
+  en 7:3118; `Capa.recien`). El original no recompone la pantalla mientras nada cambia, así que ahí el orden nuevo se ve hasta 5 cuadros más tarde que acá.
+
+Comparado con `comparar_traza -f` en 149 grabaciones con módulos, casi todas con fondo real debajo: 19.473 cuadros, 8 distintos. Cinco son ops sin hacer que
+tapan la pantalla (`56` y el cierre de `72`, `0x44a1f0`), uno es texto viejo que el original deja un cuadro y dos son el caso del orden de recién. El orden de las capas coincide en todas.
+Con fallas metidas a propósito, cada parte de los módulos las detecta, salvo donde el guion no llega (ver abajo).
+
+**Sin usos en el guion**, así que escrito o no, nadie lo comprobó: ambiente 1 y 3, filtros 7, 10 y 11, bancos 4 y 5, repetición del movimiento (modos 1 y 2),
+dos filtros en un mismo conjunto, dos módulos en una capa de pantalla entera y temblor encadenado.
 
 ## 5. Sonido
 
@@ -170,7 +197,7 @@ Implementadas en `src/ops_*.c`. Devuelven 2 salvo que se diga otra cosa.
   bit 1 sin fundido, bit 2 conservar el objeto. `módulo` siempre está vacío y lo que sigue a su NUL es basura.
   Si algún registro no tiene el bit 1, y no hay transición, skip ni corte: crea un CrossFade de 500 ms, devuelve **0** para capturar
   la pantalla vieja, aplica los sprites en el cuadro siguiente y espera el final. Si no, los aplica en el acto.
-- `90` (`0x434960`): `{u16 slot, u32, u32 n}`. Sincroniza la boca del bustup con la voz (`lq.arc`); n = 0 la quita.
+- `90` (`0x434960`): `{u16 slot, u32 orden, u32 n}`. Le aplica al bustup el conjunto de filtros n - 1 de la op `88`; n = 0 lo quita.
 - `70` filtro (`0x415a30`): `{u32 id 0–10, u8 mezcla, u24 orden, u32 tipo 0–13, u8, u8, u16, parámetros}`. id 0 borra todos;
   tipo 0 borra ese. Los parámetros se convierten con la tabla `0x5013e4` (una función por tipo; ocupan de 0 a 28 bytes).
 - `76` transición (`0x449df0`): `{u32 ms, u32 flags, u8 capa, u24 orden}`, a = tipo. Mata la transición activa. flags bit 0
@@ -189,6 +216,15 @@ Implementadas en `src/ops_*.c`. Devuelven 2 salvo que se diga otra cosa.
 
 CrossFade: ms entre 1 y 30.000; nivel = t·256/ms; la imagen vieja se dibuja encima con peso 256 - nivel. Pierde un cuadro antes de
 empezar (`0x40aac0`).
+
+**Capas y efectos** (`src/ops_capas.c`). Todas devuelven 2 salvo las esperas. La mayoría empieza con `{u8 clase, u32 n}`, que da el id: clase 0 y 1 directo,
+2 = +10, 3 = +0x6e, 4 = +0x78.
+- `7a` crear o reusar (`0x414590`): `{clase, n, u8 banda, u32 orden, i16 x, y, u16 w, h, u8 mezcla, u16 peso, u8 visible}`. Al reusar quedan escala, giro y ancla.
+- `7b` borrar (`0x414820`). Una propiedad cada una: `7c` visible, `7d` ancla, `7f` lugar, `80` escala, `82` peso, `83` mezcla, `84` imagen `{.., u8 banco, u32 n, u8 cuadro}`.
+- `86` mover (`0x413540`): `{.., u32 modo, u32 banderas, claves}`; las banderas dicen qué campos trae cada clave (`0x501380`). `87` espera a que termine.
+- `88` conjunto de filtros (`0x415b50`): `{u32 conjunto, filtro, orden, tipo; u16 mezcla, peso; parámetros}`. Conjunto 0 borra todos, filtro 0 borra ese conjunto.
+- `8b` partes animadas, con el nombre del `.ap` (32 bytes). `8a` espera a que termine un módulo.
+- `8c` ambiente (`0x4153c0`): `{u32 n, u8 banda, u24 orden, u32 tipo, parámetros}`. n = 0 borra todos, tipo 0 borra ese. `8d` (`0x4155c0`) lo espera.
 
 **Sonido**
 - `57` BGM (`0x473530`): a = fundido en ms (tope 30.000), b = tema. Se repite. `58` (`0x4735a0`): lo para; b = 0, todo el canal.

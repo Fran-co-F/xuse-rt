@@ -12,8 +12,9 @@ Capa *capa_tomar(Motor *m, uint32_t id) {
     Capa *c = buscar(m, id);
     for (int i = CAPA_LIBRE; !c && i < N_CAPAS; i++) if (!m->est.capas[i].activa) c = &m->est.capas[i];
     if (!c) { aviso("sin lugar para la capa %u", id); return NULL; }
-    *c = (Capa){ .activa = true, .id = id, .voz_sinc = -1, .voz_id = -1 }; capa_al_frente(m, c); return c;
+    mods_quitar(m, id);
+    *c = (Capa){ .activa = true, .id = id, .ex = 100, .ey = 100, .peso = 0x100, .visible = true, .nueva = true, .preset = -1 }; capa_al_frente(m, c); return c;
 }
-void capa_quitar(Motor *m, uint32_t id) { Capa *c = buscar(m, id); if (c) *c = (Capa){ .voz_sinc = -1, .voz_id = -1 }; }
+void capa_quitar(Motor *m, uint32_t id) { Capa *c = buscar(m, id); if (c && c->activa) { mods_quitar(m, id); *c = (Capa){ .preset = -1 }; } }
 void capas_quitar(Motor *m, uint32_t base, uint32_t n) { for (uint32_t k = 1; k <= n; k++) capa_quitar(m, base + k); }
 void fondo_vacio(Motor *m) { Capa *c = capa_tomar(m, CAPA_FONDO + 1); if (c) c->imagen = 6 * BANCO; }   /* PENDIENTE: lleva el modulo 0x6b */

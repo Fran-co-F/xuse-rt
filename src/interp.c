@@ -63,20 +63,23 @@ bool saltar(Motor *m, uint32_t escena, uint32_t offset) {
 
 bool motor_abrir(Motor *m, const char *dir, const Salida *s) {
     memset(m, 0, sizeof *m); m->esc.id = -1; m->est.escena = -1; m->sal = *s;
-    m->cfg.efectos = m->cfg.input_corta_skip = m->cfg.input_corta_auto = true;
-    for (int i = 0; i < N_CAPAS; i++) m->est.capas[i].voz_sinc = m->est.capas[i].voz_id = -1;
+    m->cfg.partes = m->cfg.efectos = m->cfg.input_corta_skip = m->cfg.input_corta_auto = true;
+    m->azar = 1; for (int i = 0; i < N_CAPAS; i++) m->est.capas[i].preset = -1;
     if ((size_t)snprintf(m->dir, sizeof m->dir, "%s", dir) >= sizeof m->dir) return false;
     return etiquetas_cargar(&m->etiquetas, dir);
 }
+int azar(Motor *m) { m->azar = m->azar * 214013u + 2531011u; return (int)(m->azar >> 16 & 0x7fff); }
+static int capas_cuadro(Motor *m, Tarea *t) { (void)t; mods_paso(m); return R_CUADRO; }          /* 0x40f730; en el original, una tarea por capa */
 bool motor_empezar(Motor *m, int escena) {
     if (!saltar(m, (uint32_t)escena, 0)) return false;
-    if (!m->guion && !tarea_crear(m, "guion", 0x1000, NULL, &m->guion)) return false;   /* orden provisorio */
+    if (!m->guion && !tarea_crear(m, "guion", 0, NULL, &m->guion)) return false;        /* antes que las capas (10): medido en el original */
+    if (!m->t_capas && !tarea_crear(m, "capas", 10, capas_cuadro, &m->t_capas)) return false;        /* 0x40f6a0 */
     fondo_vacio(m);                                      /* 0x46eb40 y las otras entradas (0x46f050, 0x46f240) */
     poner_op(m, m->guion); return true;
 }
 void motor_cerrar(Motor *m) {
     for (Tarea *t = m->tareas; t;) { Tarea *s = t->sig; free(t->datos); free(t); t = s; }
-    escena_soltar(&m->esc); free(m->etiquetas.e);
+    escena_soltar(&m->esc); free(m->etiquetas.e); partes_soltar(m);
     free(m->leido.bits); free(m->etiqueta_vista.bits); free(m->cg_vista.bits); free(m->memoria.bits);
     memset(m, 0, sizeof *m); m->esc.id = -1;
 }

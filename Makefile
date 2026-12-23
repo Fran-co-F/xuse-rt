@@ -5,10 +5,10 @@ ASAN_FLAGS = -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-omi
 
 LIB_SRC = src/bin.c src/xarc.c src/gaf.c src/cd.c
 LIB_HDR = src/bin.h src/xarc.h src/gaf.h src/cd.h
-MOTOR_SRC = src/guion.c src/tareas.c src/interp.c src/capas.c $(wildcard src/ops_*.c)
-MOTOR_HDR = src/xuse.h src/ops.h src/cd.h
-MOTOR_OBJ = $(MOTOR_SRC:src/%.c=build/%.o) build/cd.o
-ASAN_MOTOR_OBJ = $(MOTOR_SRC:src/%.c=build/asan/%.o) build/asan/cd.o
+MOTOR_SRC = src/guion.c src/tareas.c src/interp.c src/capas.c src/modulos.c $(wildcard src/ops_*.c)
+MOTOR_HDR = src/xuse.h src/modulos.h src/curva.h src/ops.h src/cd.h
+MOTOR_OBJ = $(MOTOR_SRC:src/%.c=build/%.o) build/cd.o build/xarc.o build/bin.o
+ASAN_MOTOR_OBJ = $(MOTOR_SRC:src/%.c=build/asan/%.o) build/asan/cd.o build/asan/xarc.o build/asan/bin.o
 LIB_OBJ = $(LIB_SRC:src/%.c=build/%.o)
 ASAN_LIB_OBJ = $(LIB_SRC:src/%.c=build/asan/%.o)
 
@@ -68,15 +68,15 @@ build/asan/prueba_guion.o: tools/prueba_guion.c $(MOTOR_HDR) | build/asan
 build/asan/prueba_guion: $(ASAN_MOTOR_OBJ) build/asan/prueba_guion.o
 	$(CC) $(ASAN_FLAGS) -o $@ $^
 
-DIBUJO = src/dibujo.c src/escala.c src/trans.c src/lienzo.c src/filtro.c src/png.c src/imagen.c src/gaf.c src/xarc.c
-DIBUJO_HDR = src/dibujo.h src/escala.h src/trans.h src/trans_tiempo.h src/lienzo.h src/filtro.h src/png.h src/imagen.h src/gaf.h src/xarc.h
+DIBUJO = src/dibujo.c src/escala.c src/trans.c src/lienzo.c src/filtro.c src/png.c src/imagen.c src/gaf.c src/efectos.c src/xarc.c src/bin.c
+DIBUJO_HDR = src/efectos.h src/curva.h src/dibujo.h src/escala.h src/trans.h src/trans_tiempo.h src/lienzo.h src/filtro.h src/png.h src/imagen.h src/gaf.h src/xarc.h
 comparar_fotos: tools/comparar/comparar_fotos.c tools/comparar/fotos.h $(DIBUJO) $(DIBUJO_HDR)
 	$(CC) $(CFLAGS) -o $@ tools/comparar/comparar_fotos.c $(DIBUJO) -lz -lm
 
 build/asan/comparar_fotos: tools/comparar/comparar_fotos.c tools/comparar/fotos.h $(DIBUJO) $(DIBUJO_HDR) | build/asan
 	$(CC) $(ASAN_FLAGS) -o $@ tools/comparar/comparar_fotos.c $(DIBUJO) -lz -lm
 
-PANT = src/pantalla.c $(DIBUJO)
+PANT = src/pantalla.c $(filter-out src/xarc.c src/bin.c,$(DIBUJO))
 comparar_traza: $(MOTOR_OBJ) tools/comparar/comparar_traza.c tools/comparar/fotos.h src/pantalla.h $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR)
 	$(CC) $(CFLAGS) -o $@ tools/comparar/comparar_traza.c $(PANT) $(MOTOR_OBJ) -lz -lm
 

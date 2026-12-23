@@ -2,6 +2,7 @@
 #include "xarc.h"
 
 #include <stdarg.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -166,4 +167,28 @@ void xarc_cerrar(Xarc *a)
     free(a->entradas);
     free(a->nombres_buf);
     memset(a, 0, sizeof *a);
+}
+
+uint8_t *xarc_sacar(const char *ruta, const char *nombre, size_t *tam, char *err, size_t err_tam)
+{
+    uint8_t *r = NULL, *b = NULL;
+    FILE *f = fopen(ruta, "rb");
+    if (!f) { poner_err(err, err_tam, "falta %s", strrchr(ruta, '/') ? strrchr(ruta, '/') + 1 : ruta); return NULL; }
+    fseek(f, 0, SEEK_END); long t = ftell(f); rewind(f);
+    if (t > 0) b = malloc((size_t)t);
+    bool ok = b && fread(b, 1, (size_t)t, f) == (size_t)t;
+    fclose(f);
+    Xarc a = { 0 }; XarcEntrada e;
+    if (!ok) poner_err(err, err_tam, "no se pudo leer el XARC");
+    else if (xarc_abrir(&a, b, (size_t)t, err, err_tam) == XARC_OK) {
+        poner_err(err, err_tam, "falta una entrada del XARC");
+        for (size_t i = 0; i < xarc_cantidad(&a) && !r; i++) {
+            if (xarc_entrada(&a, i, &e, err, err_tam) != XARC_OK || e.nombre_tam != strlen(nombre) || memcmp(e.nombre, nombre, e.nombre_tam)) continue;
+            r = malloc(e.tam ? e.tam : 1);
+            if (r) { memcpy(r, e.datos, e.tam); *tam = e.tam; }
+        }
+        xarc_cerrar(&a);
+    }
+    free(b);
+    return r;
 }

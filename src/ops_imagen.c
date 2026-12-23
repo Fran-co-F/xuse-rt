@@ -81,10 +81,11 @@ static bool bustup_aplicar(Motor *m) {                   /* 0x4345f0 -> 0x434130
     for (; n--; r += TAM_BUSTUP) {
         uint16_t f = LE16(r), slot = LE16(r + 2); if (slot < 1 || slot > 100) { aviso("bustup %u fuera de rango", slot); return false; }
         if (!(f & 1)) { capa_quitar(m, CAPA_BUSTUP + slot); continue; }
-        Capa *c = capa_ver(m, CAPA_BUSTUP + slot); if (!c || !(f & 4)) c = capa_tomar(m, CAPA_BUSTUP + slot); else capa_al_frente(m, c);             /* bit 2: conserva el objeto y sus modulos */
+        Capa *c = capa_ver(m, CAPA_BUSTUP + slot); if (!c || !(f & 4)) { c = capa_tomar(m, CAPA_BUSTUP + slot); if (c) c->ancla = 5; } else capa_al_frente(m, c);             /* bit 2: conserva el objeto y sus modulos */
+        if (!c) return false;
         c->imagen = 2 * BANCO - 1 + LE16(r + 4); c->orden = LE16(r + 6); c->mezcla = 0x10;
         c->x = (int16_t)LE16(r + 8); c->y = (int16_t)LE16(r + 10);
-        if (r[12]) aviso("bustup %u con modulo 0x77: el guion original nunca lo usa", slot);
+        if (!r[12]) mod_quitar(m, c->id, MOD_NUM_BUSTUP); else if (!partes_poner(m, c->id, MOD_NUM_BUSTUP, 0, r + 12)) return false;    /* el guion nunca lo usa */
     }
     return true;
 }
@@ -112,8 +113,8 @@ int op90_modulo(Motor *m, Tarea *t) {                    /* 0x434960 */
     uint32_t id = LE16(r) + (uint32_t)CAPA_BUSTUP, a = LE32(r + 4), b = LE32(r + 8);
     Capa *c = capa_ver(m, id);
     if (c) {
-        if (!b) c->voz_sinc = c->voz_id = -1;
-        else { if (c->voz_id < 0) c->voz_sinc = (int32_t)a; c->voz_id = (int32_t)b - 1; }   /* a solo se guarda al crear el modulo */
+        if (!b) c->preset = -1;
+        else { if (c->preset < 0) c->preset_orden = (int32_t)a; c->preset = (int32_t)b - 1; }   /* a solo se guarda al crear el modulo */
     }
     siguiente_op(m, t); return R_SEGUIR;
 }

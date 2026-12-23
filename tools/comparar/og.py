@@ -25,6 +25,7 @@ SAVES = f'{DOCS}/Xuse'
 SINK = 'xuse_og_nulo_' + os.path.basename(O).replace('-', '_')
 HUECO, FIN = 0x4f6320, 0x4f7000
 CTL = 0x566f00          # final de .data (bss); se verifica que este en cero antes de usarlo
+AZAR = 0x445497, 0x4195ec   # llamadas a rand() que se reemplazan: MeltDown y ruido
 CAMPOS = 'activo buf tam escritos cuadro dt clic escena tarea_guion forzar parar parado leidos todas tecla x y offset foto_cada foto_buf foto_n fotos fotos_leidas azar h_capas h_vars'.split()
 REG = struct.Struct('<16I')
 NOMBRES = 'cuadro tarea accion ret sig sig2 escena pc escena2 pc2 flags flanco n_pila transicion texto extra'.split()
@@ -109,7 +110,7 @@ class Original:
         assert self.base == 0x400000, f'el exe se cargo en {self.base:#x}'
         b, s = self.compilar(); assert len(b) <= FIN - HUECO, len(b)
         assert not any(self.rd(HUECO, len(b))) and not any(self.rd(CTL, 4 * len(CAMPOS))), 'el hueco no esta vacio'
-        assert self.rd(0x40932f, 6) == bytes.fromhex('8b571456ffd2') and self.rd(0x406fd3, 5) == bytes.fromhex('e838280000') and self.rd(0x445497, 6) == bytes.fromhex('ff15c4714f00')
+        assert self.rd(0x40932f, 6) == bytes.fromhex('8b571456ffd2') and self.rd(0x406fd3, 5) == bytes.fromhex('e838280000') and all(self.rd(d, 6) == bytes.fromhex('ff15c4714f00') for d in AZAR)
         jmp = lambda de, a, op=0xe9: struct.pack('<Bi', op, a - de - 5)
         for c, v in dict(tam=tam, dt=dt, clic=clic, escena=0xffffffff, activo=1, todas=1, tecla=1, x=400, y=120, azar=1).items(): self.ctl(c, v)
         self.wr(HUECO, b)
@@ -123,7 +124,7 @@ class Original:
         self.wr(0x4bb8c0, jmp(0x4bb8c0, s['gancho_reloj']))
         self.wr(0x406fd3, jmp(0x406fd3, s['entrada_cuadro'], 0xe8))
         self.wr(0x40932f, jmp(0x40932f, s['entrada_tarea']) + b'\x90')
-        self.wr(0x445497, jmp(0x445497, s['gancho_azar'], 0xe8) + b'\x90')
+        for d in AZAR: self.wr(d, jmp(d, s['gancho_azar'], 0xe8) + b'\x90')
         os.kill(self.pid, signal.SIGCONT)
         if rapido:
             self.wr(0x51ed11, b'\x03')                # 1 ms por cuadro; dt sigue fijo

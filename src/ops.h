@@ -9,4 +9,7 @@ int op52_espera(Motor *, Tarea *), op53_espera_pag(Motor *, Tarea *);
 int op54_fondo(Motor *, Tarea *), op70_filtro(Motor *, Tarea *), op71_esperar(Motor *, Tarea *), op76_transicion(Motor *, Tarea *);
 int op57_bgm(Motor *, Tarea *), op58_bgm_parar(Motor *, Tarea *), op5a_se(Motor *, Tarea *), op5b_se_parar(Motor *, Tarea *);
 int op8e_bustup(Motor *, Tarea *), op90_modulo(Motor *, Tarea *);
+int op7a_capa(Motor *, Tarea *), op7b_borrar(Motor *, Tarea *), op7c_visible(Motor *, Tarea *), op7d_ancla(Motor *, Tarea *), op7f_lugar(Motor *, Tarea *), op80_escala(Motor *, Tarea *);
+int op82_peso(Motor *, Tarea *), op83_mezcla(Motor *, Tarea *), op84_imagen(Motor *, Tarea *), op86_mover(Motor *, Tarea *), op87_esperar_mover(Motor *, Tarea *), op88_preset(Motor *, Tarea *);
+int op8a_esperar_modulo(Motor *, Tarea *), op8b_partes(Motor *, Tarea *), op8c_ambiente(Motor *, Tarea *), op8d_esperar_ambiente(Motor *, Tarea *);
 #endif
