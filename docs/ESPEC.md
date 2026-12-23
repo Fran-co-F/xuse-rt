@@ -109,6 +109,9 @@ A igual `orden_dibujo` va encima la capa creada o reusada más tarde (`0x4a7850`
 tomarla de nuevo hay que llamar a `capa_al_frente`.
 Con nuestro intérprete y `pantalla.c` (`comparar_traza -f`): 4.529 cuadros, 4.287 iguales y 5 distintos. Esos 5 son un resto del original: una línea de
 texto que se sale de la caja (y > 190) queda en pantalla al ocultarla, hasta que cambia el fondo.
+**Sin comprobar** en `pantalla.c`: la capa de pantalla 0x4000000 (anularla no cambia ningún cuadro grabado) y que el primer cuadro de la transición solo
+capture (la falla que se probó no cambiaba el resultado, así que no dice nada). Tampoco se compara lo que tapan el texto, la interfaz y los módulos sin hacer:
+se vio cerca del 60–65 % de los píxeles, y 24 cuadros se saltearon por tener una transición sin implementar.
 Pendiente: el filtro 2 está escrito **sin comparar** (siempre aparece bajo un módulo sin hacer); 7 y 10–13; escala y giro de capas (`0x428df0`);
 módulos de animación y `0x50581c` (dibuja los módulos de otra lista); las 33 transiciones que no son CrossFade (8 % de los usos); texto e interfaz.
 
