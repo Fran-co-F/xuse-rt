@@ -6,7 +6,10 @@
 int op00_nop(Motor *, Tarea *), op01_var_poner(Motor *, Tarea *), op02_var_sumar(Motor *, Tarea *), op08_var_copiar(Motor *, Tarea *), op0d_var_and(Motor *, Tarea *);
 int op10_etiqueta(Motor *, Tarea *), op15_saltar(Motor *, Tarea *), op16_si_igual(Motor *, Tarea *), op17_si_distinto(Motor *, Tarea *), op1a_si_menor_igual(Motor *, Tarea *);
 int op22_llamar(Motor *, Tarea *), op23_retornar(Motor *, Tarea *), op30_saltar_var(Motor *, Tarea *), op93_memoria(Motor *, Tarea *), op99_bandera_extra(Motor *, Tarea *), op9d_cg_vista(Motor *, Tarea *);
-int op40_texto(Motor *, Tarea *), op43_cerrar(Motor *, Tarea *), op49_fuente(Motor *, Tarea *), op4c_modo(Motor *, Tarea *), op4d_estilo(Motor *, Tarea *);
+int op3b_etiqueta_texto(Motor *, Tarea *);
+int op40_texto(Motor *, Tarea *), op43_cerrar(Motor *, Tarea *), op44_ruby(Motor *, Tarea *), op46_hipervinculo(Motor *, Tarea *);
+int op47_volver_sub(Motor *, Tarea *), op48_fijar_raiz(Motor *, Tarea *), op49_fuente(Motor *, Tarea *), op4a_fuente_def(Motor *, Tarea *);
+int op4c_modo(Motor *, Tarea *), op4d_estilo(Motor *, Tarea *), op4e_sangria(Motor *, Tarea *), op4f_aspecto(Motor *, Tarea *), op50_posicion(Motor *, Tarea *);
 int op52_espera(Motor *, Tarea *), op53_espera_pag(Motor *, Tarea *);
 int op54_fondo(Motor *, Tarea *), op70_filtro(Motor *, Tarea *), op71_esperar(Motor *, Tarea *), op76_transicion(Motor *, Tarea *);
 int op57_bgm(Motor *, Tarea *), op58_bgm_parar(Motor *, Tarea *), op59_bgm_cruce(Motor *, Tarea *), op5a_se(Motor *, Tarea *), op5b_se_parar(Motor *, Tarea *);

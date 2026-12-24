@@ -14,14 +14,19 @@ static void texto(void *u, const RegTexto *t) { Cuenta *k = u; (void)t; k->texto
 static bool listo(void *u) { Cuenta *k = u; return k->espera <= 0 || !k->espera--; }
 static void completar(void *u) { ((Cuenta *)u)->espera = 0; }
 static void ventana(void *u, bool v) { (void)u; (void)v; }
+static void ventana_aspecto(void *u, int32_t a) { (void)u; (void)a; }
+static void ventana_pos(void *u, int32_t x, int32_t y) { (void)u; (void)x; (void)y; }
 static void fuente(void *u, const uint8_t r[16]) { (void)u; (void)r; }
+static void ruby(void *u, const RegRuby *r) { (void)u; (void)r; }
+static void hipervinculo(void *u, const Hipervinculo *h) { (void)u; (void)h; }
+static void sangria(void *u, uint16_t f, uint16_t c) { (void)u; (void)f; (void)c; }
 static void capturar(void *u, const RegTrans *t) { (void)t; ((Cuenta *)u)->trans++; }
 static void nivel(void *u, uint32_t n) { if (n > 256) { fprintf(stderr, "nivel %u\n", n); abort(); } ((Cuenta *)u)->niveles++; }
 
 int main(int argc, char **argv) {
     if (argc < 2) { fprintf(stderr, "uso: prueba_guion CDFiles [registros]\n"); return 2; }
     bool registros = argc > 2 && !strcmp(argv[2], "registros"); Cuenta k = { 0 };
-    Salida s = { &k, sonar, callar, suena, texto, listo, completar, ventana, fuente, capturar, nivel };
+    Salida s = { &k, sonar, callar, suena, texto, listo, completar, ventana, ventana_aspecto, ventana_pos, fuente, ruby, hipervinculo, sangria, capturar, nivel };
     Motor *m = malloc(sizeof *m); if (!m || !motor_abrir(m, argv[1], &s)) return 1;
     uint32_t ne = m->etiquetas.n_escenas; motor_cerrar(m);
     uint64_t usos[0x9e] = { 0 }, faltas[0x9e] = { 0 }, pasos = 0, hechas = 0, malas = 0, cuadros = 0; int fin_guion = 0, fin_pila = 0, fin_error = 0, fin_tope = 0; Bits vistas = { 0 };
@@ -35,7 +40,7 @@ int main(int argc, char **argv) {
                 if (!escena_cargar(m, (int)e)) return 1;
                 m->pc = i; uint16_t op = m->esc.codigo[i].op;
                 if (op >= 0x9e || !tabla_ops[op].dir) { malas++; continue; }
-                if (!tabla_ops[op].f || op == 0x23) continue;          /* 0x23 necesita una llamada previa */
+                if (!tabla_ops[op].f || op == 0x23 || op == 0x47) continue;  /* 0x23 y 0x47 necesitan estado previo; se prueban en prueba_ops */
                 m->est.n_pila = 0; m->trans_saltada = false; Tarea *t = m->guion; t->accion = tabla_ops[op].f; t->accion_sig = NULL;
                 int r = R_SEGUIR; uint32_t antes = m->pc; int id = m->esc.id;
                 for (int v = 0; v < 400 && r != R_ERROR && m->pc == antes && m->esc.id == id; v++) {

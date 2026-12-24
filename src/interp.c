@@ -80,6 +80,7 @@ bool motor_empezar(Motor *m, int escena) {
 void motor_cerrar(Motor *m) {
     for (Tarea *t = m->tareas; t;) { Tarea *s = t->sig; free(t->datos); free(t); t = s; }
     escena_soltar(&m->esc); free(m->etiquetas.e); partes_soltar(m);
+    free(m->sub_pila);
     free(m->leido.bits); free(m->etiqueta_vista.bits); free(m->cg_vista.bits); free(m->memoria.bits);
     memset(m, 0, sizeof *m); m->esc.id = -1;
 }

@@ -70,11 +70,23 @@ typedef struct {
 
 /* ---------- estado que se guarda (0x51f868) ----------
  * Sin punteros a proposito: una subescena (0x46/0x47) apila una copia entera. */
-enum { MAX_PILA = 20, N_VAR_LOCAL = 150, N_VAR_GLOBAL = 20 };                     /* 0x4674a0; topes de 0x46de00 */
+enum { MAX_PILA = 20, MAX_SUBESCENAS = 10, MAX_ENLACES = 64, N_VAR_LOCAL = 150, N_VAR_GLOBAL = 20 };  /* 0x4674a0, 0x477d90, 0x46de00 */
 typedef struct {
+    uint16_t fila, col, largo;
+    uint32_t var_id;
+    int32_t indice_tabla;
+    uint32_t extra;
+    uint32_t escena, etiqueta, offset;
+} Hipervinculo;                                          /* op 0x46, 0x477460 */
+typedef struct {
+    char etiqueta_texto[35]; /* +0x04, op 0x3b, hasta 0x22 bytes + NUL */
     int32_t escena;          /* +0x3c */
     uint32_t offset;         /* +0x40, en bytes */
     uint32_t linea;          /* +0x44 */
+    uint32_t fuente_tam;     /* +0x58, op 0x4a */
+    uint32_t fuente_color1;  /* +0x5c, op 0x4a */
+    uint32_t fuente_color2;  /* +0x60, op 0x4a */
+    uint32_t fuente_color3;  /* +0x64, op 0x4a */
     int32_t ventana;         /* +0x6c */
     struct { int32_t escena; uint32_t offset; } pila[MAX_PILA];  /* +0x1e6, +0x236 */
     int32_t n_pila;          /* +0x286 */
@@ -89,6 +101,11 @@ typedef struct {
         uint32_t indice;     /* +0x10 numero para "leido" */
         uint32_t modo;       /* +0x18, op 0x4c */
         uint8_t estilo;      /* +0x1c, op 0x4d */
+        int32_t win_x, win_y; /* +0x20, +0x24, op 0x50 */
+        int32_t aspecto;     /* +0x30, op 0x4f */
+        uint16_t cursor_fila, cursor_col; /* +0x34, +0x36 */
+        Hipervinculo enlaces[MAX_ENLACES]; /* +0xa0, op 0x46 */
+        uint32_t n_enlaces;
     } texto;
 } Estado;
 
@@ -106,6 +123,11 @@ typedef struct {                                                                
     uint16_t flags; uint32_t voz, indice, n;
     const uint8_t *cadenas; size_t tam;  /* n x {u32 largo, bytes ^ 0x53}; con flags & 1 la 0 es el nombre */
 } RegTexto;
+typedef struct {                                                                  /* pool de 0x44, 0x495c10 */
+    uint16_t fila, col, largo, modo;
+    uint32_t extra;
+    const uint8_t *texto; size_t tam;    /* bytes del ruby si largo > 0 */
+} RegRuby;
 typedef struct { uint16_t tipo; uint32_t ms, flags, orden, mascara; int32_t borde; } RegTrans;   /* pool de 0x76 y 0x77; los dos ultimos, solo TRANS_MASCARA */
 enum { TRANS_MASCARA = 49 };         /* la de 0x77: el original no le da numero */
 typedef struct {
@@ -118,7 +140,12 @@ typedef struct {
     bool (*texto_listo)(void *u);        /* termino de escribirse */
     void (*texto_completar)(void *u);    /* mostrarlo entero ya */
     void (*ventana)(void *u, bool visible);
+    void (*ventana_aspecto)(void *u, int32_t aspecto);    /* op 0x4f, 0x477be0 */
+    void (*ventana_pos)(void *u, int32_t x, int32_t y);   /* op 0x50, 0x477c90 */
     void (*fuente)(void *u, const uint8_t reg[16]);
+    void (*ruby)(void *u, const RegRuby *r);              /* op 0x44, 0x495c10 */
+    void (*hipervinculo)(void *u, const Hipervinculo *h); /* op 0x46, 0x477460 */
+    void (*sangria)(void *u, uint16_t fila, uint16_t col);/* op 0x4e, 0x494750 */
     void (*trans_capturar)(void *u, const RegTrans *t);   /* guarda la imagen actual como origen */
     void (*trans_nivel)(void *u, uint32_t nivel);         /* 0..256 */
 } Salida;
@@ -137,6 +164,9 @@ struct Motor {
     BaseEtiquetas etiquetas;
     Escena esc; uint32_t pc;             /* 0x5194e4, 0x5194e8: indice, no bytes */
     Estado est;
+    Estado *sub_pila;                    /* 0x519568: copias de Estado por nivel (hasta MAX_SUBESCENAS) */
+    uint32_t sub_prof;                   /* 0x519588: 0 = raiz, 1.. = subescena */
+    int32_t sub_espera_ms;               /* 0x51ed7c: pausa al cerrar subescena (op 0x47) */
     Tarea *tareas, *guion, *trans, *t_capas;       /* 0x51e794, tarea del guion, 0x51dd18 */
     Tarea *cierre, *destello, *golpe, *sacudida;   /* 0x51e65c, 0x51e8ac, 0x51e680, 0x51e548 */
     bool cierre_blanco;                  /* 0x51ea0c: de que color queda la pantalla */
@@ -192,6 +222,7 @@ void poner_op(Motor *m, Tarea *t);                       /* 0x472ab0 */
 bool bit_poner(Bits *b, uint32_t n);
 bool bit_ver(const Bits *b, uint32_t n);
 int32_t *variable_puntero(Motor *m, uint32_t id);        /* 0x473cb0: bit 0x8000 = local */
+bool subescena_abrir(Motor *m, Tarea *t, uint16_t indice_tabla, uint32_t extra); /* 0x470cc0 -> 0x470990 */
 uint32_t leido_num(int escena, uint32_t n);
 bool corta(const Motor *m);                              /* 0x470450 */
 void cancelar_skip_auto(Motor *m);                       /* 0x470490 */
