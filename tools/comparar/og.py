@@ -99,7 +99,7 @@ class Original:
 
     def pok(self, pares):
         """lo que se escribe en Estado y en las variables al empezar la escena: ver Ctl.pok en gancho.c"""
-        a = CTL + 4 * CAMPOS.index('pok'); v = [x & 0xffffffff for p in pares for x in p]; assert len(v) <= 20
+        a = CTL + 4 * CAMPOS.index('pok'); v = [x & 0xffffffff for p in pares for x in p]; assert len(v) <= 24
         self.wr(a, struct.pack(f'<{len(v)}I', *v)); self.ctl('pok_n', len(v))
     def compilar(self):
         d = os.path.join(O, 'gancho'); os.makedirs(d, exist_ok=True)

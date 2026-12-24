@@ -33,7 +33,7 @@ typedef struct {
     uint32_t espia;                          /* anotar los pedidos de sonido */
     uint32_t mx, my;                         /* donde estaba el mouse en el cuadro anterior */
     uint32_t enl;                            /* 0 no; 1 = pasar a manual (pasos = 0) al esperar en una pagina con enlaces: 2 = hay enlaces en la pagina que se arma, 3 = ya se freno en esta */
-    uint32_t pok_n, pok[20];                 /* al empezar la escena: pares (donde, valor); donde: 1 << 28 | variable local, 2 << 28 | global, 3 << 28 | direccion, si no Estado + donde */
+    uint32_t pok_n, pok[24];                 /* al empezar la escena: pares (donde, valor); donde: 1 << 28 | variable local, 2 << 28 | global, 3 << 28 | direccion, si no Estado + donde */
 } Ctl;
 _Static_assert(sizeof(Ctl) <= 0x100, "Ctl llega al final de .data");
 #define C ((volatile Ctl *)CTL)
@@ -41,7 +41,7 @@ _Static_assert(sizeof(Ctl) <= 0x100, "Ctl llega al final de .data");
 typedef struct {
     uint32_t cuadro, tarea, accion, ret, sig, sig2;     /* accion ejecutada, valor devuelto, accion y accion_sig que quedaron */
     uint32_t escena, pc, escena2, pc2;                   /* antes y despues; pc en bytes */
-    uint32_t flags, flanco, n_pila, transicion, texto, extra; /* flags: skip, auto, trans_saltada, modo_juego */
+    uint32_t flags, flanco, n_pila, transicion, texto, extra; /* flags: skip, auto, trans_saltada, modo_juego; el bit mas alto, Ctrl apretado */
 } Reg;                                                   /* 64 bytes */
 /* Con cuadro = ~0 es un anexo del registro siguiente: accion = 1 capas (sig = cuantas), 2 una capa, 3 variables locales, 4 globales, 5 un pedido de sonido */
 
@@ -122,11 +122,12 @@ uint32_t gancho_tarea(uint32_t t, uint32_t arg) {
         if (a == 0x477460 || a == 0x46eda0) C->enl = 2;                /* la op 0x46, y la vuelta de una subescena */
         else if (C->enl == 2 && (a == 0x476d20 || a == 0x476780)) { C->enl = 3; C->manual = 1; C->pasos = C->previa = 0; U32(0x52056c) = U32(0x520570) = U32(0x520574) = U32(0x520578) = 0; }   /* sin el clic de este cuadro: pasaria la pagina */
     }
+    if (C->tecla >> 31 && t == C->tarea_guion && a != 0x46eb40 && a != 0x46ea80 && C->escena == ~0u) { U8(0x51f82c) = 1; C->tecla = 0; }      /* recorrer.py --skip: 0x46ea80 lo apaga */
     r.cuadro = C->cuadro; r.tarea = C->todas ? t : timeGetTime();   /* grabando solo el guion, la hora real */ r.accion = a; donde(&r.escena, &r.pc);
     r.flanco = U32(0x520570);
     r.ret = ((uint32_t(*)(uint32_t))a)(arg);
     r.sig = U32(t + 0x14); r.sig2 = U32(t + 0x18); donde(&r.escena2, &r.pc2);
-    r.flags = U8(0x51f82c) | U8(0x51f82d) << 8 | U8(0x51f82e) << 16 | (uint32_t)U8(0x51ec70) << 24;
+    r.flags = (U32(0x52056c) & 0x10000) << 15 | U8(0x51f82c) | U8(0x51f82d) << 8 | U8(0x51f82e) << 16 | (uint32_t)U8(0x51ec70) << 24;
     uint32_t est = U32(0x51f868), np = est ? U32(est + 0x286) : 0;
     r.n_pila = np; r.transicion = U32(0x51dd18); if (r.transicion && !(U32(r.transicion + 0x44) & 1)) r.transicion = 0; if (!C->todas) r.transicion = r.transicion != 0;   /* solo si esta viva; sin punteros en la traza */
     r.texto = est ? U32(est + 0x4a8 + 0x10) : ~0u; r.extra = est ? U32(est + 0x4a8 + 0x18) : 0;

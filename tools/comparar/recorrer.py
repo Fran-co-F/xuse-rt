@@ -8,7 +8,7 @@ from og import Original, REG
 ap = argparse.ArgumentParser(); ap.add_argument('salida'); ap.add_argument('entrada'); ap.add_argument('--clic', type=int, default=2)
 ap.add_argument('--pila', default='', help='pila de llamadas inicial, la ultima arriba: E:I,E:I (0x23 vuelve a la instruccion siguiente)')
 ap.add_argument('--capitulo', type=int, default=-1, help='capitulo que ya esta abierto (0x51ecfc)'); ap.add_argument('--var', default='', help='variables: N=V,N=V (N hexa, 8000 = local)'); ap.add_argument('--visto', help='instrucciones que ya estan: triples u32 de comparar_traza -c; se relee cada 2 s')
-ap.add_argument('--enlaces', help='archivo con los enlaces ya visitados, uno por linea; se le agregan los de esta corrida'); ap.add_argument('--eleccion', type=int, default=325, help='altura del primer clic en la eleccion'); ap.add_argument('--sin-enlaces', action='store_true')
+ap.add_argument('--enlaces', help='archivo con los enlaces ya visitados, uno por linea; se le agregan los de esta corrida'); ap.add_argument('--eleccion', type=int, default=325, help='altura del primer clic en la eleccion'); ap.add_argument('--ctrl', action='store_true', help='Ctrl apretado todo el tiempo, sin clics'); ap.add_argument('--skip', action='store_true', help='con el skip prendido, tambien sobre lo no leido'); ap.add_argument('--sin-enlaces', action='store_true')
 ap.add_argument('--paciencia', type=float, default=4); ap.add_argument('--segundos', type=float, default=300); ap.add_argument('--fotos', type=int, default=0); ap.add_argument('--max-fotos', type=int, default=60)
 a = ap.parse_args(); par = lambda t: tuple(map(int, (t + ':0').split(':')[:2])); E, I = par(a.entrada); pila = [par(x) for x in a.pila.split(',') if x]; assert len(pila) <= 2
 def leer_visto():
@@ -64,17 +64,19 @@ class R:
 with Original() as g:
     time.sleep(1.5); g.enganchar(); g.principal(); g.ctl('activo', 0); g.a_mano(); g.ctl('parado', 0); g.esperar()
     for n, e, y in (60, 0, 462), (4, 1, 462), (4, 0, 462), (120, 0, 120), (4, 1, 120), (60, 0, 120), (4, 1, 120), (400, 0, 120): g.paso(n, e, 400, y)
-    pok = [(1 << 28 if int(n, 16) & 0x8000 else 2 << 28, int(n, 16) & 0x7fff, int(v)) for n, v in (x.split('=') for x in a.var.split(',') if x)]; pok = [(q | n, v) for q, n, v in pok]
+    pok = [(1 << 28 if int(n, 16) & 0x8000 else 2 << 28, int(n, 16) & 0x7fff, int(v)) for n, v in dict(x.split('=') for x in a.var.split(',') if x).items()]; pok = [(q | n, v) for q, n, v in pok]
     if pila: pok += [(0x286, len(pila))] + [x for k, (e, i) in enumerate(pila) for x in ((0x1e6 + 4 * k, e), (0x236 + 4 * k, i * 12))]     # Estado: 0x4674a0
     if a.capitulo >= 0: pok.append((3 << 28 | 0x51ecfc, a.capitulo))
     g.leer(); g.pok(pok); g.ctl('offset', I * 12); g.ctl('escena', E); g.ctl('activo', 1); g.paso(10, 0, 650, 235); g.paso(4, 1, 650, 235); g.paso(3, 0, 650, 235)
+    if a.skip: g.wr(0x51ed63, b'\x01'); g.ctl('tecla', 0x80000000)
+    if a.ctrl: g.ctl('tecla', 0x10000); a.clic = 1
     with gzip.open(a.salida + '.tmp', 'wb', 4) as f:
         cfg = [g.rd(x, 1)[0] for x in (0x51ed14, 0x51ed5a, 0x51ed44, 0x51ed45, 0x51ed5d, 0x51ed63)]; p = [x for e, i in pila for x in (e, i * 12)]
-        f.write(REG.pack(0xffffffff, 0, 5, 0, *cfg, len(pila), *p, *[0] * (5 - len(p))) + REG.pack(0xffffffff, 0, 6, 0, a.capitulo & 0xffffffff, *[0] * 11)); fot = gzip.open(a.salida + '.fot', 'wb', compresslevel=1) if a.fotos else None; r = R(g, f, fot); g.leer = r.leer      # tambien lo que se lee adentro de paso()
+        f.write(REG.pack(0xffffffff, 0, 5, 0, *cfg, len(pila), *p, *[0] * (5 - len(p))) + REG.pack(0xffffffff, 0, 6, 0, a.capitulo & 0xffffffff, int(a.skip), *[0] * 10)); fot = gzip.open(a.salida + '.fot', 'wb', compresslevel=1) if a.fotos else None; r = R(g, f, fot); g.leer = r.leer      # tambien lo que se lee adentro de paso()
         if a.fotos: g.ctl('foto_n', 8); g.ctl('foto_cada', a.fotos)
         try:
             while g.ctl('escena') != 0xffffffff: g.paso(1)
-            g.ctl('enl', 1); g.ctl('clic', a.clic); g.ctl('parado', 0); g.ctl('manual', 0); r.correr()
+            g.ctl('enl', not (a.ctrl or a.skip or a.sin_enlaces)); g.ctl('clic', a.clic); g.ctl('parado', 0); g.ctl('manual', 0); r.correr()
         except (Fin, RuntimeError, OSError) as e: fin = str(e)
         if a.visto: open(a.salida + '.prog', 'wb').write(b''.join(struct.pack('<III', *k, 1) for k in r.prog))
         if fot: fot.close()

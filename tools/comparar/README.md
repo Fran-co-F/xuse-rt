@@ -13,8 +13,22 @@ El original corre sin ventana, se graba lo que hace la tarea del guion y nuestro
   ("copiadas"); al implementarlas pasan solas a compararse.
 - Prefijo: copia del que tiene el juego instalado en `XUSE_OG_DIR/pfx`, con `Documents` como carpeta real y propia (`og.py` borra las
   partidas que haya **ahí**) y sin unidades que apunten al home. `XUSE_OG_DIR1`, `2`... son copias para grabar en paralelo. Con
-  `XUSE_OG_COPIAS="2 3"` `par.py` usa solo esas.
-- No se compara con las trazas: sonido (ver `par.py`), velocidad de escritura del texto, parámetros de los filtros, skip y auto.
+  `XUSE_OG_COPIAS="2 3"`, `par.py`, `tanda.sh` y `barrido.py` usan solo esas.
+- No se compara con las trazas: sonido (ver `par.py`), velocidad de escritura del texto, parámetros de los filtros y auto. Tampoco lo que queda escrito al rehacer una página
+  (al volver de un enlace, o al cargar): eso lo prueba `tools/prueba_paginas.c`.
+
+## El guion entero
+
+    python3 tools/comparar/barrido.py CARPETA --trazas $TRAZAS --minutos 30      # graba lo que falta; se puede cortar y volver a correr
+    python3 tools/comparar/barrido.py CARPETA --trazas $TRAZAS --condicionales   # los saltos condicionales por el lado que falta
+    make comparar JUEGO=... TRAZAS=CARPETA
+
+- `barrido.py` lee las trazas hechas (`comparar_traza -c SALIDA` escribe las instrucciones comparadas), entra con `recorrer.py` en el tramo sin cubrir más largo y reparte entre las copias
+  de `XUSE_OG_COPIAS`. `--minimo N` deja de lado los tramos más cortos; `--desde-cero` no mira lo ya hecho en `CARPETA` (para repetir con otro `--clic`, o con `--ctrl` o `--skip`).
+- Entrar en frío a mitad de una escena deja al original sin quien la llamó, sin capítulo o con otra ventana de texto. El planificador arma lo que falta: la pila de llamadas, `--capitulo 0` si
+  lo próximo es cerrar uno, y la subrutina de la escena 2 que pone el estilo de la ventana. Si el original igual da error, la traza vale hasta ahí.
+- `recorrer.py` empieza por el título, como un jugador, y sigue los enlaces de cada página buscándolos con el mouse. Las trazas quedan comprimidas (unos 40 KB cada una).
+- La línea `cobertura` del final cuenta instrucciones distintas comparadas, textos, escenas, tipos de instrucción y saltos condicionales vistos por los dos lados.
 
 ## Dibujo
 

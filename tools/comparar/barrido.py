@@ -9,8 +9,8 @@ import argparse, collections, glob, os, re, struct, subprocess, sys, threading, 
 A = os.path.dirname(os.path.abspath(__file__)); RAIZ = os.path.join(A, '..', '..'); sys.path.insert(0, A)
 import og                                             # lee tools/local.sh
 ap = argparse.ArgumentParser(); ap.add_argument('carpeta'); ap.add_argument('--trazas', nargs='*', default=[]); ap.add_argument('--clic', type=int, default=2); ap.add_argument('--minutos', type=float, default=30)
-ap.add_argument('--desde-cero', action='store_true'); ap.add_argument('--segundos', type=float, default=150); ap.add_argument('--fotos', type=int, default=0); ap.add_argument('--minimo', type=int, default=1, help='tramo mas corto que vale la pena'); ap.add_argument('--paciencia', type=float, default=4); ap.add_argument('--entradas', nargs='*', default=[], help='ESCENA[:INSTRUCCION][/VAR=V,...]: estas y nada mas')
-a = ap.parse_args(); J = os.environ['JUEGO']; CD = f'{J}/HD/CDFiles'; os.makedirs(a.carpeta, exist_ok=True); VISTO = f'{a.carpeta}/visto.bin'; ENL = f'{a.carpeta}/enlaces-c{a.clic}.txt'
+ap.add_argument('--desde-cero', action='store_true'); ap.add_argument('--segundos', type=float, default=150); ap.add_argument('--ctrl', action='store_true'); ap.add_argument('--skip', action='store_true'); ap.add_argument('--fotos', type=int, default=0); ap.add_argument('--minimo', type=int, default=1, help='tramo mas corto que vale la pena'); ap.add_argument('--paciencia', type=float, default=4); ap.add_argument('--condicionales', action='store_true', help='en vez de tramos, los saltos condicionales que falta ver por un lado: entra en cada uno con la variable que hace falta'); ap.add_argument('--entradas', nargs='*', default=[], help='ESCENA[:INSTRUCCION][/VAR=V,...]: estas y nada mas')
+a = ap.parse_args(); RITMO = 'ctrl' if a.ctrl else 'skip' if a.skip else a.clic; J = os.environ['JUEGO']; CD = f'{J}/HD/CDFiles'; os.makedirs(a.carpeta, exist_ok=True); VISTO = f'{a.carpeta}/visto.bin'; ENL = f'{a.carpeta}/enlaces-c{RITMO}.txt'
 def leer(f):
     try: return {(e, p) for e, p, _ in struct.iter_unpack('<III', open(f, 'rb').read())}
     except (OSError, struct.error): return set()
@@ -39,7 +39,7 @@ def capitulo(e, i): return next((o == 0x37 for o, _ in guion[e][i:] if o in (0x3
 def cubierto(ts):
     if not ts: return set()
     r = subprocess.run([f'{RAIZ}/comparar_traza', CD, '-v', '0', '-c', VISTO + '.tmp', *ts], capture_output=True, text=True); s = leer(VISTO + '.tmp'); print([l for l in r.stdout.split('\n') if l.startswith('cobertura')][-1][:230], flush=True); return s
-hecho = cubierto(([] if a.desde_cero else [t for c in a.trazas for t in sorted(glob.glob(f'{c}/*.trz'))] + glob.glob(f'{a.carpeta}/*-c*.trz')) or glob.glob(f'{a.carpeta}/*-c{a.clic}.trz'))
+hecho = cubierto(([] if a.desde_cero else [t for c in a.trazas for t in sorted(glob.glob(f'{c}/*.trz'))] + glob.glob(f'{a.carpeta}/*-c*.trz')) or glob.glob(f'{a.carpeta}/*-c{RITMO}.trz'))
 traba = threading.Lock(); activos = {}; probados = collections.Counter(); fin = time.time() + 60 * a.minutos; VARS = ('8011=1,8012=0,8013=0', '8011=0,8012=1,8013=0', '8011=1,8012=1,8013=1'); vuelta = 0
 def guardar():
     open(VISTO + '.tmp', 'wb').write(b''.join(struct.pack('<III', *k, 1) for k in hecho)); os.replace(VISTO + '.tmp', VISTO)
@@ -75,9 +75,9 @@ def copia(k):
                 else: e, i = q
                 activos[k] = e, i; probados[e, i] += 1
         if not q: time.sleep(3); continue
-        largo = next((k for k in range(len(guion[e]) - i) if (e, i + k) in hecho or guion[e][i + k][0] == 0x15), 99); ent, pila = preparar(e, i); sal = f'{a.carpeta}/{INICIO}{n}-{e}i{i}-c{a.clic}.trz'
+        largo = next((k for k in range(len(guion[e]) - i) if (e, i + k) in hecho or guion[e][i + k][0] == 0x15), 99); ent, pila = preparar(e, i); sal = f'{a.carpeta}/{INICIO}{n}-{e}i{i}-c{RITMO}.trz'
         r = subprocess.run([sys.executable, f'{A}/recorrer.py', sal, ent, '--clic', str(a.clic), *(['--capitulo', '0'] if capitulo(e, i) else []), '--pila', ','.join(f'{x}:{y}' for x, y in pila), '--var', '8007=1,' + v, '--visto', VISTO, '--enlaces', ENL, '--segundos', str(a.segundos), '--paciencia', str(a.paciencia if largo > 6 else 1),
-                            *(['--fotos', str(a.fotos)] if a.fotos else [])], env={**os.environ, 'XUSE_OG_DIR': k}, capture_output=True, text=True)
+                            *(['--fotos', str(a.fotos)] if a.fotos else []), *(['--ctrl'] if a.ctrl else []), *(['--skip'] if a.skip else [])], env={**os.environ, 'XUSE_OG_DIR': k}, capture_output=True, text=True)
         with traba:
             nuevo = leer(sal + '.prog') - hecho; hecho.update(nuevo); del activos[k]; os.path.exists(sal + '.prog') and os.remove(sal + '.prog'); guardar()
             print(f'{time.time() - T0:5.0f} s, faltan {TOTAL - len(hecho)}; {e}:{i} v{vuelta % 3} {(r.stdout.strip() or r.stderr.strip()[-200:])}', flush=True)
@@ -88,7 +88,17 @@ def juntar():
             n = len(hecho)
             for f in glob.glob(f'{a.carpeta}/*.prog'): hecho.update(leer(f))
             if len(hecho) > n: guardar()
-ENTRADAS = bool(a.entradas); T0 = time.time(); INICIO = time.strftime('%H%M%S-'); TOTAL = sum(map(len, guion.values())); guardar()
+if a.condicionales:
+    q = {(e, p): c for e, p, c in struct.iter_unpack('<III', open(VISTO + '.tmp', 'rb').read())}
+    for e, g in sorted(guion.items()):
+        d = open(f'{CD}/{e:04}.cd', 'rb').read(); n, cs, _ = struct.unpack_from('<III', d, 0x124)
+        for i, (o, _) in enumerate(g):
+            if o not in (0x16, 0x17, 0x1a): continue        # salta si es igual, si es distinta, si es menor o igual
+            v, x = struct.unpack_from('<Ii', d, 0x130 + n * 12 + cs + struct.unpack_from('<i', d, 0x130 + n * 12 + i * 12 + 4)[0])
+            for lado, val in (2, x if o != 0x17 else x + 1), (4, x + 1 if o != 0x17 else x):
+                if not q.get((e, i), 0) & lado: a.entradas.append(f'{e}:{i}/{v:x}={val}')
+    print(len(a.entradas), 'lados sin ver', flush=True)
+ENTRADAS = bool(a.entradas) or a.condicionales; T0 = time.time(); INICIO = time.strftime('%H%M%S-'); TOTAL = sum(map(len, guion.values())); guardar()
 O = os.environ['XUSE_OG_DIR']; hs = [threading.Thread(target=copia, args=(O + (k if k != '0' else ''),)) for k in os.environ.get('XUSE_OG_COPIAS', '0').split()]
 threading.Thread(target=juntar, daemon=True).start()
 for h in hs: h.start(); time.sleep(1)

@@ -84,7 +84,7 @@ static bool es_op(const char *m, uint32_t escena, uint32_t pc, uint32_t accion) 
 static const char *dir; static const Reg *R; static size_t n_reg, k_reg; static uint32_t cuadro;
 static CapaOg og[N_CAPAS]; static uint32_t n_og, faltan; static bool hay_capas, hay_vars; static int32_t vl[N_VAR_LOCAL], vg[N_VAR_GLOBAL];
 static uint8_t *cub[4096];
-static bool en_op, comparo, difiere, trans_ajena; static uint16_t op; static uint32_t op_esc, op_pc; static Accion nuestra;
+static bool skip_ini; static bool en_op, comparo, difiere, trans_ajena; static uint16_t op; static uint32_t op_esc, op_pc; static Accion nuestra;
 
 static void cubrir(uint32_t e, uint32_t i, uint8_t que) {
     uint32_t n = n_op(dir, e); if (i >= n) return;
@@ -120,14 +120,15 @@ static int guia(Motor *m, Tarea *t) {
             } else if (r->accion == 5) {
                 m->cfg.efectos = w[4] & 1; m->cfg.rueda_avanza = w[5]; m->cfg.input_corta_skip = w[6]; m->cfg.input_corta_auto = w[7]; m->cfg.voz_sigue = w[8]; m->cfg.skip_no_leido = w[9];
                 for (uint32_t k = 0; k < w[10] && k < 2; k++) m->est.pila[m->est.n_pila++] = (__typeof__(*m->est.pila)){ (int32_t)w[11 + 2 * k], w[12 + 2 * k] };      /* recorrer.py --pila */
-            } else if (r->accion == 6) m->cap_id = (int32_t)w[4];      /* recorrer.py --capitulo */
+            } else if (r->accion == 6) { m->cap_id = (int32_t)w[4]; skip_ini = w[5]; }      /* recorrer.py --capitulo, --skip */
             continue;
         }
         if (r->cuadro != cuadro) return R_CUADRO;        /* lo que sigue es de otro cuadro */
-        k_reg++; t->accion = nuestra; m->input = m->flanco = r->flanco & 0x7fffffff;
+        k_reg++; t->accion = nuestra; m->input = m->flanco = r->flanco & 0x7fffffff; if (r->flags >> 31) m->input |= E_CTRL;
         if (!en_op) {
             if (!es_op(dir, r->escena, r->pc, r->accion)) {
                 sin_comparar++; if (r->accion == 0x46ea80 && hay_capas && hay_vars) igualar(m, r);      /* lo que quedaba del titulo, y las variables de recorrer.py --var */
+                if (r->accion == 0x46ea80) m->skip = skip_ini;
                 goto fin;
             }
             op = op_en(dir, r->escena, r->pc); op_esc = r->escena; op_pc = r->pc; en_op = true; difiere = false;
@@ -269,7 +270,7 @@ static int comparar(const char *ruta) {
     }
     s.enlace_clic = enlace;
     if (!motor_abrir(m, dir, &s) || !motor_empezar(m, 0)) { free(m); return 1; }
-    m->dt = 16; m->guion->accion = guia; nuestra = NULL; k_reg = n_og = faltan = 0; hay_capas = hay_vars = en_op = trans_ajena = false; memset(vl, 0, sizeof vl); memset(vg, 0, sizeof vg);
+    m->dt = 16; m->guion->accion = guia; nuestra = NULL; k_reg = n_og = faltan = 0; hay_capas = hay_vars = en_op = trans_ajena = skip_ini = false; memset(vl, 0, sizeof vl); memset(vg, 0, sizeof vg);
     cuadro = 0; for (size_t i = 0; i < n_reg && !cuadro; i++) if (R[i].cuadro != ~0u) cuadro = R[i].cuadro;
     int r = R_CUADRO; for (; k_reg < n_reg && r == R_CUADRO; cuadro++) {
         r = tareas_cuadro(m);
