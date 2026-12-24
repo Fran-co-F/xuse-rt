@@ -899,14 +899,17 @@ static void probar_titulo(const char *hd, const char *fuente) {
         long van = 0; uint32_t callar = 0; int act; while ((act = pant_titulo_paso(&pt, 10, 0, 0, 0, -1, -1)) == PT_SIGUE && van < 5000) { van += 10; if (pt.callar_ms) callar = pt.callar_ms; pt.callar_ms = 0; pant_titulo_dibujar(&pt, &ui, &s1); }
         VER(act == CIERRE[k].act && callar == CIERRE[k].callar && van >= CIERRE[k].ms && van < CIERRE[k].ms + 100);
     }
-    if (hd) {                                                    /* la entrada: suma al contador, se acepta al soltar el boton y se va a negro en 1 s */
+    if (hd) {                                                    /* la entrada: en ENT_ENTRA el clic corta solo el fundido; al soltar el boton entra a ENT_SALE */
         PantEntrada pe = { 0 }; uint64_t vis = 41; azar = 1;
-        VER(pant_entrada_abrir(&pe, hd, &vis, &azar) && vis == 82 && pe.numero == 82);
-        VER(!pant_entrada_paso(&pe, 10, E_CLIC, E_CLIC, 5, 5) && !pe.aceptada); pant_entrada_dibujar(&pe, &s1);
-        VER(!pant_entrada_paso(&pe, 10, 0, 0, 5, 5) && !pe.aceptada);
-        VER(!pant_entrada_paso(&pe, 10, E_CLIC, E_CLIC, 400, 462) && !pe.aceptada);
-        VER(!pant_entrada_paso(&pe, 10, 0, 0, 400, 462) && pe.aceptada);
-        int van = 0; do { pant_entrada_dibujar(&pe, &s1); van++; } while (van < 200 && !pant_entrada_paso(&pe, 10, 0, 0, 400, 462));
+        VER(pant_entrada_abrir(&pe, hd, &vis, &azar) && vis == 82 && pe.numero == 82 && pe.fase == ENT_ENTRA);
+        /* Clic sobre el boton durante el fundido de entrada corta SOLO el fundido y NO acepta */
+        VER(!pant_entrada_paso(&pe, 10, E_CLIC, E_CLIC, 0, true, 400, 462) && pe.fase == ENT_ACTIVA && !pe.aceptada);
+        VER(!pant_entrada_paso(&pe, 10, 0, 0, 0, true, 400, 462) && !pe.aceptada);
+        VER(!pant_entrada_paso(&pe, 10, E_CLIC, E_CLIC, 0, true, 5, 5) && !pe.aceptada); pant_entrada_dibujar(&pe, &s1);
+        VER(!pant_entrada_paso(&pe, 10, 0, 0, 0, true, 5, 5) && !pe.aceptada);
+        VER(!pant_entrada_paso(&pe, 10, E_CLIC, E_CLIC, 0, true, 400, 462) && !pe.aceptada);
+        VER(!pant_entrada_paso(&pe, 10, 0, 0, 0, true, 400, 462) && pe.aceptada && pe.fase == ENT_SALE);
+        int van = 0; do { pant_entrada_dibujar(&pe, &s1); van++; } while (van < 200 && !pant_entrada_paso(&pe, 10, 0, 0, 0, true, 400, 462));
         pant_entrada_dibujar(&pe, &s1); VER(van == 100); for (int i = 0; i < PANT_W * PANT_H; i++) VER(!(s1.px[i] & 0xffffff));
         pant_entrada_cerrar(&pe);
     }
@@ -1257,6 +1260,93 @@ static void probar_fase2_extras(const char *hd, const char *fuente) {
     soltar_motor_ui(m, &pant);
 }
 
+/* ---- Fase 3 (prompt-5): inicio completo Logo -> Entrada -> Video -> Titulo; ningun clic salta dos cosas ---- */
+static void probar_fase3_inicio(const char *hd) {
+    Superficie dst = { 0 };
+    VER(sup_crear(&dst, PANT_W, PANT_H, false));
+
+    /* 1) Recorrido sin clics de Logo: 1000 ms entra + 3000 ms quieto + 1000 ms sale = 5000 ms */
+    PantLogo pl = { 0 };
+    uint32_t parar_ms = 0, parar_visto = 0;
+    VER(pant_logo_abrir(&pl, hd) && pl.activo && pl.fase == LOGO_ENTRA);
+    int ms = 0;
+    for (;;) {
+        bool sigue = pant_logo_paso(&pl, 10, 0, 0, 0, true, &parar_ms);
+        ms += 10;
+        if (parar_ms) parar_visto = parar_ms;
+        if (ms == 500 || ms == 2000) { pant_logo_dibujar(&pl, &dst); VER(contar_no_negros(&dst) > 1000); }
+        if (!sigue) break;
+        VER(ms <= 5500);
+    }
+    VER(ms == 5000 && parar_visto == 1000u && !pl.activo && pl.fase == LOGO_FIN);
+    pant_logo_cerrar(&pl);
+
+    /* 2) Un clic cada 10 cuadros: comprobar pantalla/fase exacta despues de CADA clic (ningun clic salta dos fases) */
+    enum { S_LOGO = 0, S_ENTRADA = 1, S_VIDEO = 2, S_TITULO = 3 };
+    int estado = S_LOGO;
+    VER(pant_logo_abrir(&pl, hd) && pl.fase == LOGO_ENTRA);
+    PantEntrada pe = { 0 };
+    PantTitulo pt = { 0 };
+    UiComun ui = { 0 };
+    VER(ui_comun_abrir(&ui, hd, NULL));
+    uint64_t vis = 1; uint32_t azar = 1;
+    int clics = 0;
+    for (int f = 1; f <= 120; f++) {
+        bool hace_clic = (f % 10 == 0);
+        bool suelta = (f % 10 == 1 && f > 1);
+        uint32_t in = hace_clic ? E_CLIC : 0u;
+        uint32_t fl = hace_clic ? E_CLIC : 0u;
+        int mx = 400, my = 462; /* encima del boton de Entrada */
+        if (hace_clic) clics++;
+
+        if (estado == S_LOGO) {
+            if (!pant_logo_paso(&pl, 16, in, fl, 0, true, &parar_ms)) {
+                pant_logo_cerrar(&pl);
+                if (hd) { VER(pant_entrada_abrir(&pe, hd, &vis, &azar)); estado = S_ENTRADA; }
+                else { estado = S_VIDEO; }
+            }
+        } else if (estado == S_ENTRADA) {
+            if (pant_entrada_paso(&pe, 16, in, fl, 0, true, mx, my)) {
+                pant_entrada_cerrar(&pe);
+                estado = S_VIDEO;
+            }
+        } else if (estado == S_VIDEO) {
+            if (fl & E_CORTA) {
+                pant_titulo_abrir(&pt, &ui, &azar);
+                estado = S_TITULO;
+            }
+        } else if (estado == S_TITULO) {
+            pant_titulo_paso(&pt, 16, in, fl, 0, mx, my);
+        }
+
+        /* Verificar fase exacta tras cada clic (hd real recorre Logo[3 clics] -> Entrada[3 clics] -> Video[1 clic] -> Titulo) */
+        if (hace_clic) {
+            if (clics == 1) VER(estado == S_LOGO && pl.fase == LOGO_ESPERA);
+            else if (clics == 2) VER(estado == S_LOGO && pl.fase == LOGO_SALE);
+            else if (clics == 3) VER(hd ? (estado == S_ENTRADA && pe.fase == ENT_ENTRA) : (estado == S_VIDEO));
+            else if (hd && clics == 4) VER(estado == S_ENTRADA && pe.fase == ENT_ACTIVA && !pe.aceptada);
+            else if (hd && clics == 5) VER(estado == S_ENTRADA && pe.fase == ENT_ACTIVA && !pe.aceptada); /* apretar no acepta */
+            else if (hd && clics == 6) VER(estado == S_VIDEO); /* clic 6 corto ENT_SALE y paso a Video sin cortarlo */
+            else if (hd && clics == 7) VER(estado == S_TITULO && pt.activo);
+        }
+        if (hd && suelta && clics == 5) {
+            /* al soltar el clic 5 sobre el boton de Entrada entra en ENT_SALE */
+            VER(estado == S_ENTRADA && pe.aceptada && pe.fase == ENT_SALE);
+        }
+    }
+
+    /* 3) Ctrl apretado al terminar Logo va directo al titulo (0x450870) */
+    VER(pant_logo_abrir(&pl, hd));
+    VER(pant_logo_paso(&pl, 16, E_CTRL, E_CTRL, 0, true, &parar_ms) && pl.fase == LOGO_ESPERA);
+    VER(pant_logo_paso(&pl, 16, E_CTRL, 0, 0, true, &parar_ms) && pl.fase == LOGO_SALE);
+    VER(!pant_logo_paso(&pl, 16, E_CTRL, 0, 0, true, &parar_ms) && pl.fase == LOGO_FIN);
+    pant_logo_cerrar(&pl);
+    pant_entrada_cerrar(&pe);
+    pant_titulo_cerrar(&pt);
+    ui_comun_cerrar(&ui);
+    sup_soltar(&dst);
+}
+
 int main(int argc, char **argv) {
     const char *hd = (argc > 1 && argv[1][0]) ? argv[1] : NULL;
     const char *fuente = (argc > 2 && argv[2][0]) ? argv[2] : NULL;
@@ -1274,7 +1364,7 @@ int main(int argc, char **argv) {
     probar_exe(hd);
     probar_creditos();
     probar_fase2_extras(hd, fuente);
-    printf("prueba_ui OK (fases 1-2 completas: base, seleccion, enlaces, barras, guardar+comentario, opciones, historial, titulo+extra, 4 pantallas extra, creditos, capitulos, autoguardado; hd=%s)\n",
-           hd ? "real" : "memoria");
+    probar_fase3_inicio(hd);
+    printf("prueba_ui OK (fases 1-3 completas; hd=%s)\n", hd ? "real" : "memoria");
     return 0;
 }
