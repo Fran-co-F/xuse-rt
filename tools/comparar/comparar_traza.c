@@ -151,7 +151,7 @@ static int guia(Motor *m, Tarea *t) {
 }
 
 /* ---------- cuadros (-f) ---------- */
-static const char *hd; static Pantalla pant; static uint32_t foto[INI + 2 * N_PX]; static long fotos, f_iguales, f_malas, f_tapadas, f_ajenas; static double f_vistos, f_distintos;
+static const char *hd, *ruta_fuente; static Pantalla pant; static uint32_t foto[INI + 2 * N_PX]; static long fotos, f_iguales, f_malas, f_tapadas, f_ajenas; static double f_vistos, f_distintos;
 static int det_fotos;
 /* lo que hay que ignorar de una foto: lo que dibujaron tareas o modulos que todavia no hacemos */
 static uint8_t tapa_ult[N_PX], tapa_antes[N_PX]; static uint32_t trans_vista; static Superficie mas; static Trans mast;
@@ -186,6 +186,7 @@ static void tapar_lo_que_falta(void) {
         if (otra) { tapar_trans(); continue; }
         if (q[0] == 0x442b40) { funde = true; if (!q[7]) memset(tapa, 0, N_PX); continue; }
         if (q[0] == 0x486d00 && (r[2] < r[0] || r[3] < r[1])) continue;
+        if (q[0] == 0x4a4da0 || q[0] == 0x4a1b70 || q[0] == 0x486d00 || q[0] == 0x4a57a0 || q[0] == 0x4a4e60 || q[0] == 0x497d10 || q[0] == 0x497d50 || q[0] == 0x49b800 || q[0] == 0x47a940) continue; /* ventana, barras y seleccion: ventana.c */
         if (q[0] == 0x435f20 || q[0] == 0x441320 || q[0] == 0x4415b0 || q[0] == 0x441ec0) continue;      /* cierre, destello, golpe y sacudida: ops_efectos.c */
         if (q[0] != 0x40f750) { tapar(r, 1); continue; }
         while (t < 14 && VT[t] != q[23]) t++;
@@ -225,12 +226,14 @@ static void comparar_foto(const Motor *m) {
 static bool leer_foto(gzFile z) { return z && gzread(z, foto, sizeof foto) == (int)sizeof foto; }
 
 static int comparar(const char *ruta) {
-    Salida s = { NULL, nada_sonar, nada_callar, nada_suena, nada_texto, listo, nada, nada_ventana, nada_aspecto, nada_pos, nada_fuente, nada_ruby, nada_hipervinculo, nada_sangria, nada_sel_abrir, nada_sel_elegida, nada_cred, nada_vid, nada_pant_activa, nada_pant_titulo, nada_pant_extra, nada_trans, nada_nivel };
+    Salida s = { NULL, nada_sonar, nada_callar, nada_suena, nada_texto, listo, nada, nada_ventana, nada_aspecto, nada_pos, nada_fuente, nada_ruby, nada_hipervinculo, nada_sangria, nada_sel_abrir, nada_sel_elegida, nada_cred, nada_vid, nada_pant_activa, nada_pant_titulo, nada_pant_extra, nada_trans, nada_nivel, NULL, NULL, NULL };
     char fot[1024]; gzFile z = NULL; bool hay_foto = false; Motor *m = malloc(sizeof *m); if (!m) return 1;
     if (hd) {
         memset(tapa_ult, 0, N_PX); trans_vista = 0; if (!mas.px && (!sup_crear(&mas, ANCHO, ALTO, false) || !trans_abrir(&mast, ANCHO, ALTO))) return 1;
         if (!pantalla_abrir(&pant, hd, &m->azar)) return 1;
-        s.u = &pant; s.trans_capturar = pantalla_trans_capturar; s.trans_nivel = pantalla_trans_nivel;
+        if (ruta_fuente) pantalla_fuente(&pant, ruta_fuente);
+        pantalla_conectar(&pant, &s); s.texto_listo = listo;
+        ventana_motor(&pant.ven, m);
         snprintf(fot, sizeof fot, "%s.fot", ruta); z = gzopen(fot, "rb"); hay_foto = leer_foto(z);
     }
     if (!motor_abrir(m, dir, &s) || !motor_empezar(m, 0)) { free(m); return 1; }
@@ -249,11 +252,12 @@ static int comparar(const char *ruta) {
 }
 
 int main(int argc, char **argv) {
-    if (argc < 3) { fprintf(stderr, "uso: comparar_traza CDFiles [-v N] [-f HD] TRAZA...\n"); return 2; }
-    int malos = 0; dir = argv[1];
+    if (argc < 3) { fprintf(stderr, "uso: comparar_traza CDFiles [-v N] [-f HD] [-F FUENTE] TRAZA...\n"); return 2; }
+    int malos = 0; dir = argv[1]; ruta_fuente = getenv("XUSE_FUENTE");
     for (int i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "-v") && i + 1 < argc) { max_detalle = atoi(argv[++i]); continue; }
         if (!strcmp(argv[i], "-f") && i + 1 < argc) { hd = argv[++i]; continue; }
+        if (!strcmp(argv[i], "-F") && i + 1 < argc) { ruta_fuente = argv[++i]; continue; }
         FILE *f = fopen(argv[i], "rb"); if (!f) { perror(argv[i]); return 2; }
         fseek(f, 0, SEEK_END); long t = ftell(f); rewind(f); n_reg = (size_t)t / sizeof(Reg); Reg *v = malloc(n_reg * sizeof *v + 1); R = v;
         if (!v || fread(v, sizeof *v, n_reg, f) != n_reg) { fprintf(stderr, "%s: no se pudo leer\n", argv[i]); return 2; }

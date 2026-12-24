@@ -18,8 +18,8 @@ typedef struct {
     uint32_t n_tabla, n_instr, tam_pool;           /* +0x30, +0x34 (bytes en el original), +0x38 */
     Destino *tabla; Instr *codigo; uint8_t *pool;  /* +0x24, +0x28, +0x2c */
 } Escena;
-typedef struct { uint32_t escena, id, orden, offset; int32_t visitada; } Etiqueta; /* 0.cd, 0x4bd010 */
-typedef struct { Etiqueta *e; size_t n; uint32_t n_escenas; } BaseEtiquetas;      /* 0x5194f4 */
+typedef struct { uint32_t escena, id, orden, offset; int32_t visitada; uint32_t nom_off; } Etiqueta; /* 0.cd, 0x4bd010 */
+typedef struct { Etiqueta *e; size_t n; uint32_t n_escenas; char *nombres; } BaseEtiquetas;          /* 0x5194f4 */
 
 /* ---------- tareas (0x4ac250) ---------- */
 enum { R_ERROR = -1, R_CUADRO = 0, R_SALIR = 1, R_SEGUIR = 2 };                   /* 0x409970 */
@@ -134,6 +134,10 @@ typedef struct {                                                                
 } RegRuby;
 typedef struct { uint16_t tipo; uint32_t ms, flags, orden, mascara; int32_t borde; } RegTrans;   /* pool de 0x76 y 0x77; los dos ultimos, solo TRANS_MASCARA */
 enum { TRANS_MASCARA = 49 };         /* la de 0x77: el original no le da numero */
+enum {
+    TX_EV_NUEVA_LINEA = 1, TX_EV_FIN_PAGINA = 2, TX_EV_LIMPIAR = 3,
+    TX_EV_ESPERA_CERO = 4, TX_EV_ESPERA_MOSTRAR = 5, TX_EV_ESPERA_SOLO = 6, TX_EV_ESPERA_OCULTAR = 7
+}; /* eventos de pagina de texto y WaitIcon para la UI */
 typedef struct {
     void *u;
     /* n es 1..; 0 = todo el canal. ms es el fundido. */
@@ -159,6 +163,9 @@ typedef struct {
     void (*pantalla_extra)(void *u, uint8_t modo);        /* op 0x94, 0x46f150 / 0x46f320 -> 0x450720 */
     void (*trans_capturar)(void *u, const RegTrans *t);   /* guarda la imagen actual como origen */
     void (*trans_nivel)(void *u, uint32_t nivel);         /* 0..256 */
+    void (*texto_evento)(void *u, int ev);                /* opcional: nueva linea (0x52), fin pagina (0x53), limpiar (0x46f570) */
+    void (*cuadro)(void *u, const Motor *m);              /* opcional: paso por cuadro de tareas de UI (dt activo) */
+    bool (*enlace_clic)(void *u, const Motor *m, uint16_t *indice_tabla, uint32_t *extra); /* opcional: clic en 0x46 (0x477d90 -> 0x470cc0) */
 } Salida;
 
 typedef struct { uint32_t *bits; size_t n; } Bits;
@@ -181,11 +188,14 @@ struct Motor {
     uint8_t modo_juego;                  /* 0x51ec70: 0 normal, 1 repeticion, 2 extra */
     int32_t cap_id;                      /* 0x51ecfc: orden de etiqueta del capitulo activo, -1 si no hay */
     uint32_t cap_etiq, cap_offset;       /* 0x51ecf8, 0x51ecf4: etiqueta y offset del capitulo activo */
+    char cap_nombre[129];                /* 0x51ec71: nombre del capitulo activo (CP932, 0x475310) */
+    uint8_t texto_espera;                /* 0x4a1940 (+0x444): 0 nada, 1 escribiendo, 2 brn (0x52), 3 pagina (0x53/modo 0) */
     uint32_t espera_ms;                  /* 0x51ed74: contador de op 0x66 */
     Tarea *tareas, *guion, *trans, *t_capas;       /* 0x51e794, tarea del guion, 0x51dd18 */
     Tarea *cierre, *destello, *golpe, *sacudida;   /* 0x51e65c, 0x51e8ac, 0x51e680, 0x51e548 */
     bool cierre_blanco;                  /* 0x51ea0c: de que color queda la pantalla */
     uint32_t input, flanco; int rueda;   /* 0x52056c, 0x520570, 0x51fbd0 */
+    int mx, my;                          /* 0x51fe5c, 0x51fe60: posicion del raton (-1 si no se usa) */
     bool en_cuadro;                      /* dentro de tareas_cuadro */
     uint32_t dt;                         /* 0x519098, ms, tope 100 */
     bool skip, autom, trans_saltada;     /* 0x51f82c, 0x51f82d, 0x51f82e */

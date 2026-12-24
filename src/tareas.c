@@ -28,6 +28,7 @@ int tareas_cuadro(Motor *m) {
             if (++n > 2999) { aviso("tarea %s: demasiadas repeticiones en un cuadro (escena %d, instr %u)", t->nombre, m->esc.id, m->pc); m->en_cuadro = false; m->dt = dt; return R_ERROR; }
         }
     }
+    if (m->sal.cuadro) m->sal.cuadro(m->sal.u, m);
     /* 0x409bd0: dibujo. Lo hace el modulo de pantalla recorriendo por orden_dibujo; aca solo se barren las muertas. */
     for (Tarea **p = &m->tareas; *p;) {
         Tarea *t = *p; t->nueva = false;

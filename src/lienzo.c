@@ -40,7 +40,14 @@ static inline void mez_alfa(uint32_t *d, uint8_t *da, uint32_t s, uint32_t sa, u
     *d = r;
 }
 
-bool sup_mezclar(Superficie *dst, int x, int y, const Superficie *src, int peso, int modo, const Recorte *rec) {
+bool sup_mezclar_sub(Superficie *dst, int x, int y, const Superficie *src, const Recorte *src_rec, int peso, int modo, const Recorte *rec) {
+    Recorte sr = src_rec ? *src_rec : (Recorte){ 0, 0, src->w, src->h };
+    if (sr.x0 < 0) { x -= sr.x0; sr.x0 = 0; }
+    if (sr.y0 < 0) { y -= sr.y0; sr.y0 = 0; }
+    if (sr.x1 > src->w) sr.x1 = src->w;
+    if (sr.y1 > src->h) sr.y1 = src->h;
+    int sw = sr.x1 - sr.x0, sh = sr.y1 - sr.y0;
+    if (sw <= 0 || sh <= 0) return true;
     Recorte r = rec ? *rec : (Recorte){ 0, 0, dst->w, dst->h };
     if (r.x0 < 0) r.x0 = 0;
     if (r.y0 < 0) r.y0 = 0;
@@ -48,14 +55,15 @@ bool sup_mezclar(Superficie *dst, int x, int y, const Superficie *src, int peso,
     if (r.y1 > dst->h) r.y1 = dst->h;
     if (r.x0 < x) r.x0 = x;
     if (r.y0 < y) r.y0 = y;
-    if (r.x1 > x + src->w) r.x1 = x + src->w;
-    if (r.y1 > y + src->h) r.y1 = y + src->h;
+    if (r.x1 > x + sw) r.x1 = x + sw;
+    if (r.y1 > y + sh) r.y1 = y + sh;
     if ((modo < MZ_NORMAL || modo > MZ_MULT) && modo != MZ_COPIA && modo != MZ_AGREGA) return false;
     if ((modo == MZ_SUMA || modo == MZ_MULT || modo == MZ_AGREGA) && dst->alfa && src->alfa) return false;   /* sin hacer: el destino con alfa solo esta en la mezcla normal */
     if (r.x0 >= r.x1 || r.y0 >= r.y1) return true;
     int n = r.x1 - r.x0;
     for (int j = r.y0; j < r.y1; j++) {
-        size_t id = (size_t)j * (size_t)dst->w + (size_t)r.x0, is = (size_t)(j - y) * (size_t)src->w + (size_t)(r.x0 - x);
+        size_t id = (size_t)j * (size_t)dst->w + (size_t)r.x0;
+        size_t is = (size_t)(sr.y0 + j - y) * (size_t)src->w + (size_t)(sr.x0 + r.x0 - x);
         uint32_t *d = dst->px + id; const uint32_t *s = src->px + is; uint8_t *da = dst->alfa ? dst->alfa + id : NULL; const uint8_t *sa = src->alfa ? src->alfa + is : NULL;
         if (modo == MZ_COPIA || (modo == MZ_NORMAL && !sa && peso == 0x100)) {   /* 0x424210; 0x424350 cae ahi si no hay alfa y el peso es 0x100 */
             memcpy(d, s, (size_t)n * 4); if (sa && da) memcpy(da, sa, (size_t)n);
@@ -65,4 +73,51 @@ bool sup_mezclar(Superficie *dst, int x, int y, const Superficie *src, int peso,
         else for (int i = 0; i < n; i++) d[i] = mez(s[i], d[i], (int16_t)(sa ? (uint32_t)peso * sa[i] >> 8 : (uint32_t)peso));
     }
     return true;
+}
+
+bool sup_mezclar(Superficie *dst, int x, int y, const Superficie *src, int peso, int modo, const Recorte *rec) {
+    return sup_mezclar_sub(dst, x, y, src, NULL, peso, modo, rec);
+}
+
+/* 0x428b50 + 0x432320 + 0x431220: color solido (0x00RRGGBB) con mascara alfa opcional */
+void sup_solido_alfa(Superficie *dst, int x, int y, int w, int h, uint32_t color, const uint8_t *masc, int m_paso, int peso, const Recorte *rec) {
+    if (w <= 0 || h <= 0) return;
+    Recorte r = rec ? *rec : (Recorte){ 0, 0, dst->w, dst->h };
+    if (r.x0 < 0) r.x0 = 0;
+    if (r.y0 < 0) r.y0 = 0;
+    if (r.x1 > dst->w) r.x1 = dst->w;
+    if (r.y1 > dst->h) r.y1 = dst->h;
+    if (r.x0 < x) r.x0 = x;
+    if (r.y0 < y) r.y0 = y;
+    if (r.x1 > x + w) r.x1 = x + w;
+    if (r.y1 > y + h) r.y1 = y + h;
+    if (r.x0 >= r.x1 || r.y0 >= r.y1) return;
+    int cr = (int)(color >> 16 & 255), cg = (int)(color >> 8 & 255), cb = (int)(color & 255);
+    for (int j = r.y0; j < r.y1; j++) {
+        size_t id = (size_t)j * (size_t)dst->w + (size_t)r.x0;
+        uint32_t *d = dst->px + id;
+        uint8_t *da = dst->alfa ? dst->alfa + id : NULL;
+        const uint8_t *ms = masc ? masc + (size_t)(j - y) * (size_t)m_paso + (size_t)(r.x0 - x) : NULL;
+        int n = r.x1 - r.x0;
+        if (da) {
+            for (int i = 0; i < n; i++) {
+                int a = ms ? (int)((uint32_t)ms[i] * (uint32_t)peso >> 8) : peso;
+                int na = (((0x100 - a) * (int)da[i]) >> 8) + a;
+                if (!na) { da[i] = 0; continue; }
+                int dr = (int)(d[i] >> 16 & 255), dg = (int)(d[i] >> 8 & 255), db = (int)(d[i] & 255);
+                d[i] = ((uint32_t)(uint8_t)(((cr - dr) * a) / na + dr) << 16)
+                     | ((uint32_t)(uint8_t)(((cg - dg) * a) / na + dg) << 8)
+                     | (uint8_t)(((cb - db) * a) / na + db);
+                da[i] = (uint8_t)na;
+            }
+        } else {
+            for (int i = 0; i < n; i++) {
+                int a = ms ? (int)((uint32_t)ms[i] * (uint32_t)peso >> 8) : peso;
+                int dr = (int)(d[i] >> 16 & 255), dg = (int)(d[i] >> 8 & 255), db = (int)(d[i] & 255);
+                d[i] = ((uint32_t)(uint8_t)(((cr - dr) * a >> 8) + dr) << 16)
+                     | ((uint32_t)(uint8_t)(((cg - dg) * a >> 8) + dg) << 8)
+                     | (uint8_t)(((cb - db) * a >> 8) + db);
+            }
+        }
+    }
 }

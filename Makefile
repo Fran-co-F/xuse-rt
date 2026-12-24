@@ -3,6 +3,16 @@ CFLAGS ?= -std=c11 -O2 -g -Wall -Wextra
 TOOLS_CFLAGS = $(CFLAGS) -D_POSIX_C_SOURCE=200809L
 ASAN_FLAGS = -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-omit-frame-pointer
 
+# FreeType es opcional: si no esta instalado (o FREETYPE=0), el resto compila sin el.
+FREETYPE ?= $(shell pkg-config --exists freetype2 2>/dev/null && echo 1 || echo 0)
+ifeq ($(FREETYPE),1)
+FT_CFLAGS := -DXUSE_FREETYPE $(shell pkg-config --cflags freetype2)
+FT_LIBS   := $(shell pkg-config --libs freetype2)
+else
+FT_CFLAGS :=
+FT_LIBS   :=
+endif
+
 LIB_SRC = src/bin.c src/xarc.c src/gaf.c src/cd.c
 LIB_HDR = src/bin.h src/xarc.h src/gaf.h src/cd.h
 MOTOR_SRC = src/guion.c src/tareas.c src/interp.c src/capas.c src/modulos.c $(wildcard src/ops_*.c)
@@ -12,7 +22,7 @@ ASAN_MOTOR_OBJ = $(MOTOR_SRC:src/%.c=build/asan/%.o) build/asan/cd.o build/asan/
 LIB_OBJ = $(LIB_SRC:src/%.c=build/%.o)
 ASAN_LIB_OBJ = $(LIB_SRC:src/%.c=build/asan/%.o)
 
-all: manifiesto corromper prueba_guion prueba_ops comparar_traza comparar_fotos
+all: manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui comparar_traza comparar_fotos
 
 build:
 	mkdir -p build
@@ -88,21 +98,37 @@ comparar_fotos: tools/comparar/comparar_fotos.c tools/comparar/fotos.h $(DIBUJO)
 build/asan/comparar_fotos: tools/comparar/comparar_fotos.c tools/comparar/fotos.h $(DIBUJO) $(DIBUJO_HDR) | build/asan
 	$(CC) $(ASAN_FLAGS) -o $@ tools/comparar/comparar_fotos.c $(DIBUJO) -lz -lm
 
-PANT = src/pantalla.c $(filter-out src/xarc.c src/bin.c,$(DIBUJO))
-comparar_traza: $(MOTOR_OBJ) tools/comparar/comparar_traza.c tools/comparar/fotos.h src/pantalla.h $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR)
-	$(CC) $(CFLAGS) -o $@ tools/comparar/comparar_traza.c $(PANT) $(MOTOR_OBJ) -lz -lm
+PANT = src/pantalla.c src/ventana.c src/letra.c src/texto.c $(filter-out src/xarc.c src/bin.c,$(DIBUJO))
+PANT_HDR = src/pantalla.h src/ventana.h src/letra.h src/texto.h src/cp932.h
+comparar_traza: $(MOTOR_OBJ) tools/comparar/comparar_traza.c tools/comparar/fotos.h $(PANT_HDR) $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR)
+	$(CC) $(CFLAGS) $(FT_CFLAGS) -o $@ tools/comparar/comparar_traza.c $(PANT) $(MOTOR_OBJ) $(FT_LIBS) -lz -lm
 
-build/asan/comparar_traza: $(ASAN_MOTOR_OBJ) tools/comparar/comparar_traza.c tools/comparar/fotos.h src/pantalla.h $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR)
-	$(CC) $(ASAN_FLAGS) -o $@ tools/comparar/comparar_traza.c $(PANT) $(ASAN_MOTOR_OBJ) -lz -lm
+build/asan/comparar_traza: $(ASAN_MOTOR_OBJ) tools/comparar/comparar_traza.c tools/comparar/fotos.h $(PANT_HDR) $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR)
+	$(CC) $(ASAN_FLAGS) $(FT_CFLAGS) -o $@ tools/comparar/comparar_traza.c $(PANT) $(ASAN_MOTOR_OBJ) $(FT_LIBS) -lz -lm
+
+TEXTO_SRC = src/letra.c src/texto.c src/lienzo.c
+TEXTO_HDR = src/letra.h src/texto.h src/cp932.h src/lienzo.h
+
+prueba_texto: tools/prueba_texto.c $(TEXTO_SRC) $(TEXTO_HDR)
+	$(CC) $(CFLAGS) $(FT_CFLAGS) -o $@ tools/prueba_texto.c $(TEXTO_SRC) $(FT_LIBS)
+
+build/asan/prueba_texto: tools/prueba_texto.c $(TEXTO_SRC) $(TEXTO_HDR) | build/asan
+	$(CC) $(ASAN_FLAGS) $(FT_CFLAGS) -o $@ tools/prueba_texto.c $(TEXTO_SRC) $(FT_LIBS)
+
+prueba_ui: $(MOTOR_OBJ) tools/prueba_ui.c $(PANT_HDR) $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR)
+	$(CC) $(CFLAGS) $(FT_CFLAGS) -o $@ tools/prueba_ui.c $(PANT) $(MOTOR_OBJ) $(FT_LIBS) -lz -lm
+
+build/asan/prueba_ui: $(ASAN_MOTOR_OBJ) tools/prueba_ui.c $(PANT_HDR) $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR) | build/asan
+	$(CC) $(ASAN_FLAGS) $(FT_CFLAGS) -o $@ tools/prueba_ui.c $(PANT) $(ASAN_MOTOR_OBJ) $(FT_LIBS) -lz -lm
 
 # El programa con ventana: necesita SDL3 y vorbisfile. Aparte de `all` para que el resto compile sin ellos.
 PROG = programa/main.c programa/video.c src/mezcla.c src/partida.c
 PROG_HDR = programa/video.h src/mezcla.h src/partida.h src/pantalla.h terceros/pl_mpeg.h
-PROG_LIBS = $(shell pkg-config --cflags --libs sdl3 vorbisfile) -lz -lm
+PROG_LIBS = $(FT_CFLAGS) $(shell pkg-config --cflags --libs sdl3 vorbisfile) $(FT_LIBS) -lz -lm
 programa: xuse-rt
-xuse-rt: $(PROG) $(PROG_HDR) $(MOTOR_OBJ) $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR)
+xuse-rt: $(PROG) $(PROG_HDR) $(MOTOR_OBJ) $(PANT) $(PANT_HDR) $(DIBUJO_HDR) $(MOTOR_HDR)
 	$(CC) $(CFLAGS) -o $@ $(PROG) $(PANT) $(MOTOR_OBJ) $(PROG_LIBS)
-build/asan/xuse-rt: $(PROG) $(PROG_HDR) $(ASAN_MOTOR_OBJ) $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR)
+build/asan/xuse-rt: $(PROG) $(PROG_HDR) $(ASAN_MOTOR_OBJ) $(PANT) $(PANT_HDR) $(DIBUJO_HDR) $(MOTOR_HDR)
 	$(CC) $(ASAN_FLAGS) -o $@ $(PROG) $(PANT) $(ASAN_MOTOR_OBJ) $(PROG_LIBS)
 prueba_mezcla: tools/prueba_mezcla.c src/mezcla.c src/mezcla.h
 	$(CC) $(CFLAGS) -o $@ tools/prueba_mezcla.c src/mezcla.c $(shell pkg-config --cflags --libs vorbisfile) -lm
@@ -130,25 +156,31 @@ fotos: comparar_fotos
 comparar: comparar_traza
 	./comparar_traza "$(JUEGO)/HD/CDFiles" $(TRAZAS)/*.trz
 
-test: manifiesto corromper prueba_guion prueba_ops
+test: manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui
 	./corromper $(JUEGO)
 	./prueba_ops
+	./prueba_texto
+	./prueba_ui
 ifdef JUEGO
+	./prueba_ui "$(JUEGO)/HD"
 	./manifiesto "$(JUEGO)" > /dev/null
 	./prueba_guion "$(JUEGO)/HD/CDFiles" registros
 	./prueba_guion "$(JUEGO)/HD/CDFiles"
 endif
 
-asan: build/asan/manifiesto build/asan/corromper build/asan/prueba_guion build/asan/prueba_ops
+asan: build/asan/manifiesto build/asan/corromper build/asan/prueba_guion build/asan/prueba_ops build/asan/prueba_texto build/asan/prueba_ui
 	./build/asan/corromper $(JUEGO)
 	./build/asan/prueba_ops
+	./build/asan/prueba_texto
+	./build/asan/prueba_ui
 ifdef JUEGO
+	./build/asan/prueba_ui "$(JUEGO)/HD"
 	./build/asan/manifiesto "$(JUEGO)" > /dev/null
 	./build/asan/prueba_guion "$(JUEGO)/HD/CDFiles" registros
 	./build/asan/prueba_guion "$(JUEGO)/HD/CDFiles"
 endif
 
 clean:
-	rm -rf build manifiesto corromper prueba_guion prueba_ops comparar_traza comparar_fotos xuse-rt prueba_mezcla prueba_partida prueba_video
+	rm -rf build manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui comparar_traza comparar_fotos xuse-rt prueba_mezcla prueba_partida prueba_video
 
 .PHONY: all programa probar_programa comparar fotos test asan clean

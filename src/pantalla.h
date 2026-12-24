@@ -3,6 +3,7 @@
 #define XUSE_PANTALLA_H
 #include "lienzo.h"
 #include "trans.h"
+#include "ventana.h"
 #include "xuse.h"
 enum { PANT_W = 800, PANT_H = 600, PANT_CACHE = 48, MASC_CACHE = 4, CELDA_CACHE = 32 };
 typedef struct { int32_t n; bool ok; uint64_t uso; Superficie s; } ImgCache;
@@ -18,10 +19,13 @@ typedef struct {
     uint64_t reloj; ImgCache img[PANT_CACHE];
     Superficie masc[MASC_CACHE], tmp; uint32_t masc_n[MASC_CACHE], masc_turno;   /* mask.arc; tmp: copia de una imagen para pasarle filtros */
     CeldaCache celda[CELDA_CACHE]; char par_nombre[33]; uint8_t *par; size_t par_tam;   /* celdas de las partes animadas, y el ultimo .004 leido */
+    Ventana ven;                         /* ventana de dialogo y barras de UI (wnd.arc) */
     uint32_t sin_hacer;                  /* capas del ultimo cuadro que no se supo dibujar */
 } Pantalla;
 bool pantalla_abrir(Pantalla *p, const char *hd, uint32_t *azar);
 void pantalla_cerrar(Pantalla *p);
+bool pantalla_fuente(Pantalla *p, const char *ruta_fuente);
+void pantalla_conectar(Pantalla *p, Salida *s);                  /* conecta transiciones y ventana a Salida */
 int pantalla_orden(const Motor *m, const Capa *v[N_CAPAS]);      /* las capas a la vista, de abajo hacia arriba; devuelve cuantas */
 void pantalla_componer(Pantalla *p, Motor *m);    /* una vez por cuadro, despues de tareas_cuadro */
 bool pantalla_hace_falta(const Pantalla *p, const Motor *m);      /* este cuadro hay que componerlo aunque no se muestre: algo se guarda de el */

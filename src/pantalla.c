@@ -12,14 +12,40 @@
 bool pantalla_abrir(Pantalla *p, const char *hd, uint32_t *azar) {
     memset(p, 0, sizeof *p); if ((size_t)snprintf(p->dir, sizeof p->dir, "%s", hd) >= sizeof p->dir) return false;
     p->azar = azar;
-    if (sup_crear(&p->cuadro, PANT_W, PANT_H, false) && sup_crear(&p->golpe, PANT_W, PANT_H, false) && trans_abrir(&p->trans, PANT_W, PANT_H)) return true;
+    if (sup_crear(&p->cuadro, PANT_W, PANT_H, false) && sup_crear(&p->golpe, PANT_W, PANT_H, false) && trans_abrir(&p->trans, PANT_W, PANT_H) && ventana_abrir(&p->ven, hd, NULL)) return true;
     pantalla_cerrar(p); return false;
 }
 void pantalla_cerrar(Pantalla *p) {
+    ventana_cerrar(&p->ven);
     sup_soltar(&p->cuadro); trans_cerrar(&p->trans); for (int i = 0; i < PANT_CACHE; i++) sup_soltar(&p->img[i].s);
     for (int i = 0; i < MASC_CACHE; i++) sup_soltar(&p->masc[i]);
     for (int i = 0; i < CELDA_CACHE; i++) sup_soltar(&p->celda[i].s);
     sup_soltar(&p->tmp); sup_soltar(&p->golpe); free(p->par); memset(p, 0, sizeof *p);
+}
+bool pantalla_fuente(Pantalla *p, const char *ruta_fuente) { return ventana_fuente(&p->ven, ruta_fuente); }
+static void pant_cb_texto(void *u, const RegTexto *t) { ventana_cb_texto(&((Pantalla *)u)->ven, t); }
+static bool pant_cb_listo(void *u) { return ventana_cb_texto_listo(&((Pantalla *)u)->ven); }
+static void pant_cb_completar(void *u) { ventana_cb_texto_completar(&((Pantalla *)u)->ven); }
+static void pant_cb_ventana(void *u, bool vis) { ventana_cb_visible(&((Pantalla *)u)->ven, vis); }
+static void pant_cb_aspecto(void *u, int32_t a) { ventana_cb_aspecto(&((Pantalla *)u)->ven, a); }
+static void pant_cb_pos(void *u, int32_t x, int32_t y) { ventana_cb_pos(&((Pantalla *)u)->ven, x, y); }
+static void pant_cb_fuente(void *u, const uint8_t reg[16]) { ventana_cb_fuente(&((Pantalla *)u)->ven, reg); }
+static void pant_cb_ruby(void *u, const RegRuby *r) { ventana_cb_ruby(&((Pantalla *)u)->ven, r); }
+static void pant_cb_hiper(void *u, const Hipervinculo *h) { ventana_cb_hipervinculo(&((Pantalla *)u)->ven, h); }
+static void pant_cb_sangria(void *u, uint16_t f, uint16_t c) { ventana_cb_sangria(&((Pantalla *)u)->ven, f, c); }
+static void pant_cb_evento(void *u, int ev) { ventana_cb_evento(&((Pantalla *)u)->ven, ev); }
+static void pant_cb_cuadro(void *u, const Motor *m) { ventana_cb_cuadro(&((Pantalla *)u)->ven, m); }
+static void pant_cb_sel_abrir(void *u, uint16_t n, const uint8_t *d, size_t t) { ventana_cb_sel_abrir(&((Pantalla *)u)->ven, n, d, t); }
+static int pant_cb_sel_elegida(void *u) { return ventana_cb_sel_elegida(&((Pantalla *)u)->ven); }
+static bool pant_cb_enlace_clic(void *u, const Motor *m, uint16_t *ind, uint32_t *extra) { return ventana_cb_enlace_clic(&((Pantalla *)u)->ven, m, ind, extra); }
+void pantalla_conectar(Pantalla *p, Salida *s) {
+    s->u = p;
+    s->trans_capturar = pantalla_trans_capturar; s->trans_nivel = pantalla_trans_nivel;
+    s->texto = pant_cb_texto; s->texto_listo = pant_cb_listo; s->texto_completar = pant_cb_completar;
+    s->ventana = pant_cb_ventana; s->ventana_aspecto = pant_cb_aspecto; s->ventana_pos = pant_cb_pos;
+    s->fuente = pant_cb_fuente; s->ruby = pant_cb_ruby; s->hipervinculo = pant_cb_hiper; s->sangria = pant_cb_sangria;
+    s->seleccion_abrir = pant_cb_sel_abrir; s->seleccion_elegida = pant_cb_sel_elegida;
+    s->texto_evento = pant_cb_evento; s->cuadro = pant_cb_cuadro; s->enlace_clic = pant_cb_enlace_clic;
 }
 
 static const Superficie *imagen(Pantalla *p, int32_t n) {
@@ -160,14 +186,24 @@ static bool efecto(Pantalla *p, Tarea *t, int que) {
 void pantalla_componer(Pantalla *p, Motor *m) {
     const Capa *v[N_CAPAS]; int n = pantalla_orden(m, v); p->sin_hacer = 0; memset(p->cuadro.px, 0, (size_t)PANT_W * PANT_H * 4);
     for (; p->pasos; p->pasos--) transt_paso(&p->trans.tt, m->dt);
-    struct { uint32_t orden; int que; } e[5]; int k = 0, n_e = 0; Tarea *const T[5] = { m->trans, m->golpe, m->sacudida, m->cierre, m->destello };
+    struct { uint32_t orden; int que; bool es_ven; } e[5 + VEN_N_ELEM]; int k = 0, n_e = 0;
+    Tarea *const T[5] = { m->trans, m->golpe, m->sacudida, m->cierre, m->destello };
     for (int i = 0; i < 5; i++) if (T[i] && (T[i]->banderas & (T_VIVA | T_VISIBLE)) == (T_VIVA | T_VISIBLE)) {
         uint32_t o = !i && p->trans.tt.tipo == 4 ? ~0u : T[i]->orden_dibujo; int j = n_e++;                      /* 0x443460: Dot4x4 va siempre encima de todo */
         for (; j > 0 && e[j - 1].orden > o; j--) e[j] = e[j - 1];
-        e[j].orden = o; e[j].que = i;
+        e[j].orden = o; e[j].que = i; e[j].es_ven = false;
+    }
+    VentanaElem ve[VEN_N_ELEM]; int n_ve = ventana_elementos(&p->ven, ve);
+    for (int i = 0; i < n_ve; i++) {
+        uint32_t o = ve[i].orden; int j = n_e++;
+        for (; j > 0 && e[j - 1].orden > o; j--) e[j] = e[j - 1];
+        e[j].orden = o; e[j].que = ve[i].id; e[j].es_ven = true;
     }
     for (int i = 0; i <= n; i++) {
-        for (; k < n_e && (i == n || capa_orden_dibujo(v[i]) > e[k].orden); k++) if (!efecto(p, T[e[k].que], e[k].que)) p->sin_hacer++;   /* van encima de las capas de su mismo orden */
+        for (; k < n_e && (i == n || capa_orden_dibujo(v[i]) > e[k].orden); k++) {
+            if (e[k].es_ven) ventana_dibujar(&p->ven, &p->cuadro, e[k].que);
+            else if (!efecto(p, T[e[k].que], e[k].que)) p->sin_hacer++;                                          /* van encima de las capas de su mismo orden */
+        }
         if (i < n && !una_capa(p, m, v[i])) p->sin_hacer++;
     }
 }

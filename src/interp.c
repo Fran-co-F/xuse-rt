@@ -63,6 +63,9 @@ bool saltar(Motor *m, uint32_t escena, uint32_t offset) {
 
 bool motor_abrir(Motor *m, const char *dir, const Salida *s) {
     memset(m, 0, sizeof *m); m->esc.id = -1; m->est.escena = -1; m->cap_id = -1; m->cap_etiq = m->cap_offset = ~0u; m->sal = *s;
+    m->est.fuente_tam = 100; m->est.fuente_color1 = 0xffffffu;
+    m->est.texto.win_x = 67; m->est.texto.win_y = 50;    /* 0x486e3c / 0x486e43 */
+    m->mx = -1; m->my = -1;
     m->cfg.partes = m->cfg.efectos = m->cfg.sel_corta_skip = m->cfg.sel_corta_auto = m->cfg.input_corta_skip = m->cfg.input_corta_auto = true;
     m->azar = 1; for (int i = 0; i < N_CAPAS; i++) m->est.capas[i].preset = -1;
     if ((size_t)snprintf(m->dir, sizeof m->dir, "%s", dir) >= sizeof m->dir) return false;
@@ -109,7 +112,7 @@ bool motor_empezar(Motor *m, int escena) {
 }
 void motor_cerrar(Motor *m) {
     for (Tarea *t = m->tareas; t;) { Tarea *s = t->sig; free(t->datos); free(t); t = s; }
-    escena_soltar(&m->esc); free(m->etiquetas.e); partes_soltar(m);
+    escena_soltar(&m->esc); free(m->etiquetas.e); free(m->etiquetas.nombres); partes_soltar(m);
     free(m->sub_pila);
     free(m->leido.bits); free(m->etiqueta_vista.bits); free(m->cg_vista.bits); free(m->memoria.bits);
     memset(m, 0, sizeof *m); m->esc.id = -1;
