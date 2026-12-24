@@ -58,7 +58,7 @@ int paso_historial(Programa *p, uint32_t dt) {
 /* 0x476470: el cuadro siguiente al de cerrar ya es del guion, salvo que se haya abierto desde el menu (0x4080f0, 0x40aac0: dos mas) */
 bool historial_vuelve(Programa *p) {
     if (p->p_hist.est != HE_VUELVE || p->p_hist.cola) return false;
-    if (p->p_hist.desde_menu) { p->pant.ven.visible = p->pausa.vis_vent; p->pant.ven.wait_visible = p->pausa.vis_wait; p->p_hist.cola = 2; return false; }
+    if (p->p_hist.desde_menu) { p->pant.ven.visible = p->pausa.vis_vent; p->pant.ven.oculta = false; p->pant.ven.wait_visible = p->pausa.vis_wait; p->p_hist.cola = 2; return false; }
     cerrar_modales(p); return true;
 }
 /* ---------- salto de capitulos ----------

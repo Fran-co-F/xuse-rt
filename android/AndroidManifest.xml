@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- xuse-rt para Android. La actividad es la de SDL (org.libsdl.app.SDLActivity, del .aar oficial): carga libSDL3.so y libmain.so y llama al
+     SDL_main de programa/android.c. Ver docs/android.md. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="io.github.fran_co_f.xusert"
+    android:versionCode="1"
+    android:versionName="0.1">
+
+    <uses-feature android:glEsVersion="0x00020000" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.gamepad" android:required="false" />
+    <!-- el texthooker, si se lo prende: solo escucha en 127.0.0.1 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- la carpeta xuse-rt/ (juego y partidas). Desde Android 11, «acceso a todos los archivos»; antes, el permiso de almacenamiento -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
+
+    <application
+        android:icon="@mipmap/ic_launcher"
+        android:label="xuse-rt"
+        android:allowBackup="true"
+        android:requestLegacyExternalStorage="true"
+        android:extractNativeLibs="true"
+        android:hardwareAccelerated="true">
+        <activity
+            android:name="org.libsdl.app.SDLActivity"
+            android:exported="true"
+            android:label="xuse-rt"
+            android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|density|colorMode|touchscreen|keyboard|keyboardHidden|navigation"
+            android:preferMinimalPostProcessing="true"
+            android:screenOrientation="sensorLandscape"
+            android:launchMode="singleInstance"
+            android:theme="@style/Juego">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

@@ -51,7 +51,7 @@ en el driver «null» de Wine, y las trazas del original si está `TRAZAS`. Usa 
 Se puede pedir una parte
 (`python3 -I tools/probar_windows.py rutas`), y con `PARES=1` ocupa la mitad de la máquina. `filtros` usa la placa de video.
 
-Las partidas de ranura llevan la hora, que también se ve en pantalla: esas diferencias se cuentan aparte, y las dos horas tienen que ser casi la misma.
+Las partidas de ranura llevan la hora, que también se ve en pantalla: esas diferencias se cuentan aparte, y las dos horas tienen que ser casi la misma. Sus miniaturas se comparan descomprimidas: zlib (Windows) y zlib-ng (Linux) comprimen distinto.
 
 ## Falta probar en un Windows real
 

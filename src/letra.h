@@ -73,6 +73,7 @@ static inline bool letra_es_doble(uint8_t b) {
 Fuente *fuente_abrir(const char *ruta_fuente);
 void fuente_cerrar(Fuente *f);
 bool fuente_tiene_freetype(const Fuente *f);
+bool fuente_es_sustituta(const Fuente *f);       /* otra en lugar de MS Gothic: el texto entra en el mismo lugar, pero no es igual al original */
 
 /* 0x48a820: metricas generales de la fuente (id 0 = MS Gothic, id 1 = MS PGothic). */
 bool fuente_metrica(Fuente *f, int fuente_id, int tam, int peso, LetraMetrica *out);

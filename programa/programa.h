@@ -161,6 +161,14 @@ bool poner_fuente(Programa *p, const char *f);
 void conmutar_pantalla(Programa *p);
 bool eventos(Programa *p);
 void mostrar(Programa *p);
+void filtro_cambiar(Programa *p, int dir);                /* F8, o tres dedos */
+/* ---------- movil.c ---------- */
+void movil_abrir(Programa *p);                            /* con la ventana ya abierta */
+void movil_cerrar(Programa *p);
+bool movil_quedo_en_fondo(const Programa *p);             /* la vez anterior termino en segundo plano; se pregunta una sola vez */
+bool movil_evento(Programa *p, const SDL_Event *e);       /* true si ya se ocupo */
+void movil_paso(Programa *p);
+void movil_escribir(Programa *p);                         /* SDL_StartTextInput, con el lugar del renglon */
 /* ---------- voces.c ---------- */
 bool voz_nombre(const Programa *p, uint32_t idx0, char *s, size_t n);       /* en UTF-8 */
 bool voz_escribir(Programa *p, uint32_t idx0, const char *ruta);

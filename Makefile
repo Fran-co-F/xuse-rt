@@ -149,8 +149,8 @@ build/asan/prueba_mineria: tools/prueba_mineria.c $(MINERIA) $(MINERIA_HDR) $(TE
 	$(CC) $(ASAN_FLAGS) $(FT_CFLAGS) -o $@ tools/prueba_mineria.c $(MINERIA) $(TEXTO_SRC) src/png.c $(FT_LIBS) -lz
 
 # El programa con ventana: necesita SDL3 y vorbisfile. Aparte de `all` para que el resto compile sin ellos.
-PROG = $(addprefix programa/,main.c conexion.c cuadro.c inicio.c lectura.c menu.c cartel.c mando.c modales.c partidas.c pruebas.c ventana_sdl.c video.c voces.c ajustes.c ampliar.c mineria.c pruebas_mineria.c red.c texthooker.c) $(MINERIA) src/mezcla.c src/partida.c $(PANTALLAS)
-PROG_HDR = programa/programa.h programa/cartel.h programa/video.h $(addprefix programa/,ajustes.h ampliar.h mineria.h pruebas_mineria.h red.h texthooker.h) $(MINERIA_HDR) src/mezcla.h src/wav.h src/partida.h src/pantalla.h $(PANTALLAS_HDR) terceros/pl_mpeg.h
+PROG = $(addprefix programa/,main.c conexion.c cuadro.c inicio.c lectura.c menu.c movil.c cartel.c mando.c modales.c partidas.c pruebas.c ventana_sdl.c video.c voces.c ajustes.c ampliar.c mineria.c pruebas_mineria.c red.c texthooker.c) $(MINERIA) src/gestos.c src/mezcla.c src/partida.c $(PANTALLAS)
+PROG_HDR = programa/programa.h programa/cartel.h programa/video.h $(addprefix programa/,ajustes.h ampliar.h mineria.h pruebas_mineria.h red.h texthooker.h) $(MINERIA_HDR) src/gestos.h src/mezcla.h src/wav.h src/partida.h src/pantalla.h $(PANTALLAS_HDR) terceros/pl_mpeg.h
 PROG_LIBS = $(FT_CFLAGS) $(shell pkg-config --cflags --libs sdl3 vorbisfile) $(FT_LIBS) $(SHADERC_FLAGS) -lz -lm
 programa: xuse-rt
 xuse-rt: $(PROG) $(PROG_HDR) $(MOTOR_OBJ) $(PANT) $(PANT_HDR) $(DIBUJO_HDR) $(MOTOR_HDR)
@@ -246,9 +246,12 @@ ifdef JUEGO
 endif
 
 clean:
-	rm -rf build manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui prueba_lectura prueba_guardar comparar_traza comparar_fotos xuse-rt prueba_mezcla prueba_partida prueba_video prueba_opciones prueba_mineria
+	rm -rf build manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui prueba_lectura prueba_guardar comparar_traza comparar_fotos xuse-rt prueba_mezcla prueba_partida prueba_video prueba_opciones prueba_mineria prueba_gestos prueba_fuente prueba_movil
 
 .PHONY: probar_opciones probar_opciones_asan all programa probar_programa probar_mineria comparar fotos test asan clean
 
 # Windows (docs/windows.md): make windows, make probar_windows
 include win/win.mk
+
+# Android (docs/android.md): make android, make probar_bionic
+include android/android.mk

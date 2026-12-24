@@ -6,7 +6,7 @@
 
 PARES=1: una prueba por vez (dos procesos) en lugar de dos. La parte filtros usa la placa de video.
 Solo imprime numeros. No usa el Wine de quien lo corre: ni su prefijo, ni su pantalla, ni sus mandos."""
-import concurrent.futures, datetime, filecmp, glob, os, re, shutil, struct, subprocess, sys, tempfile, time
+import concurrent.futures, datetime, filecmp, glob, os, re, shutil, struct, subprocess, sys, tempfile, time, zlib
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 JUEGO, FUENTE, TRAZAS = (os.environ.get(k, '') for k in ('JUEGO', 'XUSE_FUENTE', 'TRAZAS'))
@@ -39,10 +39,14 @@ def iguales(r, d): return [(a, b.replace(c, '')) for (a, b, _), c in zip(r, d)]
 def archivos(d): return sorted(os.path.relpath(os.path.join(a, f), d) for a, _, n in os.walk(d) for f in n)
 def distintos(d): a, b = archivos(d[0]), archivos(d[1]); return len(a), [f for f in a if f in b and not filecmp.cmp(f'{d[0]}/{f}', f'{d[1]}/{f}', False)] + sorted(set(a) ^ set(b))
 def fecha(r):
-    """una partida de ranura sin su hora (mFEC, src/partida.c) ni la suma del final, y la hora aparte"""
-    b = bytearray(open(r, 'rb').read()); i = b.rfind(b'mFEC') + 16
-    if i < 16: return bytes(b), None
-    h = struct.unpack_from('<H5B', b, i); b[i:i + 8] = bytes(8); b[-4:] = bytes(4); return bytes(b), datetime.datetime(*h)
+    """los bloques de una partida de ranura (src/partida.c) sin la hora (mFEC), que va aparte, y con las imagenes sueltas: zlib y zlib-ng comprimen distinto"""
+    b = open(r, 'rb').read(); o, l, h = 8, [], None
+    while o < len(b) - 4:
+        c = struct.unpack_from('<4s3I', b, o); o += 16; p = b[o:o + c[2] * c[3]]; o += len(p)
+        if c[0] == b'mFEC': h = datetime.datetime(*struct.unpack_from('<H5B', p)); continue
+        if c[0] in (b'mMIN', b'mPRV'): c, p = c[:3], zlib.decompress(p[p.index(b'\x78'):])
+        l.append((c, p))
+    return l, h
 def tapada(r, zonas):
     b = bytearray(open(r, 'rb').read())
     for x0, y0, x1, y1 in zonas:
@@ -60,7 +64,7 @@ def seguidas(f, lista): return EJ.map(f, lista)
 def unidades():
     print('las pruebas de make test y make probar_programa'); hd, cd = JUEGO + '/HD', JUEGO + '/HD/CDFiles'
     T = [('corromper', []), ('corromper', [JUEGO]), ('manifiesto', [JUEGO]), ('prueba_ops', []), ('prueba_texto', []), ('prueba_mineria', []), ('prueba_mineria', [cd]), ('prueba_guion', [cd]), ('prueba_guion', [cd, 'registros']),
-         ('prueba_mezcla', [hd, JUEGO + '/CD']), ('prueba_partida', [cd, '{}/paso.xrt'])]
+         ('prueba_mezcla', [hd, JUEGO + '/CD']), ('prueba_partida', [cd, '{}/paso.xrt']), ('prueba_movil', [JUEGO, '{}'])]
     T += [(p, a) for p in ('prueba_ui', 'prueba_guardar', 'prueba_lectura') for a in ([], [hd])] + [('prueba_video', [f'{hd}/mv000{i}.bin']) for i in range(3)] + [('prueba_opciones', [JUEGO, '{}', str(i)]) for i in range(10)]
     def una(k): n, a = T[k]; r, d = ambos(f'u{k}_{n}', a, f'{RAIZ}/{n}', f'{RAIZ}/build/win/{n}.exe'); return n, r, iguales(r, d)
     for k, (n, r, i) in enumerate(seguidas(una, range(len(T)))): ver(f'{n} {k}', r[1][0] == 0 and i[0] == i[1], f'termino con {r[1][0]}, {len(r[1][1].splitlines())} renglones' + ('' if i[0] == i[1] else ', distintos de los de Linux'))

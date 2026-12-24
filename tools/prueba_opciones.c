@@ -323,6 +323,8 @@ static void pagina6(Programa *p) {
     }
     for (int s = 0; s < 2; s++) { fijar(p, 5, 0x461, s); hasta_esperar(p); cu(p, E_CLIC_DER, 210, 130, 0); nada(p, 1); if (s) VER(cambio(p) > 300); recordar(p); tecla_(p, E_ESC); }
     listo(5, 0x461); fijar(p, 5, 0x461, 0);
+    for (int k = 1; k >= 0; k--) { fijar(p, 5, 0x41b, k); VER(p->opc.sysvoz_carpeta == k); }      /* 0x51ed5c: el efecto lo mira --probar-f4 en la pantalla de voces */
+    listo(5, 0x41b);
     for (int s = 0; s < 2; s++) { fijar(p, 5, 0x414, s); hasta_esperar(p); recordar(p); abrir_historial(p); nada(p, 1); long d1 = cambio(p); nada(p, 30); long d2 = cambio(p); recordar(p); (void)d1; VER(d2 > 1000); soltar_todo(p); nada(p, 1); hasta_esperar(p); int n = 0; uint32_t h = 0; abrir_historial(p); for (int i = 0; i < 60; i++) { nada(p, 1); if (p->p_hist.est < HE_FOTO) continue; uint32_t w = suma(&p->pant.cuadro); n += w != h; h = w; } VER((n > 4) == (s != 0)); soltar_todo(p); fundido(p); }
     listo(5, 0x414);
     int esc = -1, con = 0, sin = 0; bool hay = false; fijar(p, 5, 0x446, 1);
