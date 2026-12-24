@@ -63,7 +63,7 @@ Todavía sin igualar (PENDIENTE):
 - `g_enlace`: el original sigue un enlace al soltar el botón y el nuestro al apretarlo (tres cuadros en ese guion);
 - después de cambiar de escena desde un cartel, la primera línea del texto empieza a escribirse un cuadro antes que en el original (pasa también sin el cartel).
 
-`escena N INSTRUCCION` en la primera línea arranca la escena en esa instrucción. En los créditos el gancho
+`escena N INSTRUCCION` en la primera línea arranca la escena en esa instrucción. `escena N modo M` fuerza el modo de texto M (solo en xuse-rt, para probar el texthooker). En los créditos el gancho
 cambia `timeGetTime` por el reloj de los cuadros, así la posición y los cortes se comparan cuadro a cuadro.
 
 `guiones/aparte/voz_sistema.txt` aprieta el botón de poner una voz como sonido de Windows. El original escribe un WAV en Documentos y una clave
