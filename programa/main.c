@@ -3,7 +3,7 @@
  *   --seguir          empieza en la partida guardada al salir     --datos DIR     donde van las partidas
  *   --escena N        empieza en esa escena (para pruebas)
  *   --prueba N        N cuadros de 16 ms con clics y elecciones al azar (--semilla), sin esperar; solo imprime numeros
- * El dibujo de texto, ventana de dialogo y elecciones todavia no esta: las funciones de Salida que faltan estan juntas abajo. */
+ *   --fuente ARCHIVO  msgothic.ttc, la fuente del original; se recuerda para la proxima vez */
 #include "../src/mezcla.h"
 #include "../src/ops.h"
 #include "../src/pantalla.h"
@@ -24,7 +24,7 @@ typedef struct {
     bool en_video, video_cortable, video_visto;
     uint32_t input, flanco; int rueda; float mx, my;             /* raton en coordenadas de 800x600 */
     uint32_t auto_falta, texto_bytes; bool auto_armado;
-    int elegida, n_opciones;
+    long elegidas;
     Bloque foto, paso; int foto_esc; uint32_t foto_pc, foto_suma; bool con_suma;           /* la ultima pagina que empezo */
     char cartel[64]; uint32_t cartel_ms;
     bool prueba; long textos, voces_mal;
@@ -41,22 +41,12 @@ static void s_sonar(void *u, int canal, uint32_t n, uint32_t ms, bool rep) { Pro
 static void s_callar(void *u, int canal, uint32_t n, uint32_t ms) { mezcla_callar(&((Programa *)u)->z, canal, n, ms); }
 static bool s_suena(void *u, int canal) { return mezcla_suena(&((Programa *)u)->z, canal); }
 
-/* ---------- texto y elecciones: PENDIENTE, aca se conecta el dibujo ---------- */
-static bool texto_escrito(Programa *p) { (void)p; return true; }
-static void s_texto(void *u, const RegTexto *t) { Programa *p = u; p->textos++; p->texto_bytes += (uint32_t)(t->tam > 4 * (size_t)t->n ? t->tam - 4 * (size_t)t->n : 0); p->auto_armado = false; }
-static void s_completar(void *u) { Programa *p = u; p->auto_armado = true; p->auto_falta = 0; }
-static void s_ventana(void *u, bool v) { (void)u; (void)v; }
-static void s_aspecto(void *u, int32_t a) { (void)u; (void)a; }
-static void s_pos(void *u, int32_t x, int32_t y) { (void)u; (void)x; (void)y; }
-static void s_fuente(void *u, const uint8_t r[16]) { (void)u; (void)r; }
-static void s_ruby(void *u, const RegRuby *r) { (void)u; (void)r; }
-static void s_enlace(void *u, const Hipervinculo *h) { (void)u; (void)h; }
-static void s_sangria(void *u, uint16_t f, uint16_t c) { (void)u; (void)f; (void)c; }
-static void s_elegir(void *u, uint16_t n, const uint8_t *d, size_t t) { Programa *p = u; (void)d; (void)t; p->elegida = 0; p->n_opciones = n; }
-static int s_elegida(void *u) { Programa *p = u; int e = p->elegida; if (e) p->elegida = p->n_opciones = 0; return e; }      /* por ahora con las teclas 1 a 5 */
+/* ---------- texto: lo dibuja ventana.c; aca solo se cuenta para el modo automatico ---------- */
+static void s_texto(void *u, const RegTexto *t) { Programa *p = u; ventana_cb_texto(&p->pant.ven, t); p->textos++; p->texto_bytes += (uint32_t)(t->tam > 4 * (size_t)t->n ? t->tam - 4 * (size_t)t->n : 0); p->auto_armado = false; }
+static void s_completar(void *u) { Programa *p = u; ventana_cb_texto_completar(&p->pant.ven); p->auto_armado = true; p->auto_falta = 0; }
 /* con auto, el texto recien esta listo cuando paso la espera y callo la voz (0x4770bc: 50 ms por cada dos bytes mas 2500; 0x40aae0) */
 static bool s_listo(void *u) {
-    Programa *p = u; if (!texto_escrito(p)) return false;
+    Programa *p = u; if (!ventana_cb_texto_listo(&p->pant.ven)) return false;
     if (!p->m.autom || p->m.skip) { p->texto_bytes = 0; return true; }
     if (!p->auto_armado) { p->auto_armado = true; p->auto_falta = AUTO_BASE + p->texto_bytes / 2 * AUTO_LETRA; }
     if (p->auto_falta || mezcla_suena(&p->z, CANAL_VOZ)) { p->auto_falta -= p->m.dt < p->auto_falta ? p->m.dt : p->auto_falta; return false; }
@@ -97,17 +87,18 @@ static bool guardar(Programa *p, const char *nombre) {
 }
 static bool poner(Programa *p, const Bloque *b) {
     if (!partida_poner(&p->m, &p->z, b)) return false;
-    p->pant.capturar = false; p->pant.pasos = 0; video_cerrar(&p->vid); p->en_video = false; p->elegida = p->n_opciones = 0; p->auto_armado = false; p->texto_bytes = 0; p->foto_esc = -1;
+    p->pant.capturar = false; p->pant.pasos = 0; video_cerrar(&p->vid); p->en_video = false; p->auto_armado = false; p->texto_bytes = 0; p->foto_esc = -1;
+    ventana_reiniciar(&p->pant.ven, &p->m);                      /* 0x46e6f0 con la pagina vacia: ventanas_ocultar */
     return true;
 }
 static bool cargar(Programa *p, const char *nombre) { char r[600]; ruta_de(p, r, nombre); return bloque_leer(&p->paso, r) && poner(p, &p->paso); }
 static uint32_t suma(const Superficie *s) { uint32_t h = 2166136261u; for (int i = 0; i < s->w * s->h; i++) h = (h ^ (s->px[i] & 0xffffff)) * 16777619u; return h; }
 /* solo para la prueba: copia de todo lo que una partida tiene que devolver, sin pasar por la tabla de campos de partida.c */
-typedef struct { Estado est, pila[MAX_SUBESCENAS]; uint32_t prof, azar, n_buc; int32_t vars[N_VAR_LOCAL], cap[3]; Bucle buc[MEZCLA_VOCES]; } Espejo;
+typedef struct { char nom[129]; Estado est, pila[MAX_SUBESCENAS]; uint32_t prof, azar, n_buc; int32_t vars[N_VAR_LOCAL], cap[3]; Bucle buc[MEZCLA_VOCES]; } Espejo;
 static int por_bucle(const void *a, const void *b) { return memcmp(a, b, sizeof(Bucle)); }
 static void espejar(Programa *p, Espejo *e) {
     Motor *m = &p->m; memset(e, 0, sizeof *e); memcpy(&e->est, &m->est, sizeof e->est); if (m->sub_prof) memcpy(e->pila, m->sub_pila, m->sub_prof * sizeof(Estado));
-    e->prof = m->sub_prof; e->azar = m->azar; memcpy(e->vars, m->vars_local, sizeof e->vars); e->cap[0] = m->cap_id; e->cap[1] = (int32_t)m->cap_etiq; e->cap[2] = (int32_t)m->cap_offset;
+    memcpy(e->nom, m->cap_nombre, sizeof e->nom); e->prof = m->sub_prof; e->azar = m->azar; memcpy(e->vars, m->vars_local, sizeof e->vars); e->cap[0] = m->cap_id; e->cap[1] = (int32_t)m->cap_etiq; e->cap[2] = (int32_t)m->cap_offset;
     e->n_buc = (uint32_t)mezcla_bucles(&p->z, e->buc, MEZCLA_VOCES); qsort(e->buc, e->n_buc, sizeof *e->buc, por_bucle);
 }
 static Espejo espejo[2];
@@ -117,8 +108,20 @@ static void sacar_foto(Programa *p) {
     if (p->prueba) {
         espejar(p, &espejo[0]);                                  /* y como se ve ahora, para compararlo al cargar; con algo en curso no se puede */
         p->con_suma = !p->m.trans && !p->m.golpe && !p->m.sacudida && !p->m.destello; if (!p->con_suma) return;
-        p->m.dt = 0; pantalla_componer(&p->pant, &p->m); p->foto_suma = suma(&p->pant.cuadro);
+        Ventana *v = &p->pant.ven; bool a = v->visible, b = v->wait_visible; v->visible = v->wait_visible = false;      /* al cargar la ventana queda oculta: se compara lo de atras */
+        p->m.dt = 0; pantalla_componer(&p->pant, &p->m); p->foto_suma = suma(&p->pant.cuadro); v->visible = a; v->wait_visible = b;
     }
+}
+
+static char *realpath_de(const char *f) {                        /* para recordarla aunque la den relativa */
+    char *c = f[0] == '/' || f[0] == '\\' || (f[0] && f[1] == ':') ? NULL : SDL_GetCurrentDirectory(), *s = NULL; if (SDL_asprintf(&s, "%s%s", c ? c : "", f) < 0) s = SDL_strdup(f); SDL_free(c); return s;
+}
+/* la fuente pedida, o la de la ultima vez, o la de Windows */
+static bool poner_fuente(Programa *p, const char *f) {
+    char r[600], g[600] = ""; ruta_de(p, r, "fuente.txt"); size_t n = 0; char *t;
+    if (f && *f) { if (!pantalla_fuente(&p->pant, f)) { aviso("no se pudo abrir la fuente %s", f); return false; } if (p->prueba) return true; char *l = realpath_de(f); SDL_SaveFile(r, l, strlen(l)); SDL_free(l); return true; }
+    if ((t = SDL_LoadFile(r, &n))) { snprintf(g, sizeof g, "%.599s", t); SDL_free(t); }
+    return (*g && pantalla_fuente(&p->pant, g)) || pantalla_fuente(&p->pant, "C:/Windows/Fonts/msgothic.ttc");
 }
 
 /* ---------- ventana ---------- */
@@ -129,6 +132,7 @@ static bool eventos(Programa *p) {
         switch (e.type) {
         case SDL_EVENT_QUIT: return false;
         case SDL_EVENT_WINDOW_FOCUS_LOST: p->input = 0; break;                        /* si no, Ctrl queda apretado al cambiar de ventana */
+        case SDL_EVENT_WINDOW_MOUSE_LEAVE: p->mx = p->my = -1; break;
         case SDL_EVENT_MOUSE_MOTION: p->mx = e.motion.x; p->my = e.motion.y; break;
         case SDL_EVENT_MOUSE_WHEEL: p->rueda += e.wheel.y > 0 ? 1 : e.wheel.y < 0 ? -1 : 0; break;
         case SDL_EVENT_MOUSE_BUTTON_DOWN: b = boton(e.button.button); p->mx = e.button.x; p->my = e.button.y; p->input |= b; p->flanco |= b; break;
@@ -139,7 +143,6 @@ static bool eventos(Programa *p) {
             if (e.key.key == SDLK_F11 || (e.key.key == SDLK_RETURN && e.key.mod & SDL_KMOD_ALT)) { SDL_SetWindowFullscreen(p->ven, !(SDL_GetWindowFlags(p->ven) & SDL_WINDOW_FULLSCREEN)); break; }
             if (e.key.key == SDLK_F5) { cartel(p, guardar(p, "rapida.xrt") ? "Guardado" : "No se pudo guardar"); break; }
             if (e.key.key == SDLK_F9) { cartel(p, cargar(p, "rapida.xrt") ? "Cargado" : "No hay partida para cargar"); break; }
-            if (e.key.key >= SDLK_1 && e.key.key <= SDLK_5 && (int)(e.key.key - SDLK_1) < p->n_opciones) { p->elegida = (int)(e.key.key - SDLK_1) + 1; break; }
             b = tecla(e.key.key); p->input |= b; p->flanco |= b; break;
         default: break;
         }
@@ -156,7 +159,7 @@ static void mostrar(Programa *p) {
 }
 /* un cuadro: R_CUADRO, R_SALIR o R_ERROR */
 static int cuadro(Programa *p, uint32_t dt) {
-    Motor *m = &p->m; m->dt = dt; m->input = p->input; m->flanco = p->flanco; m->rueda = p->rueda; p->cartel_ms -= dt < p->cartel_ms ? dt : p->cartel_ms;
+    Motor *m = &p->m; m->dt = dt; m->input = p->input; m->flanco = p->flanco; m->rueda = p->rueda; m->mx = (int)p->mx; m->my = (int)p->my; p->cartel_ms -= dt < p->cartel_ms ? dt : p->cartel_ms;
     if (p->en_video) {
         if (!video_paso(&p->vid, dt) || (p->video_cortable && p->flanco & E_CORTA)) { video_cerrar(&p->vid); p->en_video = false; m->flanco = 0; } else return R_CUADRO;
     }
@@ -171,16 +174,17 @@ static int cuadro(Programa *p, uint32_t dt) {
 /* ---------- prueba sin mirar ---------- */
 static uint32_t dado(uint32_t *s, uint32_t n) { *s = *s * 1103515245u + 12345u; return n ? (*s >> 16 & 0x7fff) % n : 0; }
 static int probar(Programa *p, long n, uint32_t semilla) {
-    long enlaces = 0, prof = 0, vistos = 0, cuadros_vid = 0; long distintos = 0, leidos = 0, cargas = 0, mal_carga = 0, con_pantalla = 0, mudos = 0, bloques = 0; int r = R_CUADRO; float a[MS_CUADRO * 45 * 2], pico = 0; uint64_t t0 = SDL_GetPerformanceCounter(); long i = 0;
+    long enlaces = 0, vueltas = 0, prof = 0, vistos = 0, cuadros_vid = 0; long distintos = 0, leidos = 0, cargas = 0, mal_carga = 0, con_pantalla = 0, mudos = 0, bloques = 0; int r = R_CUADRO; float a[MS_CUADRO * 45 * 2], pico = 0; uint64_t t0 = SDL_GetPerformanceCounter(); long i = 0;
     for (; i < n && r == R_CUADRO; i++) {
-        eventos(p); p->flanco = i % 8 == 4 && !p->en_video ? E_CLIC : 0; p->input = p->flanco; if (p->n_opciones) p->elegida = 1 + (int)dado(&semilla, (uint32_t)p->n_opciones);
-        Motor *m = &p->m; const Instr *in = op_actual(m); uint32_t ne = m->est.texto.n_enlaces;
-        if (ne && p->flanco && in && (in->op == 0x40 || in->op == 0x41 || in->op == 0x52 || in->op == 0x53) && !m->guion->accion_sig && m->guion->accion != tabla_ops[in->op].f && dado(&semilla, 4)) {   /* clic en un enlace: 0x477d90 */
-            const Hipervinculo *h = &m->est.texto.enlaces[dado(&semilla, ne < MAX_ENLACES ? ne : MAX_ENLACES)]; if (subescena_abrir(m, m->guion, (uint16_t)h->indice_tabla, h->extra)) { enlaces++; m->est.texto.banderas = m->est.texto.n_enlaces = 0; m->est.texto.cursor_fila = m->est.texto.cursor_col = 0; }   /* 0x46ee20 */
-            p->flanco = p->input = 0;
+        eventos(p); Motor *m = &p->m; Ventana *v = &p->pant.ven; p->flanco = i % 8 == 4 && !p->en_video ? E_CLIC : 0; p->mx = p->my = -1; bool en_enlace = false;
+        if (p->flanco && v->sel.activa) { p->mx = (float)(v->sel.base_x + v->sel.btn_w / 2); p->my = (float)(v->sel.base_y + 49 * (int)dado(&semilla, (uint32_t)v->sel.n) + v->sel.btn_h / 2); }      /* 0x4793b0: una opcion cada 49 pixeles */
+        else if (p->flanco && v->visible && v->rev_completo && v->cuerpo.n_enlaces && dado(&semilla, 4)) {                 /* clic de verdad en un enlace: tres de cada cuatro veces */
+            const TextoEnlace *e = &v->cuerpo.enlaces[dado(&semilla, (uint32_t)v->cuerpo.n_enlaces)]; int ox, oy; ventana_origen(v, &ox, &oy);
+            if (e->caja_ok) { p->mx = (float)(ox + (e->rx0 + e->rx1) / 2); p->my = (float)(oy + (e->ry0 + e->ry1) / 2); en_enlace = true; }
         }
+        p->input = p->flanco; uint32_t antes_prof = m->sub_prof; bool antes_sel = v->sel.activa;
         if ((long)m->sub_prof > prof) prof = m->sub_prof;
-        bool antes_vid = p->en_video; long cv = p->vid.cuadros; r = cuadro(p, MS_CUADRO); if (antes_vid && !p->en_video) { vistos++; cuadros_vid += cv; }
+        bool antes_vid = p->en_video; long cv = p->vid.cuadros; r = cuadro(p, MS_CUADRO); enlaces += en_enlace && m->sub_prof == antes_prof + 1; vueltas += m->sub_prof < antes_prof; p->elegidas += antes_sel && !v->sel.activa; if (antes_vid && !p->en_video) { vistos++; cuadros_vid += cv; }
         if (r != R_CUADRO) break;
         mostrar(p);
         if (i % 50 == 0 && !p->en_video && !p->cartel_ms) {      /* lo que sale en la ventana es lo compuesto */
@@ -191,7 +195,7 @@ static int probar(Programa *p, long n, uint32_t semilla) {
         SDL_RenderPresent(p->ren);
         mezcla_sacar(&p->z, a, sizeof a / 8); bool callado = true; for (size_t k = 0; k < sizeof a / sizeof *a; k++) { float q = a[k] < 0 ? -a[k] : a[k]; if (q > pico) pico = q; callado &= q == 0; }
         bloques++; mudos += callado;
-        if (i % 100 == 99 && p->foto.n && !p->en_video) {       /* guardar, cargar y volver a guardar tiene que dar lo mismo, y la pantalla tambien */
+        if (i % (v->sel.activa ? 400 : 100) == 99 && p->foto.n && !p->en_video) {       /* guardar, cargar y volver a guardar tiene que dar lo mismo, y la pantalla tambien */
             Bloque uno = { 0 }, dos = { 0 }; cargas++; bool ok = guardar(p, "prueba.xrt"); uno = p->foto; p->foto = (Bloque){ 0 };
             uint32_t h[2] = { 0 }, era = p->foto_suma; bool con = p->con_suma; con_pantalla += con;
             for (int v = 0; ok && v < 2; v++) {
@@ -205,20 +209,21 @@ static int probar(Programa *p, long n, uint32_t semilla) {
     double s = (double)(SDL_GetPerformanceCounter() - t0) / (double)SDL_GetPerformanceFrequency();
     printf("cuadros %ld en %.1f s (%.2f ms cada uno), termino con %d en %d:%u; textos %ld, pasos %llu\n", i, s, i ? s * 1000 / (double)i : 0, r, p->m.esc.id, p->m.pc, p->textos, (unsigned long long)p->m.pasos);
     printf("ventana: %ld leidas, %ld distintas; partidas: %ld (%ld con pantalla), %ld mal; sonido: %ld de %ld bloques mudos, pico %.2f, %ld sin abrir\n", leidos, distintos, cargas, con_pantalla, mal_carga, mudos, bloques, pico, p->voces_mal);
-    printf("enlaces seguidos %ld, subescenas hasta %ld; videos enteros %ld (%ld cuadros)\n", enlaces, prof, vistos, cuadros_vid);
-    return r == R_ERROR || distintos || mal_carga || p->voces_mal;
+    printf("enlaces seguidos %ld, vueltas %ld, paginas mal rehechas %u, subescenas hasta %ld; elecciones %ld; videos enteros %ld (%ld cuadros)\n", enlaces, vueltas, p->m.paginas_mal, prof, p->elegidas, vistos, cuadros_vid);
+    return r == R_ERROR || p->m.paginas_mal || distintos || mal_carga || p->voces_mal;
 }
 
 static int fallo(const char *que, const char *detalle) { fprintf(stderr, "xuse-rt: %s %s\n", que, detalle); if (!P.prueba) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "xuse-rt", que, P.ven); return 1; }
 int main(int argc, char **argv) {
-    Programa *p = &P; const char *juego = getenv("JUEGO"); bool seguir = false; long prueba = 0; int escena = 0; uint32_t semilla = 1;
+    Programa *p = &P; const char *juego = getenv("JUEGO"), *fuente = getenv("XUSE_FUENTE"); bool seguir = false; long prueba = 0; int escena = 0; uint32_t semilla = 1;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--seguir")) seguir = true;
+        else if (!strcmp(argv[i], "--fuente") && i + 1 < argc) fuente = argv[++i];
         else if (!strcmp(argv[i], "--datos") && i + 1 < argc) snprintf(p->datos, sizeof p->datos, "%s/", argv[++i]);
         else if (!strcmp(argv[i], "--prueba") && i + 1 < argc) { prueba = atol(argv[++i]); p->prueba = true; }
         else if (!strcmp(argv[i], "--escena") && i + 1 < argc) escena = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--semilla") && i + 1 < argc) semilla = (uint32_t)atoi(argv[++i]);
-        else if (argv[i][0] == '-') { fprintf(stderr, "uso: xuse-rt [--seguir] [--datos DIR] [--escena N] [--prueba N [--semilla N]] CARPETA\n"); return 2; }
+        else if (argv[i][0] == '-') { fprintf(stderr, "uso: xuse-rt [--seguir] [--datos DIR] [--fuente msgothic.ttc] [--escena N] [--prueba N [--semilla N]] CARPETA\n"); return 2; }
         else juego = argv[i];
     }
     if (!juego) return fallo("Falta la carpeta del juego (la que tiene HD y CD).", "");
@@ -231,12 +236,12 @@ int main(int argc, char **argv) {
     SDL_SetRenderLogicalPresentation(p->ren, PANT_W, PANT_H, SDL_LOGICAL_PRESENTATION_LETTERBOX);
     if (!(p->tex = SDL_CreateTexture(p->ren, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, PANT_W, PANT_H))) return fallo("No se pudo crear la textura.", SDL_GetError());
 
-    Salida s = { .u = p, .sonar = s_sonar, .callar = s_callar, .suena = s_suena, .texto = s_texto, .texto_listo = s_listo, .texto_completar = s_completar, .ventana = s_ventana, .ventana_aspecto = s_aspecto, .ventana_pos = s_pos,
-        .fuente = s_fuente, .ruby = s_ruby, .hipervinculo = s_enlace, .sangria = s_sangria, .seleccion_abrir = s_elegir, .seleccion_elegida = s_elegida, .creditos_abrir = s_creditos, .video_abrir = s_video,
-        .pantalla_activa = s_activa, .pantalla_titulo = s_titulo, .pantalla_extra = s_extra, .trans_capturar = pantalla_trans_capturar, .trans_nivel = pantalla_trans_nivel };
+    Salida s = { .sonar = s_sonar, .callar = s_callar, .suena = s_suena, .creditos_abrir = s_creditos, .video_abrir = s_video, .pantalla_activa = s_activa, .pantalla_titulo = s_titulo, .pantalla_extra = s_extra };
+    pantalla_conectar(&p->pant, &s); s.u = p; s.texto = s_texto; s.texto_listo = s_listo; s.texto_completar = s_completar;       /* pant es lo primero de Programa: el mismo puntero sirve para los dos */
     if (!mezcla_abrir(&p->z, p->hd, cd) || !motor_abrir(&p->m, guion, &s)) return fallo("No se encontraron los datos del juego.", p->juego);
     p->m.cfg.rueda_avanza = p->m.cfg.voz_sigue = true;           /* 0x46d000 */
     if (!pantalla_abrir(&p->pant, p->hd, &p->m.azar) || !motor_empezar(&p->m, escena)) return fallo("No se pudo empezar.", "");
+    ventana_motor(&p->pant.ven, &p->m); if (!poner_fuente(p, fuente)) cartel(p, "Falta la fuente: --fuente msgothic.ttc");
     p->foto_esc = -1; char r[600]; ruta_de(p, r, "sistema.xrt"); if (bloque_leer(&p->paso, r)) sistema_poner(&p->m, &p->z, &p->paso);
     if (seguir && !cargar(p, "al_salir.xrt")) cartel(p, "No hay partida para seguir");
     if (!prueba) {

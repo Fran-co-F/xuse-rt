@@ -1,7 +1,7 @@
 # xuse-rt
 
 Reimplementación en C11 del motor Xuse de **最果てのイマ COMPLETE** (2015). Hoy tiene los lectores de archivos y el
-intérprete de guiones, el dibujo de capas y filtros, el sonido, los videos y un programa con ventana, todavía sin texto ni menús. Requiere zlib; el programa, además, SDL3 y vorbisfile. Necesita los datos del juego original, que no están acá.
+intérprete de guiones, el dibujo (capas, filtros, texto y ventana de diálogo), el sonido, los videos y un programa con ventana, todavía sin título ni menús. Requiere zlib; el programa, además, SDL3, vorbisfile y FreeType, y la fuente `msgothic.ttc`. Necesita los datos del juego original, que no están acá.
 
 ## Módulos (`src/`)
 
@@ -16,8 +16,9 @@ intérprete de guiones, el dibujo de capas y filtros, el sonido, los videos y un
 - `src/imagen.[ch]`, `png.[ch]`: imagen por número y decodificador PNG (usa zlib).
 - `src/guion.c`, `tareas.c`, `interp.c`, `ops_*.c`: intérprete. Ver `docs/ESPEC.md` y `docs/opcodes.md`.
 
+- `src/letra.[ch]`, `texto.[ch]`, `ventana.[ch]`: letras, armado del texto, ventana de diálogo, enlaces y elecciones.
 - `src/mezcla.[ch]`: mezclador de música, efectos y voces. `src/partida.[ch]`: guardar y cargar.
-- `programa/`: el juego con ventana (`make programa`, `./xuse-rt /ruta/al/iso`). Teclas y estado, en la sección 9 de `docs/ESPEC.md`.
+- `programa/`: el juego con ventana (`make programa`, `./xuse-rt --fuente msgothic.ttc /ruta/al/iso`). Teclas y estado, en la sección 11 de `docs/ESPEC.md`.
 
 ## Herramientas (`tools/`)
 
