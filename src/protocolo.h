@@ -15,5 +15,5 @@ int ws_cuadro(uint8_t *b, size_t n, size_t tope, int *op, size_t *ini, size_t *l
 
 size_t js_cadena(char *o, size_t cap, const char *s);            /* con comillas y escapes; si no entra, corta en una letra entera */
 bool js_texto(const char *json, const char *clave, char *o, size_t cap);     /* clave del objeto de afuera; o queda "" si no esta */
-long js_numero(const char *json, const char *clave, long def);
+long long js_numero(const char *json, const char *clave, long long def);         /* no long: en Windows es de 32 bits, y un ref puede ser una hora en milisegundos */
 #endif

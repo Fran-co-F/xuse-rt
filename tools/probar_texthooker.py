@@ -100,10 +100,11 @@ def distintos(ruta_png, xrgb):
     return sum(a != b for a, b in zip(zip(p[::3], p[1::3], p[2::3]), zip(q[2::4], q[1::4], q[::4])))
 
 # ---------- correr el juego ----------
+# SIN_RUNTIME: con xuse-rt.exe, porque en Windows no hay XDG_RUNTIME_DIR y los archivos van a la carpeta de datos
 def correr(args, datos=None, clientes=2, puerto=None):
     c = datos or tempfile.mkdtemp(dir=RAIZ); rt = os.path.join(c, 'rt'); os.makedirs(rt, exist_ok=True); puerto = puerto or puerto_libre()
     e = {k: v for k, v in os.environ.items() if k not in ('DISPLAY', 'WAYLAND_DISPLAY')}; e.update(XDG_RUNTIME_DIR=rt, XUSE_CLIENTES=str(clientes), SDL_AUDIO_DRIVER='dummy')
-    p = subprocess.Popen([EXE, '--datos', c, '--texthooker', str(puerto), *args, JUEGO], env=e, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True); p.err = []; p.sal = []; p.datos = c; p.puerto = puerto; p.rt = rt; p.fin = threading.Event()
+    p = subprocess.Popen([EXE, '--datos', c, '--texthooker', str(puerto), *args, JUEGO], env=e, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True); p.err = []; p.sal = []; p.datos = c; p.puerto = puerto; p.rt = rt; p.propia = c + '/tmp' if 'SIN_RUNTIME' in os.environ else rt + '/xuse-rt'; p.fin = threading.Event()
     def lee(f, l):
         for x in f:
             l.append(x)
@@ -111,7 +112,7 @@ def correr(args, datos=None, clientes=2, puerto=None):
         if l is p.sal: p.fin.set()
     p.hilos = [threading.Thread(target=lee, args=a, daemon=True) for a in ((p.stdout, p.sal), (p.stderr, p.err))]; [h.start() for h in p.hilos]; return p
 def cerrar(p):
-    r = p.wait(180); [h.join() for h in p.hilos]; p.hay_carpeta = os.path.exists(p.rt + '/xuse-rt')
+    r = p.wait(180); [h.join() for h in p.hilos]; p.hay_carpeta = os.path.exists(p.propia)
     for f in os.listdir(p.datos):                                # /tmp suele ser memoria
         if f.endswith('.xrgb'): os.remove(os.path.join(p.datos, f))
     return r
@@ -164,7 +165,7 @@ def seccion0():
     ver('las mismas lineas en los dos canales y en el juego', n > 20 and [x['texto'] for x in j.lineas] == a.t and fnv(a.t) == suma, f'{n} lineas, suma {suma}')
     ver('sin saltos, controles ni sangria', all(t == t.strip(' \u3000') and not re.search(r'[\x00-\x1f\ufffd]', t) for t in a.t)); ver('numeradas de a una', all(seguidos(n, [x['n'] for x in j.lineas]))); contrastar(p, j.lineas)
     fotos = [os.path.join(p.datos, f'f{i}.xrgb') for i in range(150)]
-    o = j.pedir(pedir='captura'); d = distintos(o['ruta'], fotos[-1]); ver('captura: la pantalla de ahora', o['tipo'] == 'captura' and (o['ancho'], o['alto']) == (800, 600) and d == 0, f'{d} pixeles distintos'); ver('en la carpeta propia', o['ruta'].startswith(p.rt + '/xuse-rt/'))
+    o = j.pedir(pedir='captura'); d = distintos(o['ruta'], fotos[-1]); ver('captura: la pantalla de ahora', o['tipo'] == 'captura' and (o['ancho'], o['alto']) == (800, 600) and d == 0, f'{d} pixeles distintos'); ver('en la carpeta propia', o['ruta'].startswith(p.propia + '/'))
     con = [x for x in j.lineas if x['voz'] > 0]; bien = 0
     for x in con[:12]:
         o = j.pedir(pedir='voz', id=x['voz']); d = open(o['ruta'], 'rb').read(); can, hz = struct.unpack_from('<HI', d, 22); k = (x['voz'] - 1) % 100000; f = open(f'{JUEGO}/CD/bv{k >> 8:04d}.xsa', 'rb'); f.seek((k & 255) * 16 + 4); tam, ini = struct.unpack('<II', f.read(8)); f.seek(ini)
@@ -185,7 +186,7 @@ def seccion0():
     j2.mandar(b'abc', op=9); ver('ping', j2.leer() == {'tipo': 10, 'datos': b'abc'}); j2.mandar(struct.pack('>H', 1000), op=8); ver('cierre', j2.leer() == {'tipo': 8, 'datos': struct.pack('>H', 1000)})
     try: socket.create_connection(('127.0.0.2', p.puerto), 1).close(); solo = False
     except OSError: solo = True
-    ver('solo escucha en 127.0.0.1', solo); voces = len([f for f in os.listdir(p.rt + '/xuse-rt') if 'voz' in f]); ver('archivos temporales con tope', len(os.listdir(p.rt + '/xuse-rt')) <= 40, f'{voces} voces, {len(os.listdir(p.rt + "/xuse-rt")) - voces} capturas')
+    ver('solo escucha en 127.0.0.1', solo); voces = len([f for f in os.listdir(p.propia) if 'voz' in f]); ver('archivos temporales con tope', len(os.listdir(p.propia)) <= 40, f'{voces} voces, {len(os.listdir(p.propia)) - voces} capturas')
     j.cerrar(); j2.cerrar(); a.w.cerrar(); ver('termina bien', cerrar(p) == 0 and asan(p))
 
 def seccion1():
@@ -263,7 +264,9 @@ def seccion5():
         while n < 400000: w.s.sendall(m); n += 500
         corta = False
     except OSError as e: corta = not isinstance(e, TimeoutError)
-    ver('pide y no lee', corta, f'cortado despues de {n} pedidos'); mudo.settimeout(15)
+    if not corta and 'SIN_RUNTIME' in os.environ: print('  ---  pide y no lee: sin medir. closesocket termina bien, pero Wine 11 deja viva la conexion mientras tenga algo sin entregar')
+    else: ver('pide y no lee', corta, f'cortado despues de {n} pedidos')
+    mudo.settimeout(15)
     try: ver('no saluda', mudo.recv(1) == b'', f'cortado a los {time.time() - t0:.1f} s')
     except OSError as e: ver('no saluda', isinstance(e, ConnectionResetError))
     n, suma = hasta_el_final(p, j); ver('el otro cliente ni se entera', fnv([x['texto'] for x in j.lineas]) == suma, f'{n} lineas'); w.s.close(); j.cerrar(); ver('termina bien', cerrar(p) == 0 and asan(p))

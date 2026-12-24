@@ -56,7 +56,7 @@ void texthooker_linea(const TxLinea *l) {
 }
 
 /* ---------- clientes ---------- */
-static void cerrar(Cliente *c) { if (c->listo) SDL_AddAtomicInt(&n_clientes, -1); red_cerrar(c->s); free(c->ent); free(c->sal); memset(c, 0, sizeof *c); c->s = -1; }
+static void cerrar(Cliente *c) { if (c->listo) SDL_AddAtomicInt(&n_clientes, -1); if (c->sal_n) red_cortar(c->s); else red_cerrar(c->s); free(c->ent); free(c->sal); memset(c, 0, sizeof *c); c->s = -1; }
 static void vaciar(Cliente *c) {
     size_t o = 0; while (o < c->sal_n) { long r = red_enviar(c->s, c->sal + o, c->sal_n - o); if (r < 0) { cerrar(c); return; } if (!r) break; o += (size_t)r; }
     if (o) { memmove(c->sal, c->sal + o, c->sal_n - o); c->sal_n -= o; }
@@ -72,7 +72,10 @@ static void mandar(Cliente *c, int op, const char *s, size_t n) { uint8_t h[10];
 static void mandar_texto(Cliente *c, const char *s) { mandar(c, WS_TEXTO, s, strlen(s)); }
 
 /* ---------- pedidos del canal /ccrt ---------- */
-static bool grabar_captura(const uint8_t *rgb, int w, int h, char *ruta, size_t cap) { snprintf(ruta, cap, "%sxuse-captura-%d.png", dir, cap_sig); if (!png_grabar(ruta, rgb, w, h)) return false; cap_sig = (cap_sig + 1) % CAPTURAS; return true; }
+static bool grabar_captura(const uint8_t *rgb, int w, int h, char *ruta, size_t cap) {
+    for (int i = 0; i < CAPTURAS; i++) { snprintf(ruta, cap, "%sxuse-captura-%d.png", dir, cap_sig); cap_sig = (cap_sig + 1) % CAPTURAS; if (png_grabar(ruta, rgb, w, h)) return true; }       /* en Windows no se puede pisar la que un cliente todavia tiene abierta */
+    return false;
+}
 static bool captura_actual(char *ruta, size_t cap, int *w, int *h) {
     uint8_t *rgb = NULL; uint64_t tope = SDL_GetTicks() + 1000;
     SDL_LockMutex(candado); foto_lista = false; SDL_SetAtomicInt(&pide_foto, 1);
@@ -84,10 +87,10 @@ static bool captura_actual(char *ruta, size_t cap, int *w, int *h) {
     }
     SDL_UnlockMutex(candado); bool ok = rgb && grabar_captura(rgb, *w, *h, ruta, cap); free(rgb); return ok;
 }
-static bool grabar_voz(long id, char *ruta, size_t cap) {
+static bool grabar_voz(long long id, char *ruta, size_t cap) {
     int16_t *pcm; size_t n; int can, hz; char r[700];
     if (id < 1 || id > 0x7fffffff) return false;
-    snprintf(ruta, cap, "%sxuse-voz-%ld.wav", dir, id);
+    snprintf(ruta, cap, "%sxuse-voz-%lld.wav", dir, id);
     for (int i = 0; i < VOCES; i++) if (voces[i] == id && SDL_GetPathInfo(ruta, NULL)) return true;
     if (!mezcla_extraer(mez, CANAL_VOZ, (uint32_t)(id - 1) % 100000u + 1u, &pcm, &n, &can, &hz)) return false;        /* 0x41f080 */
     bool ok = wav_grabar(ruta, pcm, n, can, hz); free(pcm); if (!ok) return false;
@@ -95,16 +98,16 @@ static bool grabar_voz(long id, char *ruta, size_t cap) {
     voces[voz_sig] = (int32_t)id; voz_sig = (voz_sig + 1) % VOCES; return true;
 }
 static void atender(Cliente *c, const char *msg) {
-    static char r[MIN_TEXTO * 2 + 4096], t[MIN_TEXTO * 2 + 8]; char ruta[700], q[1500], q2[1500], pedir[32], eco[40] = ""; int w = 0, h = 0; long ref = js_numero(msg, "ref", -1);
-    if (ref >= 0) snprintf(eco, sizeof eco, ",\"ref\":%ld", ref);
+    static char r[MIN_TEXTO * 2 + 4096], t[MIN_TEXTO * 2 + 8]; char ruta[700], q[1500], q2[1500], pedir[32], eco[40] = ""; int w = 0, h = 0; long long ref = js_numero(msg, "ref", -1);
+    if (ref >= 0) snprintf(eco, sizeof eco, ",\"ref\":%lld", ref);
     js_texto(msg, "pedir", pedir, sizeof pedir);
     if (!strcmp(pedir, "captura")) {
         if (captura_actual(ruta, sizeof ruta, &w, &h)) { js_cadena(q, sizeof q, ruta); snprintf(r, sizeof r, "{\"tipo\":\"captura\",\"ruta\":%s,\"ancho\":%d,\"alto\":%d%s}", q, w, h, eco); }
         else snprintf(r, sizeof r, "{\"tipo\":\"error\",\"pedido\":\"captura\"%s}", eco);
     } else if (!strcmp(pedir, "voz")) {
-        long id = js_numero(msg, "id", -1);
-        if (grabar_voz(id, ruta, sizeof ruta)) { js_cadena(q, sizeof q, ruta); snprintf(r, sizeof r, "{\"tipo\":\"voz\",\"id\":%ld,\"ruta\":%s%s}", id, q, eco); }
-        else snprintf(r, sizeof r, "{\"tipo\":\"error\",\"pedido\":\"voz\",\"id\":%ld%s}", id, eco);
+        long long id = js_numero(msg, "id", -1);
+        if (grabar_voz(id, ruta, sizeof ruta)) { js_cadena(q, sizeof q, ruta); snprintf(r, sizeof r, "{\"tipo\":\"voz\",\"id\":%lld,\"ruta\":%s%s}", id, q, eco); }
+        else snprintf(r, sizeof r, "{\"tipo\":\"error\",\"pedido\":\"voz\",\"id\":%lld%s}", id, eco);
     } else if (!strcmp(pedir, "linea")) {
         SDL_LockMutex(candado);
         if (ultima && *eco) snprintf(r, sizeof r, "%.*s%s}", (int)strlen(ultima) - 1, ultima, eco);

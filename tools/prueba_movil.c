@@ -14,8 +14,9 @@ enum { TEL_W = 1200, TEL_H = 540 };
 
 /* ---------- dedos ---------- */
 static bool cuadros(Programa *p, int n) { while (n-- > 0) { if (!eventos(p)) return false; if (vuelta(p, MS_CUADRO) != R_CUADRO) { if (!termino++) VER(!"el programa termino"); return false; } } return true; }
+/* .padding: desde GCC 15, { 0 } en una union solo limpia su primer campo */
 static void dedo(uint32_t tipo, uint64_t id, float x, float y) {
-    SDL_Event e = { 0 }; float k = TEL_H / 600.f; e.type = tipo; e.tfinger.touchID = 1; e.tfinger.fingerID = id; e.tfinger.pressure = 1;
+    SDL_Event e = { .padding = { 0 } }; float k = TEL_H / 600.f; e.type = tipo; e.tfinger.touchID = 1; e.tfinger.fingerID = id; e.tfinger.pressure = 1;
     e.tfinger.x = ((TEL_W - 800 * k) / 2 + x * k) / TEL_W; e.tfinger.y = y * k / TEL_H; SDL_PushEvent(&e);
 }
 #define BAJA(id, x, y) dedo(SDL_EVENT_FINGER_DOWN, id, (float)(x), (float)(y))
@@ -24,8 +25,8 @@ static void dedo(uint32_t tipo, uint64_t id, float x, float y) {
 static void tocar(Programa *p, int x, int y) { BAJA(1, x, y); cuadros(p, 1); SUBE(1, x, y); cuadros(p, 4); }
 static void deslizar(Programa *p, int x, int y, int x1, int y1) { BAJA(1, x, y); for (int i = 1; i <= 10; i++) { MUEVE(1, x + (x1 - x) * i / 10, y + (y1 - y) * i / 10); cuadros(p, 1); } SUBE(1, x1, y1); cuadros(p, 4); }
 static void mantener(Programa *p, int x, int y) { BAJA(1, x, y); cuadros(p, 1); SDL_Delay(GES_MS_MENU + 40); cuadros(p, 2); SUBE(1, x, y); cuadros(p, 3); }
-static void tecla_de(Programa *p, SDL_Keycode k) { SDL_Event e = { 0 }; e.type = SDL_EVENT_KEY_DOWN; e.key.key = k; e.key.down = true; SDL_PushEvent(&e); cuadros(p, 1); e.type = SDL_EVENT_KEY_UP; e.key.down = false; SDL_PushEvent(&e); cuadros(p, 1); }
-static void evento(uint32_t tipo) { SDL_Event e = { 0 }; e.type = tipo; SDL_PushEvent(&e); }
+static void tecla_de(Programa *p, SDL_Keycode k) { SDL_Event e = { .padding = { 0 } }; e.type = SDL_EVENT_KEY_DOWN; e.key.key = k; e.key.down = true; SDL_PushEvent(&e); cuadros(p, 1); e.type = SDL_EVENT_KEY_UP; e.key.down = false; SDL_PushEvent(&e); cuadros(p, 1); }
+static void evento(uint32_t tipo) { SDL_Event e = { .padding = { 0 } }; e.type = tipo; SDL_PushEvent(&e); }
 static bool existe(const Programa *p, const char *n) { char r[600]; ruta_de(p, r, n); return SDL_GetPathInfo(r, NULL); }
 static bool en(const Programa *p, int pant) { return p->pausa.pausado && p->pausa.pantalla == pant; }
 
@@ -111,7 +112,7 @@ static void guardar_con_dedos(Programa *p) {                     /* guardar desd
     b = &g->btn_accion; tocar(p, b->x + b->w / 2, b->y + b->h / 2); cuadros(p, 10); VER(g->com_activo && p->text_input_on && SDL_TextInputActive(p->ven));
     SDL_Rect a = { 0 }; VER(SDL_GetTextInputArea(p->ven, &a, NULL) && a.y > 200 && a.y + a.h <= 330 && a.w > 300);
     SDL_StopTextInput(p->ven); tocar(p, 400, 300); VER(SDL_TextInputActive(p->ven));                          /* cerrado con Atras: tocar el renglon lo trae */
-    SDL_Event e = { 0 }; e.type = SDL_EVENT_TEXT_INPUT; e.text.text = "abc"; SDL_PushEvent(&e); cuadros(p, 1); VER(!strcmp(g->com_buf, "abc"));
+    SDL_Event e = { .padding = { 0 } }; e.type = SDL_EVENT_TEXT_INPUT; e.text.text = "abc"; SDL_PushEvent(&e); cuadros(p, 1); VER(!strcmp(g->com_buf, "abc"));
     b = &g->com_btn[0]; tocar(p, b->x + b->w / 2, b->y + b->h / 2); cuadros(p, 60); VER(!g->com_activo && !p->text_input_on && SDL_GetPathInfo(r, NULL));
     tecla_de(p, SDLK_AC_BACK); tecla_de(p, SDLK_AC_BACK); hasta_esperar(p); VER(p->m.pc == pc && !g->activo); SDL_RemovePath(r);
 }

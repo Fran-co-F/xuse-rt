@@ -267,5 +267,8 @@ clean:
 
 .PHONY: probar_mods probar_mods_asan probar_opciones probar_opciones_asan all programa probar_programa probar_mineria comparar fotos test asan clean
 
+# Windows (docs/windows.md): make windows, make probar_windows
+include win/win.mk
+
 # Android (docs/android.md): make android, make probar_bionic
 include android/android.mk

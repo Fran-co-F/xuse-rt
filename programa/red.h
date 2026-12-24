@@ -10,5 +10,6 @@ long red_recibir(Red s, void *b, size_t n);                      /* bytes; 0 si 
 long red_enviar(Red s, const void *b, size_t n);                 /* bytes que entraron (0 si el sistema no toma mas); -1 error */
 void red_esperar(const Red *s, const bool *escribir, int n, int ms);         /* hasta que pase algo en alguno, o ms */
 void red_cerrar(Red s);
+void red_cortar(Red s);                                          /* sin esperar a que el otro lea lo que falta */
 const char *red_error(void);
 #endif

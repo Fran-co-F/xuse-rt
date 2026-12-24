@@ -16,7 +16,7 @@ Modulo *mod_tomar(Motor *m, uint32_t capa, uint32_t num, uint8_t tipo) {
     if (d) { mods_quitar(m, capa); d = NULL; }           /* uno de otro tipo: el original vacia la capa entera */
     for (int i = 0; !d && i < N_MODS; i++) if (!m->est.mods[i].tipo) d = &m->est.mods[i];
     if (!d) { aviso("sin lugar para otro modulo (capa %u, tipo %x)", capa, tipo); return NULL; }
-    *d = (Modulo){ .capa = capa, .num = num, .tipo = tipo }; return d;
+    memset(d, 0, sizeof *d); d->capa = capa; d->num = num; d->tipo = tipo; return d;          /* con un inicializador, desde GCC 15 la union puede quedar con basura */
 }
 void mod_quitar(Motor *m, uint32_t capa, uint32_t num) { Modulo *d = mod_ver(m, capa, num); if (d) d->tipo = 0; }
 void mods_quitar(Motor *m, uint32_t capa) { for (int i = 0; i < N_MODS; i++) if (m->est.mods[i].capa == capa) m->est.mods[i].tipo = 0; }

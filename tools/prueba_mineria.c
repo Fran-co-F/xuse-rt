@@ -59,7 +59,7 @@ static void registro(void) {
 static void json(void) {
     char o[64]; const char *j = "{ \"antes\" : \"texto\", \"n\":[1,{\"texto\":\"no\"},\"]\"], \"texto\":\"a\\\"\\\\\\/\\u3042\\ud83d\\ude00\\n\", \"ref\": -12,\"si\":true}";
     VER(js_texto(j, "texto", o, sizeof o) && !strcmp(o, "a\"\\/\xe3\x81\x82\xf0\x9f\x98\x80\n")); VER(js_texto(j, "antes", o, sizeof o) && !strcmp(o, "texto"));
-    VER(js_numero(j, "ref", 5) == -12 && js_numero(j, "si", 0) == 1 && js_numero(j, "nada", 5) == 5 && js_numero(j, "antes", 5) == 5); VER(!js_texto(j, "ref", o, sizeof o) && !o[0]);
+    VER(js_numero(j, "ref", 5) == -12 && js_numero(j, "si", 0) == 1 && js_numero(j, "nada", 5) == 5 && js_numero(j, "antes", 5) == 5 && js_numero("{\"ref\":1766592000123}", "ref", 5) == 1766592000123LL); VER(!js_texto(j, "ref", o, sizeof o) && !o[0]);
     VER(js_texto("{\"a\":\"\\u3042\\u3044\"}", "a", o, 6) && !strcmp(o, "\xe3\x81\x82"));     /* corta en una letra entera */
     static const char *const MALOS[] = { "", "{", "[]", "{\"a\"", "{\"a\":", "{\"a\":\"", "{\"a\":\"\\", "{\"a\":\"\\u12", "{\"a\":\"\\x\"}", "{\"b\":[[[", "{\"b\":\"\\u", "{\"b\":1,", "nada" };
     for (size_t i = 0; i < sizeof MALOS / sizeof *MALOS; i++) VER(!js_texto(MALOS[i], "a", o, sizeof o) && !o[0]);
