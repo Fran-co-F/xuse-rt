@@ -55,7 +55,7 @@ class R:
             if g.ctl('manual') and g.ctl('parado'):
                 self.enlaces(); self.leer(); g.ctl('x', 400); g.ctl('y', 120); g.ctl('previa', 0); g.ctl('parado', 0); g.ctl('manual', 0)
             if self.accion == 0x472bd0:                    # la eleccion: el clic corriente cae afuera de las opciones
-                g.a_mano(); g.ctl('parado', 0); g.esperar()
+                g.a_mano(); g.ctl('parado', 0); g.esperar(); g.paso(150, 0, 400, 120)     # las opciones tardan en aparecer
                 for y in (a.eleccion, *range(200, 500, 20)):
                     g.paso(4, 0, 400, y); g.paso(4, 1, 400, y); g.paso(40, 0, 400, y)
                     if self.accion != 0x472bd0: break

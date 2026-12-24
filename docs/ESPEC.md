@@ -14,9 +14,10 @@ Lo marcado **(pendiente)** no está resuelto: hay que mirarlo en el exe, no supo
 | Números de fondo, bustup, voz, SE y BGM | todos existen en los archivos (`verif_refs.py`) |
 | Esqueleto: instrucciones implementadas, una por una | 80.269 ejecutadas, 0 fallas, con ASan/UBSan |
 
-**Contra el original en marcha** (`tools/comparar`, 50 trazas, 23-12-2026): 17.071 ops de las 47 implementadas, 107.170 llamadas, 0 diferencias en
-valor devuelto, cuadros que tarda, PC, pila, skip/auto/corte, transición viva, capas (id, imagen, x, y, orden, mezcla) y variables.
-No se compara todavía: sonido, cuánto tarda en escribirse el texto (se toma de la traza), los parámetros de los filtros, skip y auto encendidos.
+**Contra el original en marcha** (`tools/comparar`, 24-12-2026): el guion entero, instrucción por instrucción, con clic seguido, con pausas, con skip y con Ctrl; 0 diferencias en
+valor devuelto, cuadros que tarda, PC, pila, skip/corte, transición viva, capas (id, imagen, x, y, orden, mezcla) y variables. Se vieron los 84 saltos condicionales por los dos lados
+y las dos opciones de la elección. Cómo se graba y qué números da: `tools/comparar/README.md`.
+No se compara todavía: sonido, cuánto tarda en escribirse el texto (se toma de la traza), los parámetros de los filtros y el automático encendido.
 El dibujo se compara aparte, píxel por píxel, con las capas leídas del original: sección 4.
 
 ## 1. Archivos de CDFiles
