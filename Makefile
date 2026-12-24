@@ -124,8 +124,8 @@ build/asan/prueba_ui: $(ASAN_MOTOR_OBJ) tools/prueba_ui.c $(PANT_HDR) $(PANT) $(
 	$(CC) $(ASAN_FLAGS) $(FT_CFLAGS) -o $@ tools/prueba_ui.c $(PANT) $(PANTALLAS) src/partida.c $(ASAN_MOTOR_OBJ) $(FT_LIBS) -lz -lm
 
 # El programa con ventana: necesita SDL3 y vorbisfile. Aparte de `all` para que el resto compile sin ellos.
-PROG = programa/main.c programa/video.c src/mezcla.c src/partida.c $(PANTALLAS)
-PROG_HDR = programa/video.h src/mezcla.h src/partida.h src/pantalla.h $(PANTALLAS_HDR) terceros/pl_mpeg.h
+PROG = $(addprefix programa/,main.c conexion.c cuadro.c inicio.c lectura.c menu.c modales.c partidas.c pruebas.c ventana_sdl.c video.c) src/mezcla.c src/partida.c $(PANTALLAS)
+PROG_HDR = programa/programa.h programa/video.h src/mezcla.h src/partida.h src/pantalla.h $(PANTALLAS_HDR) terceros/pl_mpeg.h
 PROG_LIBS = $(FT_CFLAGS) $(shell pkg-config --cflags --libs sdl3 vorbisfile) $(FT_LIBS) -lz -lm
 programa: xuse-rt
 xuse-rt: $(PROG) $(PROG_HDR) $(MOTOR_OBJ) $(PANT) $(PANT_HDR) $(DIBUJO_HDR) $(MOTOR_HDR)

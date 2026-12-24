@@ -1,0 +1,55 @@
+/* conexion.c - lo que el interprete le pide al programa: sonido, texto, videos y pantallas (Salida). */
+#include "programa.h"
+
+void SDLCALL pedir_audio(void *u, SDL_AudioStream *s, int falta, int total) {
+    (void)total; float b[2048]; Programa *p = u;
+    while (falta > 0) { int n = falta > (int)sizeof b ? (int)sizeof b : (falta + 7) & ~7; mezcla_sacar(&p->z, b, (size_t)n / 8); SDL_PutAudioStreamData(s, b, n); falta -= n; }
+}
+void trabar(void *u, bool c) { SDL_AudioStream *s = ((Programa *)u)->audio; if (!s) return; if (c) SDL_LockAudioStream(s); else SDL_UnlockAudioStream(s); }
+void s_sonar(void *u, int canal, uint32_t n, uint32_t ms, bool rep) { Programa *p = u; if (!mezcla_sonar(&p->z, canal, n, ms, rep)) { p->voces_mal++; aviso("canal %d, sonido %u: no se pudo abrir", canal, n); } }
+void s_callar(void *u, int canal, uint32_t n, uint32_t ms) { mezcla_callar(&((Programa *)u)->z, canal, n, ms); }
+bool s_suena(void *u, int canal) { return mezcla_suena(&((Programa *)u)->z, canal); }
+void s_sys(void *u, int id) { mezcla_sistema(&((Programa *)u)->z, id); }
+
+/* ---------- texto: lo dibuja ventana.c; aca solo se cuenta para el modo automatico ---------- */
+void s_texto(void *u, const RegTexto *t) {
+    Programa *p = u;
+    ventana_cb_texto(&p->pant.ven, t);
+    uint32_t voz = t->voz ? t->voz : (p->m.skip ? p->m.est.texto.voz : 0u);
+    historial_agregar(&p->hist, t, voz);
+    p->textos++; p->texto_bytes += (uint32_t)(t->tam > 4 * (size_t)t->n ? t->tam - 4 * (size_t)t->n : 0); p->auto_armado = false;
+}
+void s_completar(void *u) { Programa *p = u; ventana_cb_texto_completar(&p->pant.ven); p->auto_armado = true; p->auto_falta = 0; }
+/* con auto, el texto recien esta listo cuando paso la espera y callo la voz (0x4770bc: 50 ms por cada dos bytes mas 2500; 0x40aae0) */
+bool s_listo(void *u) {
+    Programa *p = u; if (!ventana_cb_texto_listo(&p->pant.ven)) return false;
+    if (!p->m.autom || p->m.skip) { p->texto_bytes = 0; return true; }
+    if (!p->auto_armado) { p->auto_armado = true; p->auto_falta = p->opc.auto_base + p->texto_bytes / 2 * p->opc.auto_letra; }
+    if (p->auto_falta || mezcla_suena(&p->z, CANAL_VOZ)) { p->auto_falta -= p->m.dt < p->auto_falta ? p->m.dt : p->auto_falta; return false; }
+    p->auto_armado = false; p->texto_bytes = 0; return true;
+}
+
+/* ---------- pantallas externas ---------- */
+void s_creditos(void *u, int32_t t) {                     /* op 0x91 -> 0x454a60 */
+    Programa *p = u;
+    if (p->prueba) return;
+    if (pant_creditos_abrir(&p->p_creditos, p->hd, &p->exe, t) && p->p_creditos.bgm_id)
+        mezcla_sonar(&p->z, CANAL_BGM, p->p_creditos.bgm_id, 0, false);
+}
+void s_extra(void *u, uint8_t modo) {                     /* op 0x94 -> 0x46f150 -> 0x4524c0 */
+    Programa *p = u;
+    if (modo == 1u) {
+        p->en_titulo = true;
+        p->volver_titulo = false;
+        mezcla_sonar(&p->z, CANAL_BGM, TITULO_BGM, 1000, true);
+        pant_extra_abrir(&p->p_extra, &p->ui, &p->m, EXTRA_ESCENAS, p->rm_char_volver, true);
+    }
+}
+void s_titulo(void *u) { ((Programa *)u)->volver_titulo = true; } /* 0x459320 (op 0x96) */
+void s_video(void *u, uint16_t id, bool cortable) {        /* 0x408ed0 */
+    Programa *p = u; char r[600]; snprintf(r, sizeof r, "%s/mv%04u.bin", p->hd, id); video_cerrar(&p->vid);
+    if (!video_abrir(&p->vid, r, !p->prueba)) { aviso("video %u: no se pudo abrir", id); return; }
+    p->en_video = true; p->video_cortable = cortable; p->video_visto = false; if (p->tex_vid) SDL_DestroyTexture(p->tex_vid);
+    p->tex_vid = SDL_CreateTexture(p->ren, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, p->vid.w, p->vid.h);
+}
+bool s_activa(void *u) { Programa *p = u; return p->en_video || p->p_creditos.activo; }

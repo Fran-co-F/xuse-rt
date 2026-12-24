@@ -360,7 +360,7 @@ Durante las esperas del jugador (`0x476780` `esperar_brn`, `0x476d20` `esperar_p
 
 ## 11. El programa (`programa/`)
 
-`main.c` pone la ventana, la entrada, el sonido y las partidas alrededor del intérprete, con SDL3. `make programa`; `./xuse-rt CARPETA`, la que tiene `HD/` y `CD/`.
+`programa/` pone la ventana, la entrada, el sonido y las partidas alrededor del intérprete, con SDL3; `programa.h` dice qué hay en cada archivo. `make programa`; `./xuse-rt CARPETA`, la que tiene `HD/` y `CD/`.
 - Clic, Enter o rueda abajo avanzan; Ctrl salta mientras se lo aprieta; S skip, A auto; F5 guarda y F9 carga la partida rápida; F11 o Alt+Enter, pantalla completa.
   Al salir guarda `al_salir.xrt`; `--seguir` arranca desde ahí.
 - **Partidas** (`src/partida.c`): formato propio. Se toma una foto al empezar cada página, con `texto.banderas == 0`, y al cargar esa página se ejecuta de nuevo. El original guarda

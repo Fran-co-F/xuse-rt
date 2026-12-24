@@ -14,7 +14,7 @@ while arg[0].startswith('-'):
     elif o == '-n': repetir = False
 base, ents = arg[0], arg[1:]
 O = os.environ['XUSE_OG_DIR']; libres = queue.Queue()
-for k in range(8):
+for k in map(int, os.environ.get('XUSE_OG_COPIAS', '0 1 2 3 4 5 6 7').split()):      # para que dos par.py a la vez no usen la misma copia
     d = O + (str(k) if k else '')
     if os.path.isdir(d + '/pfx'): libres.put(d)
 def correr(e):

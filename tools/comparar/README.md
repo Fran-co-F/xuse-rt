@@ -12,7 +12,8 @@ El original corre sin ventana, se graba lo que hace la tarea del guion y nuestro
 - `comparar_traza` iguala el estado tras cada op, así un error no arrastra a las siguientes. Las ops en `NULL` copian el estado del original
   ("copiadas"); al implementarlas pasan solas a compararse.
 - Prefijo: copia del que tiene el juego instalado en `XUSE_OG_DIR/pfx`, con `Documents` como carpeta real y propia (`og.py` borra las
-  partidas que haya **ahí**) y sin unidades que apunten al home. `XUSE_OG_DIR1`, `2`... son copias para grabar en paralelo.
+  partidas que haya **ahí**) y sin unidades que apunten al home. `XUSE_OG_DIR1`, `2`... son copias para grabar en paralelo. Con
+  `XUSE_OG_COPIAS="2 3"` `par.py` usa solo esas.
 - No se compara con las trazas: sonido (ver `par.py`), velocidad de escritura del texto, parámetros de los filtros, skip y auto.
 
 ## Dibujo

@@ -1,0 +1,65 @@
+/* ventana_sdl.c - la ventana de verdad: eventos, imagen y fuente. */
+#include "programa.h"
+
+/* ---------- entrada (0x4adb90) ---------- */
+static uint32_t tecla(SDL_Keycode k) {
+    switch (k) {
+    case SDLK_UP: return E_ARRIBA; case SDLK_DOWN: return E_ABAJO; case SDLK_LEFT: return E_IZQ; case SDLK_RIGHT: return E_DER; case SDLK_PAGEUP: return 0x80; case SDLK_PAGEDOWN: return 0x100;
+    case SDLK_LALT: case SDLK_RALT: return 0x200; case SDLK_HOME: return 0x400; case SDLK_END: return 0x800; case SDLK_TAB: return 0x1000; case SDLK_SPACE: return 0x2000;
+    case SDLK_RETURN: case SDLK_KP_ENTER: return E_ENTER; case SDLK_ESCAPE: return E_ESC; case SDLK_LCTRL: case SDLK_RCTRL: return E_CTRL; case SDLK_S: return 0x20000; case SDLK_A: return 0x40000;
+    case SDLK_BACKSPACE: case SDLK_D: return 0x80000; case SDLK_O: return 0x100000; case SDLK_X: return 0x200000; case SDLK_C: return 0x400000; case SDLK_LSHIFT: case SDLK_RSHIFT: return 0x2000000;
+    case SDLK_B: return 0x4000000; case SDLK_N: return 0x8000000; case SDLK_V: return 0x10000000; default: return 0;
+    }
+}
+static uint32_t boton(uint8_t b) { return b == SDL_BUTTON_LEFT ? E_CLIC : b == SDL_BUTTON_RIGHT ? E_CLIC_DER : b == SDL_BUTTON_MIDDLE ? E_CLIC_MED : 0; }
+void cartel(Programa *p, const char *s) { snprintf(p->cartel, sizeof p->cartel, "%s", s); p->cartel_ms = 1500; }
+static char *realpath_de(const char *f) {                        /* para recordarla aunque la den relativa */
+    char *c = f[0] == '/' || f[0] == '\\' || (f[0] && f[1] == ':') ? NULL : SDL_GetCurrentDirectory(), *s = NULL; if (SDL_asprintf(&s, "%s%s", c ? c : "", f) < 0) s = SDL_strdup(f); SDL_free(c); return s;
+}
+/* la fuente pedida, o la de la ultima vez, o la de Windows */
+bool poner_fuente(Programa *p, const char *f) {
+    char r[600], g[600] = ""; ruta_de(p, r, "fuente.txt"); size_t n = 0; char *t;
+    if (f && *f) { if (!pantalla_fuente(&p->pant, f)) { aviso("no se pudo abrir la fuente %s", f); return false; } if (p->prueba) return true; char *l = realpath_de(f); SDL_SaveFile(r, l, strlen(l)); SDL_free(l); return true; }
+    if ((t = SDL_LoadFile(r, &n))) { snprintf(g, sizeof g, "%.599s", t); SDL_free(t); }
+    return (*g && pantalla_fuente(&p->pant, g)) || pantalla_fuente(&p->pant, "C:/Windows/Fonts/msgothic.ttc");
+}
+bool eventos(Programa *p) {
+    SDL_Event e; p->flanco = 0; p->rueda = 0;
+    while (SDL_PollEvent(&e)) {
+        SDL_ConvertEventToRenderCoordinates(p->ren, &e); uint32_t b;
+        switch (e.type) {
+        case SDL_EVENT_QUIT: return false;
+        case SDL_EVENT_WINDOW_FOCUS_LOST: p->input = 0; break;                        /* si no, Ctrl queda apretado al cambiar de ventana */
+        case SDL_EVENT_WINDOW_MOUSE_LEAVE: p->mx = p->my = -1; break;
+        case SDL_EVENT_MOUSE_MOTION: p->mx = e.motion.x; p->my = e.motion.y; break;
+        case SDL_EVENT_MOUSE_WHEEL: p->rueda += e.wheel.y > 0 ? 1 : e.wheel.y < 0 ? -1 : 0; break;
+        case SDL_EVENT_MOUSE_BUTTON_DOWN: b = boton(e.button.button); p->mx = e.button.x; p->my = e.button.y; p->input |= b; p->flanco |= b; break;
+        case SDL_EVENT_MOUSE_BUTTON_UP: p->input &= ~boton(e.button.button); break;
+        case SDL_EVENT_KEY_UP: p->input &= ~tecla(e.key.key); break;
+        case SDL_EVENT_TEXT_INPUT:
+            if (p->p_guardar.activo && p->p_guardar.com_activo)
+                pant_guardar_texto(&p->p_guardar, e.text.text, false);
+            break;
+        case SDL_EVENT_KEY_DOWN:
+            if (p->p_guardar.activo && p->p_guardar.com_activo && e.key.key == SDLK_BACKSPACE) {
+                pant_guardar_texto(&p->p_guardar, NULL, true);
+                break;
+            }
+            if (e.key.repeat) break;
+            if (e.key.key == SDLK_F11 || (e.key.key == SDLK_RETURN && e.key.mod & SDL_KMOD_ALT)) { SDL_SetWindowFullscreen(p->ven, !(SDL_GetWindowFlags(p->ven) & SDL_WINDOW_FULLSCREEN)); break; }
+            if (e.key.key == SDLK_F5) { if (en_juego_guardable(p)) cartel(p, guardar_rapida(p) ? "Guardado" : "No se pudo guardar"); break; }
+            if (e.key.key == SDLK_F9) { cartel(p, cargar(p, "rapida.xrt") ? "Cargado" : "No hay partida para cargar"); break; }
+            b = tecla(e.key.key); p->input |= b; p->flanco |= b; break;
+        default: break;
+        }
+    }
+    return true;
+}
+void mostrar(Programa *p) {
+    SDL_SetRenderDrawColor(p->ren, 0, 0, 0, 255); SDL_RenderClear(p->ren);
+    if (p->en_video) {
+        if (p->vid.nuevo && p->tex_vid) { SDL_UpdateTexture(p->tex_vid, NULL, p->vid.px, p->vid.w * 4); p->video_visto = true; }
+        if (p->video_visto) SDL_RenderTexture(p->ren, p->tex_vid, NULL, NULL);
+    } else { SDL_UpdateTexture(p->tex, NULL, p->pant.cuadro.px, PANT_W * 4); SDL_RenderTexture(p->ren, p->tex, NULL, NULL); }
+    if (p->cartel_ms) { SDL_SetRenderDrawColor(p->ren, 255, 255, 255, 255); SDL_RenderDebugText(p->ren, 8, 8, p->cartel); }
+}

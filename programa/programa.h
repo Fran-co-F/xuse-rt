@@ -1,0 +1,122 @@
+/* programa.h - lo que comparten los archivos de programa/: todo el estado en Programa y las funciones de cada uno. */
+#pragma once
+#include "../src/mezcla.h"
+#include "../src/ops.h"
+#include "../src/pant_guardar.h"
+#include "../src/pant_historial.h"
+#include "../src/pant_opciones.h"
+#include "../src/pant_entrada.h"
+#include "../src/pant_titulo.h"
+#include "../src/pant_extra.h"
+#include "../src/pant_capitulos.h"
+#include "../src/pant_ui.h"
+#include "../src/pantalla.h"
+#include "../src/partida.h"
+#include "video.h"
+#include <SDL3/SDL.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+enum { MS_CUADRO = 16, AUTO_BASE = 2500, AUTO_LETRA = 50 };      /* 0x4fb4e8[2]; 0x51ed3c; 0x51ed68 */
+typedef struct {
+    Pantalla pant;                                               /* primero: pantalla_trans_* reciben este puntero */
+    Motor m; Mezcla z; Video vid;
+    SDL_Window *ven; SDL_Renderer *ren; SDL_Texture *tex, *tex_vid; SDL_AudioStream *audio;
+    char juego[400], hd[420], datos[500];
+    bool en_video, video_cortable, video_visto;
+    uint32_t input, flanco; int rueda; float mx, my;             /* raton en coordenadas de 800x600 */
+    uint32_t auto_falta, texto_bytes; bool auto_armado;
+    long elegidas;
+    Bloque foto, paso; int foto_esc; uint32_t foto_pc, foto_suma; bool con_suma;           /* la ultima pagina que empezo */
+    UiComun ui; ExeDatos exe; UiPausa pausa; UiFundido fundido; PantGuardar p_guardar; PantOpciones p_opciones; PantHistorial p_hist; PantTitulo p_titulo; PantLogo p_logo; PantEntrada p_entrada; PantExtra p_extra; PantCreditos p_creditos; PantCapitulos p_cap;
+    CapHist caphist; AutoPila autopila;
+    int rm_char_volver, extra_char;      /* extra_char (+0x191c): lo comparten las pantallas de Extra */
+    uint32_t extra_bgm;                  /* +0x1924: la que suena en Extra */
+    int espera_titulo;
+    bool en_titulo, volver_titulo, cap_mantener_hist, text_input_on;
+    enum { INI_NADA, INI_LOGO, INI_PRIMERO, INI_ENTRADA, INI_VIDEO } inicio; /* 0x450a70 logo -> entrada -> video -> titulo */
+    uint64_t visitas;
+    Historial hist;
+    OpcionesJuego opc;
+    int ultima_ranura, ultima_guardada;
+    char cartel[64]; uint32_t cartel_ms;
+    bool prueba, sin_titulo; long textos, voces_mal;
+} Programa;
+extern Programa P;
+/* solo para la prueba: copia de todo lo que una partida tiene que devolver, sin pasar por la tabla de campos de partida.c */
+typedef struct { char nom[129]; Estado est, pila[MAX_SUBESCENAS]; uint32_t prof, azar, n_buc; int32_t vars[N_VAR_LOCAL], cap[3]; Bucle buc[MEZCLA_VOCES]; } Espejo;
+extern Espejo espejo[2];
+
+/* ---------- conexion.c ---------- */
+void SDLCALL pedir_audio(void *u, SDL_AudioStream *s, int falta, int total);
+void trabar(void *u, bool c);
+void s_sonar(void *u, int canal, uint32_t n, uint32_t ms, bool rep);
+void s_callar(void *u, int canal, uint32_t n, uint32_t ms);
+bool s_suena(void *u, int canal);
+void s_sys(void *u, int id);
+void s_texto(void *u, const RegTexto *t);
+void s_completar(void *u);
+bool s_listo(void *u);
+void s_creditos(void *u, int32_t t);
+void s_extra(void *u, uint8_t modo);
+void s_titulo(void *u);
+void s_video(void *u, uint16_t id, bool cortable);
+bool s_activa(void *u);
+/* ---------- partidas.c ---------- */
+void ruta_de(const Programa *p, char r[600], const char *nombre);
+bool guardar_sistema(Programa *p);
+bool guardar(Programa *p, const char *nombre);
+bool en_juego_guardable(const Programa *p);
+bool poner(Programa *p, const Bloque *b);
+bool guardar_rapida(Programa *p);
+bool cargar_autoguardado(Programa *p, int idx);
+bool guardar_ranura(Programa *p, int ranura);
+bool cargar_ranura(Programa *p, int ranura);
+bool cargar(Programa *p, const char *nombre);
+void sacar_foto(Programa *p);
+int cb_cap_inicio(void *u);
+void cb_cap_borrar(void *u);
+void cb_auto(void *u, uint8_t tipo);
+void abrir_guardar(Programa *p, bool modo_guardar);
+int paso_guardar(Programa *p, uint32_t dt);
+/* ---------- lectura.c ---------- */
+void abrir_historial(Programa *p);
+int paso_historial(Programa *p, uint32_t dt);
+void abrir_capitulos(Programa *p, bool forzado);
+int paso_capitulos(Programa *p, uint32_t dt);
+/* ---------- menu.c ---------- */
+void abrir_opciones(Programa *p);
+int paso_opciones(Programa *p, uint32_t dt);
+int paso_menu(Programa *p, uint32_t dt);
+/* ---------- modales.c ---------- */
+void fundir_pant(Programa *p, uint32_t ms);
+void pausar(Programa *p, int pantalla);
+void cerrar_modales(Programa *p);
+void cerrar_modales_fundido(Programa *p);
+void componer_modal(Programa *p);
+int fin_modal(Programa *p, uint32_t dt);                  /* sonido, dibujo y fundido; devuelve R_CUADRO */
+/* ---------- inicio.c ---------- */
+void reiniciar_motor(Motor *m);
+void entrar_titulo(Programa *p);
+void entrar_inicio_logo(Programa *p);
+void entrar_inicio(Programa *p);
+void paso_inicio(Programa *p, uint32_t dt);
+bool empezar_desde_titulo(Programa *p);
+int paso_extra(Programa *p, uint32_t dt);
+int paso_titulo(Programa *p, uint32_t dt);
+/* ---------- ventana_sdl.c ---------- */
+void cartel(Programa *p, const char *s);
+bool poner_fuente(Programa *p, const char *f);
+bool eventos(Programa *p);
+void mostrar(Programa *p);
+/* ---------- pruebas.c ---------- */
+uint32_t suma(const Superficie *s);
+void espejar(Programa *p, Espejo *e);
+int probar(Programa *p, long n, uint32_t semilla);
+int guion_entrada(Programa *p, const char *ruta);
+int probar_fase4(Programa *p);
+/* ---------- cuadro.c ---------- */
+/* los paso_* corren un cuadro con esa pantalla abierta y devuelven R_CUADRO, R_SALIR o R_ERROR, como cuadro() */
+int cuadro(Programa *p, uint32_t dt);
