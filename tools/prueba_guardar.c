@@ -66,16 +66,16 @@ static void probar_sistema(void) {
 }
 static void probar_utf8(void) {
     char s[32];
-    VER(letra_cp932_de_utf8(s, sizeof s, "Ab~1") == 4 && !strcmp(s, "Ab~1"));
-    VER(letra_cp932_de_utf8(s, sizeof s, "\xe3\x81\x82\xe6\xbc\xa2\xef\xbd\xb1") == 5 && !strcmp(s, "\x82\xa0\x8a\xbf\xb1"));    /* hiragana, kanji y katakana angosto */
-    VER(letra_cp932_de_utf8(s, sizeof s, "\xe3\x80\x9c\xf0\x9f\x98\x80x") == 3 && !strcmp(s, "\x81\x60x"));                /* lo que no tiene se saltea */
-    VER(letra_cp932_de_utf8(s, 4, "\xe3\x81\x82\xe3\x81\x84") == 2 && !strcmp(s, "\x82\xa0"));                             /* no corta un caracter doble */
-    VER(letra_cp932_de_utf8(s, sizeof s, "a\xe3\x81") == 1 && letra_cp932_de_utf8(s, sizeof s, "\x80\xff" "b") == 1 && !strcmp(s, "b"));
+    VER(cad_de_utf8(s, sizeof s, "Ab~1") == 4 && !strcmp(s, "Ab~1"));
+    VER(cad_de_utf8(s, sizeof s, "\xe3\x81\x82\xe6\xbc\xa2\xef\xbd\xb1") == 5 && !strcmp(s, "\x82\xa0\x8a\xbf\xb1"));    /* hiragana, kanji y katakana angosto */
+    VER(cad_de_utf8(s, sizeof s, "\xe3\x80\x9c\xf0\x9f\x98\x80x") == 9 && !strcmp(s, "\xff\xe3\x80\x9c\xf0\x9f\x98\x80x"));     /* algo que CP932 no tiene: queda en UTF-8, con la marca */
+    VER(cad_de_utf8(s, 4, "\xe3\x81\x82\xe3\x81\x84") == 2 && !strcmp(s, "\x82\xa0"));                             /* no corta un caracter doble */
+    VER(cad_de_utf8(s, sizeof s, "a\xe3\x81") == 5 && !strcmp(s, "\xff" "a\xef\xbf\xbd"));                              /* cortado: U+FFFD */
     uint32_t n = 0;                                              /* ida y vuelta de toda la tabla */
     for (uint32_t c = 0x8140; c < 0xfcfd; c++) {
-        uint32_t u = letra_cp932_unicode((uint16_t)c); if (u == '?' || u < 0x80 || (c >> 8 > 0x9f && c >> 8 < 0xe0)) continue;
+        uint32_t u = cp932_unicode((uint16_t)c); if (u == '?' || u < 0x80 || (c >> 8 > 0x9f && c >> 8 < 0xe0)) continue;
         char q[5] = { 0 }; if (u < 0x800) { q[0] = (char)(0xc0 | u >> 6); q[1] = (char)(0x80 | (u & 63)); } else { q[0] = (char)(0xe0 | u >> 12); q[1] = (char)(0x80 | (u >> 6 & 63)); q[2] = (char)(0x80 | (u & 63)); }
-        VER(letra_cp932_de_utf8(s, sizeof s, q) == 2 && letra_cp932_unicode((uint16_t)((uint8_t)s[0] << 8 | (uint8_t)s[1])) == u); n++;
+        VER(cad_de_utf8(s, sizeof s, q) == 2 && cp932_unicode((uint16_t)((uint8_t)s[0] << 8 | (uint8_t)s[1])) == u); n++;
     }
     VER(n > 7000);
 }

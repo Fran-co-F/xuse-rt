@@ -90,18 +90,18 @@ static void leer_ranura(PantGuardar *g, const UiComun *u, int ranura) {         
     vr->estado = partida_inspeccionar(ruta, &vr->meta);
     g->leer[ranura] = false;
 
-    char linea[256];
+    char linea[320];
     uint32_t col = ranura == 0 ? 0xfff0dcu : 0xffffffu;
     if (vr->estado == PARTIDA_OK) {
         const char *tit = vr->meta.titulo;
         /* linea 1 fecha, linea 2 titulo, linea 3 comentario (0x51ebb5) */
         if (vr->meta.anio) {
-            snprintf(linea, sizeof linea, "No.%02d - %04u/%02u/%02u %02u:%02u:%02u\n%s%s%s",
+            snprintf(linea, sizeof linea, "No.%02d - %04u/%02u/%02u %02u:%02u:%02u\n%s%s%s%s",
                      ranura + 1, vr->meta.anio, vr->meta.mes, vr->meta.dia,
-                     vr->meta.hora, vr->meta.min, vr->meta.seg, tit,
+                     vr->meta.hora, vr->meta.min, vr->meta.seg, tit, cad_cierre(tit),
                      vr->meta.comentario[0] ? "\n" : "", vr->meta.comentario);
         } else {
-            snprintf(linea, sizeof linea, "No.%02d\n%s%s%s", ranura + 1, tit,
+            snprintf(linea, sizeof linea, "No.%02d\n%s%s%s%s", ranura + 1, tit, cad_cierre(tit),
                      vr->meta.comentario[0] ? "\n" : "", vr->meta.comentario);
         }
     } else if (vr->estado == PARTIDA_DANADA) {                                         /* el original la muestra como vacia */
@@ -337,30 +337,22 @@ static void abrir_comentario(PantGuardar *g, UiComun *u) { /* 0x46b840 / cuadro 
     ui_sonar(u, UI_SE_ABRIR);
 }
 
-void pant_guardar_texto(PantGuardar *g, const char *cp932, bool borrar_uno) {
+void pant_guardar_texto(PantGuardar *g, const char *s, bool borrar_uno) {
     if (!g || !g->com_activo) return;
-    size_t len = strlen(g->com_buf);
-    if (borrar_uno && len > 0) {
-        size_t i = 0, prev = 0;
-        while (i < len) {
-            prev = i;
-            uint8_t c = (uint8_t)g->com_buf[i];
-            size_t step = ((c >= 0x81u && c <= 0x9fu) || (c >= 0xe0u && c <= 0xfcu)) && i + 1 < len ? 2u : 1u;
-            i += step;
-        }
-        g->com_buf[prev] = 0;
-        len = prev;
+    char t[8 * sizeof g->com_buf], r[8 * sizeof g->com_buf]; size_t n = cad_a_utf8(t, sizeof t - 8, g->com_buf); uint32_t u;     /* se escribe en UTF-8 y se guarda en CP932 si entra */
+    if (borrar_uno) {
+        size_t base = 0; Cadena c = cad_abrir(t, n, 0); c.utf8 = true;       /* la ultima letra, con sus marcas */
+        for (const uint8_t *a = c.p; cad_letra(&c, &u); a = c.p) if (!cad_marca(u)) base = (size_t)(a - (const uint8_t *)t);
+        t[n = base] = 0;
     }
-    if (!cp932) return;
-    for (const uint8_t *p = (const uint8_t *)cp932; *p; ) {
-        size_t step = ((*p >= 0x81u && *p <= 0x9fu) || (*p >= 0xe0u && *p <= 0xfcu)) && p[1] ? 2u : 1u;
-        if (*p < 0x20u) { p += step; continue; }
-        if (len + step > 64u) break;                             /* 0x4693e0: EM_SETLIMITTEXT = 0x40 */
-        memcpy(g->com_buf + len, p, step);
-        len += step;
-        p += step;
+    Cadena c = cad_abrir(s ? s : "", s ? strlen(s) : 0, 0);
+    while (cad_letra(&c, &u)) {
+        if (u < 0x20u) continue;
+        size_t k = cad_poner(t + n, u); t[n + k] = 0;
+        if (cad_de_utf8(r, sizeof r, t) > 64u) { t[n] = 0; break; }          /* 0x4693e0: EM_SETLIMITTEXT = 0x40 */
+        n += k;
     }
-    g->com_buf[len] = 0;
+    cad_de_utf8(g->com_buf, sizeof g->com_buf, t);
 }
 /* 1 aceptar, 0 cancelar, -1 sigue */
 static int paso_comentario(PantGuardar *g, UiComun *u, uint32_t input, uint32_t flanco, int mx, int my) {

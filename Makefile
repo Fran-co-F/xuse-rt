@@ -21,12 +21,12 @@ else
 SHADERC_FLAGS :=
 endif
 
-LIB_SRC = src/bin.c src/xarc.c src/gaf.c src/cd.c
-LIB_HDR = src/bin.h src/xarc.h src/gaf.h src/cd.h
+LIB_SRC = src/bin.c src/xarc.c src/gaf.c src/cd.c src/mods.c
+LIB_HDR = src/bin.h src/xarc.h src/gaf.h src/cd.h src/mods.h src/cadena.h
 MOTOR_SRC = src/guion.c src/tareas.c src/interp.c src/capas.c src/modulos.c $(wildcard src/ops_*.c)
 MOTOR_HDR = src/xuse.h src/modulos.h src/curva.h src/ops.h src/cd.h
-MOTOR_OBJ = $(MOTOR_SRC:src/%.c=build/%.o) build/cd.o build/xarc.o build/bin.o
-ASAN_MOTOR_OBJ = $(MOTOR_SRC:src/%.c=build/asan/%.o) build/asan/cd.o build/asan/xarc.o build/asan/bin.o
+MOTOR_OBJ = $(MOTOR_SRC:src/%.c=build/%.o) build/cd.o build/xarc.o build/bin.o build/mods.o build/cadena.o
+ASAN_MOTOR_OBJ = $(MOTOR_SRC:src/%.c=build/asan/%.o) build/asan/cd.o build/asan/xarc.o build/asan/bin.o build/asan/mods.o build/asan/cadena.o
 LIB_OBJ = $(LIB_SRC:src/%.c=build/%.o)
 ASAN_LIB_OBJ = $(LIB_SRC:src/%.c=build/asan/%.o)
 
@@ -98,16 +98,16 @@ build/asan/prueba_ops.o: tools/prueba_ops.c $(MOTOR_HDR) | build/asan
 build/asan/prueba_ops: $(ASAN_MOTOR_OBJ) build/asan/prueba_ops.o
 	$(CC) $(ASAN_FLAGS) -o $@ $^ -lm
 
-DIBUJO = src/dibujo.c src/escala.c src/trans.c src/lienzo.c src/filtro.c src/png.c src/imagen.c src/gaf.c src/efectos.c src/xarc.c src/bin.c
-DIBUJO_HDR = src/efectos.h src/curva.h src/dibujo.h src/escala.h src/trans.h src/trans_tiempo.h src/lienzo.h src/filtro.h src/png.h src/imagen.h src/gaf.h src/xarc.h
+DIBUJO = src/dibujo.c src/escala.c src/trans.c src/lienzo.c src/filtro.c src/png.c src/imagen.c src/gaf.c src/efectos.c src/xarc.c src/bin.c src/mods.c
+DIBUJO_HDR = src/efectos.h src/curva.h src/dibujo.h src/escala.h src/trans.h src/trans_tiempo.h src/lienzo.h src/filtro.h src/png.h src/imagen.h src/gaf.h src/xarc.h src/mods.h
 comparar_fotos: tools/comparar/comparar_fotos.c tools/comparar/fotos.h $(DIBUJO) $(DIBUJO_HDR)
 	$(CC) $(CFLAGS) -o $@ tools/comparar/comparar_fotos.c $(DIBUJO) -lz -lm
 
 build/asan/comparar_fotos: tools/comparar/comparar_fotos.c tools/comparar/fotos.h $(DIBUJO) $(DIBUJO_HDR) | build/asan
 	$(CC) $(ASAN_FLAGS) -o $@ tools/comparar/comparar_fotos.c $(DIBUJO) -lz -lm
 
-PANT = src/pantalla.c src/ventana.c src/pant_ui.c src/letra.c src/texto.c $(filter-out src/xarc.c src/bin.c,$(DIBUJO))
-PANT_HDR = src/pantalla.h src/ventana.h src/pant_ui.h src/letra.h src/texto.h src/cp932.h
+PANT = src/pantalla.c src/ventana.c src/pant_ui.c src/letra.c src/texto.c $(filter-out src/xarc.c src/bin.c src/mods.c,$(DIBUJO))
+PANT_HDR = src/pantalla.h src/ventana.h src/pant_ui.h src/letra.h src/texto.h src/cp932.h src/cadena.h
 PANTALLAS = src/pant_guardar.c src/pant_opciones.c src/pant_historial.c src/pant_titulo.c src/pant_entrada.c src/pant_extra.c src/pant_capitulos.c src/pant_menu.c src/exe.c src/exe_rec.c
 PANTALLAS_HDR = src/pant_guardar.h src/pant_opciones.h src/pant_historial.h src/pant_titulo.h src/pant_entrada.h src/pant_extra.h src/pant_capitulos.h src/pant_menu.h src/datos_extra.h src/exe.h src/exe_rec.h
 comparar_traza: $(MOTOR_OBJ) tools/comparar/comparar_traza.c tools/comparar/fotos.h $(PANT_HDR) $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR)
@@ -116,8 +116,8 @@ comparar_traza: $(MOTOR_OBJ) tools/comparar/comparar_traza.c tools/comparar/foto
 build/asan/comparar_traza: $(ASAN_MOTOR_OBJ) tools/comparar/comparar_traza.c tools/comparar/fotos.h $(PANT_HDR) $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR)
 	$(CC) $(ASAN_FLAGS) $(FT_CFLAGS) -o $@ tools/comparar/comparar_traza.c $(PANT) $(ASAN_MOTOR_OBJ) $(FT_LIBS) -lz -lm
 
-TEXTO_SRC = src/letra.c src/texto.c src/lienzo.c
-TEXTO_HDR = src/letra.h src/texto.h src/cp932.h src/lienzo.h
+TEXTO_SRC = src/letra.c src/texto.c src/lienzo.c src/cadena.c
+TEXTO_HDR = src/letra.h src/texto.h src/cp932.h src/lienzo.h src/cadena.h
 
 prueba_texto: tools/prueba_texto.c $(TEXTO_SRC) $(TEXTO_HDR)
 	$(CC) $(CFLAGS) $(FT_CFLAGS) -o $@ tools/prueba_texto.c $(TEXTO_SRC) $(FT_LIBS)
@@ -149,8 +149,8 @@ build/asan/prueba_mineria: tools/prueba_mineria.c $(MINERIA) $(MINERIA_HDR) $(TE
 	$(CC) $(ASAN_FLAGS) $(FT_CFLAGS) -o $@ tools/prueba_mineria.c $(MINERIA) $(TEXTO_SRC) src/png.c $(FT_LIBS) -lz
 
 # El programa con ventana: necesita SDL3 y vorbisfile. Aparte de `all` para que el resto compile sin ellos.
-PROG = $(addprefix programa/,main.c conexion.c cuadro.c inicio.c lectura.c menu.c movil.c cartel.c mando.c modales.c partidas.c pruebas.c ventana_sdl.c video.c voces.c ajustes.c ampliar.c mineria.c pruebas_mineria.c red.c texthooker.c) $(MINERIA) src/gestos.c src/mezcla.c src/partida.c $(PANTALLAS)
-PROG_HDR = programa/programa.h programa/cartel.h programa/video.h $(addprefix programa/,ajustes.h ampliar.h mineria.h pruebas_mineria.h red.h texthooker.h) $(MINERIA_HDR) src/gestos.h src/mezcla.h src/wav.h src/partida.h src/pantalla.h $(PANTALLAS_HDR) terceros/pl_mpeg.h
+PROG = $(addprefix programa/,main.c conexion.c cuadro.c inicio.c lectura.c menu.c movil.c cartel.c mando.c modales.c partidas.c pruebas.c ventana_sdl.c video.c voces.c ajustes.c ampliar.c mods.c mineria.c pruebas_mineria.c red.c texthooker.c) $(MINERIA) src/gestos.c src/mezcla.c src/partida.c $(PANTALLAS)
+PROG_HDR = programa/programa.h programa/cartel.h programa/video.h $(addprefix programa/,ajustes.h ampliar.h mods.h mineria.h pruebas_mineria.h red.h texthooker.h) $(MINERIA_HDR) src/gestos.h src/mezcla.h src/wav.h src/partida.h src/pantalla.h $(PANTALLAS_HDR) terceros/pl_mpeg.h
 PROG_LIBS = $(FT_CFLAGS) $(shell pkg-config --cflags --libs sdl3 vorbisfile) $(FT_LIBS) $(SHADERC_FLAGS) -lz -lm
 programa: xuse-rt
 xuse-rt: $(PROG) $(PROG_HDR) $(MOTOR_OBJ) $(PANT) $(PANT_HDR) $(DIBUJO_HDR) $(MOTOR_HDR)
@@ -175,15 +175,15 @@ probar_opciones: prueba_opciones
 probar_opciones_asan: build/asan/prueba_opciones
 	seq 0 9 | $(SIN_NADA) xargs -P 5 -I{} sh -c 'mkdir -p build/datos_opc_asan/{} && ./build/asan/prueba_opciones "$$1" build/datos_opc_asan/{} {}' _ "$(JUEGO)"
 
-prueba_mezcla: tools/prueba_mezcla.c src/mezcla.c src/mezcla.h
-	$(CC) $(CFLAGS) -o $@ tools/prueba_mezcla.c src/mezcla.c $(shell pkg-config --cflags --libs vorbisfile) -lm
+prueba_mezcla: tools/prueba_mezcla.c src/mezcla.c src/mods.c src/mezcla.h src/mods.h
+	$(CC) $(CFLAGS) -o $@ tools/prueba_mezcla.c src/mezcla.c src/mods.c $(shell pkg-config --cflags --libs vorbisfile) -lm
 
 prueba_partida: tools/prueba_partida.c src/partida.c src/partida.h src/mezcla.c src/mezcla.h $(MOTOR_OBJ)
 	$(CC) $(CFLAGS) -o $@ tools/prueba_partida.c src/partida.c src/mezcla.c $(MOTOR_OBJ) $(shell pkg-config --cflags --libs vorbisfile) -lz -lm
 build/asan/prueba_partida: tools/prueba_partida.c src/partida.c src/partida.h src/mezcla.c src/mezcla.h $(ASAN_MOTOR_OBJ)
 	$(CC) $(ASAN_FLAGS) -o $@ tools/prueba_partida.c src/partida.c src/mezcla.c $(ASAN_MOTOR_OBJ) $(shell pkg-config --cflags --libs vorbisfile) -lz -lm
-prueba_video: tools/prueba_video.c programa/video.c programa/video.h terceros/pl_mpeg.h
-	$(CC) $(CFLAGS) -o $@ tools/prueba_video.c programa/video.c $(shell pkg-config --cflags --libs sdl3) -lm
+prueba_video: tools/prueba_video.c programa/video.c src/mods.c src/mods.h programa/video.h terceros/pl_mpeg.h
+	$(CC) $(CFLAGS) -o $@ tools/prueba_video.c programa/video.c src/mods.c $(shell pkg-config --cflags --libs sdl3) -lm
 # make probar_programa JUEGO=...: sonido, partidas, videos y el programa entero sin ventana ni placa de sonido
 SIN_NADA = SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy SDL_RENDER_DRIVER=software
 probar_programa: xuse-rt prueba_mezcla prueba_partida prueba_video
@@ -194,6 +194,23 @@ probar_programa: xuse-rt prueba_mezcla prueba_partida prueba_video
 	p=; for i in 1 2 3; do mkdir -p build/datos/s$$i; $(SIN_NADA) ./xuse-rt --datos build/datos/s$$i --semilla $$i --prueba 4000 "$(JUEGO)" & p="$$p $$!"; done; \
 	for i in tools/comparar/guiones/solo_xuse_rt/*.txt; do d=build/datos/$$(basename $$i .txt); mkdir -p $$d; $(SIN_NADA) ./xuse-rt --datos $$d --entrada $$i "$(JUEGO)" & p="$$p $$!"; done; \
 	mkdir -p build/datos/f4; $(SIN_NADA) ./xuse-rt --datos build/datos/f4 --probar-f4 "$(JUEGO)" & p="$$p $$!"; mal=0; for q in $$p; do wait $$q || mal=1; done; exit $$mal
+
+# textos en UTF-8 y archivos sueltos (docs/mods.md); con vorbisfile, tambien los sonidos
+PRUEBA_MODS = tools/prueba_mods.c src/mineria.c src/grabar.c src/partida.c $(PANT) src/pant_guardar.c src/pant_historial.c $(if $(CON_SDL),src/mezcla.c)
+MODS_LIBS = $(FT_LIBS) $(if $(CON_SDL),-DCON_SONIDO $(shell pkg-config --cflags --libs vorbisfile)) -lz -lm
+prueba_mods: $(PRUEBA_MODS) $(PANT_HDR) $(PANTALLAS_HDR) $(MINERIA_HDR) $(DIBUJO_HDR) $(MOTOR_HDR) src/partida.h $(MOTOR_OBJ)
+	$(CC) $(CFLAGS) $(FT_CFLAGS) -o $@ $(PRUEBA_MODS) $(MOTOR_OBJ) $(MODS_LIBS)
+build/asan/prueba_mods: $(PRUEBA_MODS) $(PANT_HDR) $(PANTALLAS_HDR) $(MINERIA_HDR) $(DIBUJO_HDR) $(MOTOR_HDR) src/partida.h $(ASAN_MOTOR_OBJ)
+	$(CC) $(ASAN_FLAGS) $(FT_CFLAGS) -o $@ $(PRUEBA_MODS) $(ASAN_MOTOR_OBJ) $(MODS_LIBS)
+probar_mods: prueba_mods
+	mkdir -p build/prueba_mods
+	./prueba_mods $(if $(JUEGO),"$(JUEGO)/HD") 2>build/prueba_mods/avisos.txt || { tail -20 build/prueba_mods/avisos.txt; exit 1; }
+	python3 -I tools/prueba_traducir.py $(if $(JUEGO),"$(JUEGO)")
+probar_mods_asan: build/asan/prueba_mods
+	mkdir -p build/prueba_mods
+	./build/asan/prueba_mods $(if $(JUEGO),"$(JUEGO)/HD") 2>build/prueba_mods/avisos.txt || { tail -20 build/prueba_mods/avisos.txt; exit 1; }
+test: probar_mods
+asan: probar_mods_asan
 
 # make probar_mineria JUEGO=...: el texthooker con un cliente de verdad y los filtros, sin ventana
 probar_mineria: xuse-rt
@@ -246,9 +263,9 @@ ifdef JUEGO
 endif
 
 clean:
-	rm -rf build manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui prueba_lectura prueba_guardar comparar_traza comparar_fotos xuse-rt prueba_mezcla prueba_partida prueba_video prueba_opciones prueba_mineria prueba_gestos prueba_fuente prueba_movil
+	rm -rf build manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui prueba_lectura prueba_guardar comparar_traza comparar_fotos xuse-rt prueba_mezcla prueba_partida prueba_video prueba_opciones prueba_mineria prueba_mods prueba_gestos prueba_fuente prueba_movil
 
-.PHONY: probar_opciones probar_opciones_asan all programa probar_programa probar_mineria comparar fotos test asan clean
+.PHONY: probar_mods probar_mods_asan probar_opciones probar_opciones_asan all programa probar_programa probar_mineria comparar fotos test asan clean
 
 # Windows (docs/windows.md): make windows, make probar_windows
 include win/win.mk

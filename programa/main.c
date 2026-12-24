@@ -6,12 +6,14 @@
  *   --prueba N        N cuadros de 16 ms con clics y elecciones al azar (--semilla), sin esperar; solo imprime numeros
  *   --fuente ARCHIVO  msgothic.ttc, la fuente del original; se recuerda para la proxima vez
  *   --texthooker PUERTO, --capturas N, --filtro NOMBRE, --shaders CARPETA    por esta vez, en lugar de lo que diga xuse-rt.ini (docs/mineria.md)
+ *   --mods CARPETA    los mods de esa carpeta y no los de siempre (docs/mods.md)     --mods-registro    que archivo se lee cada vez
  *   --probar-filtros ANCHOxALTO    dibuja sin ventana con cada filtro; solo imprime numeros */
 #include "programa.h"
 #include "cartel.h"
 #include "ajustes.h"
 #include "ampliar.h"
 #include "mineria.h"
+#include "mods.h"
 #include "pruebas_mineria.h"
 #include "texthooker.h"
 #include <SDL3/SDL_main.h>
@@ -33,7 +35,7 @@ static const char *al_lado(void) {
     snprintf(r, sizeof r, "%.590s", b); snprintf(hd, sizeof hd, "%sHD/CDFiles", r); return SDL_GetPathInfo(hd, &i) && i.type == SDL_PATHTYPE_DIRECTORY ? r : NULL;
 }
 int main(int argc, char **argv) {
-    Programa *p = &P; const char *juego = getenv("JUEGO"), *fuente = getenv("XUSE_FUENTE"), *entrada = NULL; const char *filtro = NULL, *shaders = NULL; int puerto = -1, capturas = -1, fw = 0, fh = 0; bool seguir = false, con_escena = false, pro_f4 = false; long prueba = 0; int escena = 0; unsigned instr = 0; uint32_t semilla = 1;
+    Programa *p = &P; const char *juego = getenv("JUEGO"), *fuente = getenv("XUSE_FUENTE"), *entrada = NULL; const char *filtro = NULL, *shaders = NULL, *mods = NULL; bool mods_reg = false; int puerto = -1, capturas = -1, fw = 0, fh = 0; bool seguir = false, con_escena = false, pro_f4 = false; long prueba = 0; int escena = 0; unsigned instr = 0; uint32_t semilla = 1;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--seguir")) seguir = true;
         else if (!strcmp(argv[i], "--fuente") && i + 1 < argc) fuente = argv[++i];
@@ -47,8 +49,10 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--capturas") && i + 1 < argc && ajuste_leer_entero(argv[i + 1], 0, MIN_CAPTURAS, &capturas)) i++;
         else if (!strcmp(argv[i], "--filtro") && i + 1 < argc) filtro = argv[++i];
         else if (!strcmp(argv[i], "--shaders") && i + 1 < argc) shaders = argv[++i];
+        else if (!strcmp(argv[i], "--mods") && i + 1 < argc) mods = argv[++i];
+        else if (!strcmp(argv[i], "--mods-registro")) mods_reg = true;
         else if (!strcmp(argv[i], "--probar-filtros") && i + 1 < argc && sscanf(argv[i + 1], "%dx%d", &fw, &fh) == 2 && fw > 0 && fh > 0) { i++; prueba = 1; p->prueba = true; }
-        else if (argv[i][0] == '-') { fprintf(stderr, "uso: xuse-rt [--seguir] [--datos DIR] [--fuente msgothic.ttc] [--texthooker PUERTO] [--capturas N] [--filtro NOMBRE] [--shaders CARPETA] [--escena N] [--prueba N [--semilla N]] CARPETA\n"); return 2; }
+        else if (argv[i][0] == '-') { fprintf(stderr, "uso: xuse-rt [--seguir] [--datos DIR] [--fuente msgothic.ttc] [--texthooker PUERTO] [--capturas N] [--filtro NOMBRE] [--shaders CARPETA] [--mods CARPETA] [--mods-registro] [--escena N] [--prueba N [--semilla N]] CARPETA\n"); return 2; }
         else juego = argv[i];
     }
     if (!juego || !*juego) juego = al_lado();
@@ -71,6 +75,7 @@ int main(int argc, char **argv) {
 
     Salida s = { .sonar = s_sonar, .callar = s_callar, .suena = s_suena, .creditos_abrir = s_creditos, .video_abrir = s_video, .pantalla_activa = s_activa, .pantalla_titulo = s_titulo, .pantalla_extra = s_extra };
     pantalla_conectar(&p->pant, &s); s.u = p; s.texto = s_texto; s.texto_listo = s_listo; s.texto_completar = s_completar;       /* pant es lo primero de Programa: el mismo puntero sirve para los dos */
+    mods_cargar(p, mods, mods_reg);
     if (!mezcla_abrir(&p->z, p->hd, cd) || !motor_abrir(&p->m, guion, &s)) return fallo("No se encontraron los datos del juego.", p->juego);
     p->m.cfg.rueda_avanza = p->m.cfg.voz_sigue = true;           /* 0x46d000 */
     if (!pantalla_abrir(&p->pant, p->hd, &p->m.azar) || !motor_empezar(&p->m, escena)) return fallo("No se pudo empezar.", "");

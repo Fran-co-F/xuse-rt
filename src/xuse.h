@@ -236,6 +236,7 @@ struct Motor {
 
 /* guion.c */
 bool etiquetas_cargar(BaseEtiquetas *b, const char *dir);
+bool etiquetas_originales(BaseEtiquetas *b, const char *dir);    /* sin mirar los mods */
 const Etiqueta *etiqueta_buscar(const BaseEtiquetas *b, uint32_t escena, uint32_t id);        /* 0x4bd490 */
 const Etiqueta *etiqueta_buscar_orden(const BaseEtiquetas *b, uint32_t escena, uint32_t ord); /* 0x4bd400 */
 bool escena_cargar(Motor *m, int id);                    /* 0x46e450 */

@@ -134,7 +134,7 @@ int pant_capitulos_paso(PantCapitulos *pc, UiComun *u, uint32_t dt, uint32_t inp
         return PC_CERRAR;
     case PCE_PIDE:                                       /* 0x468d50 */
         pc->cartel.si = !pc->confirmar_cargar;
-        if (pc->confirmar_cargar) { char msg[256]; snprintf(msg, sizeof msg, JP_CAP_CARGAR, pc->hist->e[pc->elegido].nombre); cap_cartel_pedir(&pc->cartel, msg, JP_SI, JP_CANCELAR, true); }
+        if (pc->confirmar_cargar) { char msg[256]; snprintf(msg, sizeof msg, JP_CAP_CARGAR, pc->hist->e[pc->elegido].nombre, cad_cierre(pc->hist->e[pc->elegido].nombre)); cap_cartel_pedir(&pc->cartel, msg, JP_SI, JP_CANCELAR, true); }
         pc->est = PCE_VE; return PC_SIGUE;
     case PCE_VE:                                         /* 0x468e40 */
         if (!pc->cartel.si) { pc->est = PCE_CANCELADO; return PC_SIGUE; }

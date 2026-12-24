@@ -15,13 +15,13 @@ int main(int argc, char **argv) {
         for (ch = 0x20; ch <= 0x9872; ch++) {
             int l = ch & 0xff; if ((ch > 0x7e && ch < 0xa1) || (ch > 0xdf && ch < 0x889f && (ch < 0x8140 || ch > 0x8396)) || (ch > 0xff && (l < 0x40 || l == 0x7f || l > 0xfc))) continue;
             if (ch > 0xff && tam % 6) continue;                    /* todos los kanji de uso, en algunos tamanos */
-            uint32_t uc = letra_cp932_unicode((uint16_t)ch); if (!uc || uc == '?' || uc == 0x30fb) continue;
-            LetraGlifo x, y; VER(fuente_glifo(o, 0, tam, peso, 6, false, (uint16_t)ch, &x)); vistas++;
+            uint32_t uc = cp932_unicode((uint16_t)ch); if (!uc || uc == '?' || uc == 0x30fb) continue;
+            LetraGlifo x, y; VER(fuente_glifo(o, 0, tam, peso, 6, false, uc, &x)); vistas++;
             /* las cuatro rayitas (_ y los acentos sueltos) se pierden en algun tamano chico */
             if (!x.w && ch != 0x20 && ch != 0x8140 && ch != 0x5f && ch != 0x814d && ch != 0x814f && ch != 0x8150) { vacias++; }
             int d = peso >= 550; VER(x.adv == (ch > 0xff ? tam : (tam + 1) / 2) + d);
             afuera += x.ox < -2 || x.ox + x.w > x.adv + 3 || a.tm_ascent - x.oy < -3 || a.tm_ascent - x.oy + x.h > tam + 3;
-            if (g) { VER(fuente_glifo(g, 0, tam, peso, 6, false, (uint16_t)ch, &y)); VER(x.adv == y.adv && x.cell_inc == y.cell_inc); }
+            if (g) { VER(fuente_glifo(g, 0, tam, peso, 6, false, uc, &y)); VER(x.adv == y.adv && x.cell_inc == y.cell_inc); }
         }
     }
     printf("fuente: %ld letras, %ld sin dibujo, %ld se salen de su lugar; %ld controles, %d mal\n", vistas, vacias, afuera, hechas, malas);

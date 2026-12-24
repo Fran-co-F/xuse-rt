@@ -45,13 +45,14 @@ Todo lo propio de Windows está en `programa/windows.c`, `programa/red.c` (socke
 
 ## La prueba con Wine
 
-`tools/probar_windows.py` corre lo mismo en Linux y en el exe y exige el mismo resultado: las pruebas de `make test`, 8 partidas al azar, los guiones de
-entrada con sus fotos y sonidos, las partidas de uno abiertas en el otro, rutas con espacios y japonés, el texthooker, los filtros con Vulkan, la ventana
-en el driver «null» de Wine, y las trazas del original si está `TRAZAS`. Usa un prefijo propio (`build/win/prefijo`), sin pantalla, sonido ni mandos.
-Se puede pedir una parte
-(`python3 -I tools/probar_windows.py rutas`), y con `PARES=1` ocupa la mitad de la máquina. `filtros` usa la placa de video.
+`tools/probar_windows.py` corre lo mismo en Linux y en el exe y exige el mismo resultado: las pruebas de `make test`, 8 partidas al azar, los guiones
+de entrada con sus fotos y sonidos, las partidas de uno abiertas en el otro, rutas con espacios y japonés, una traducción como mod, el texthooker, los
+filtros con Vulkan, la ventana en el driver «null» de Wine, y las trazas del original si está `TRAZAS`. Usa un prefijo propio (`build/win/prefijo`),
+sin pantalla, sonido ni mandos. Se puede pedir una parte (`python3 -I tools/probar_windows.py rutas`), y con `PARES=1` ocupa la mitad de la máquina.
+`filtros` usa la placa de video.
 
-Las partidas de ranura llevan la hora, que también se ve en pantalla: esas diferencias se cuentan aparte, y las dos horas tienen que ser casi la misma. Sus miniaturas se comparan descomprimidas: zlib (Windows) y zlib-ng (Linux) comprimen distinto.
+Las partidas de ranura llevan la hora, que también se ve en pantalla: esas diferencias se cuentan aparte, y las dos horas tienen que ser casi la
+misma. Sus miniaturas se comparan descomprimidas: zlib (Windows) y zlib-ng (Linux) comprimen distinto.
 
 ## Falta probar en un Windows real
 

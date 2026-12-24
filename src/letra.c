@@ -1,6 +1,5 @@
 /* letra.c - rasterizado de glifos (0x49c5d0, 0x49c8f0, 0x49c420, 0x4897d0, 0x489990, 0x489a90, 0x489b80, 0x489c50, 0x489f20). */
 #include "letra.h"
-#include "cp932.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -11,34 +10,7 @@
 #include FT_TRUETYPE_TABLES_H
 #endif
 
-uint32_t letra_cp932_unicode(uint16_t cp932) {
-    return cp932_a_unicode(cp932);
-}
-static uint16_t cp932_de_unicode(uint32_t u) {
-    if (u < 0x80u) return (uint16_t)u;
-    if (u >= 0xff61u && u <= 0xff9fu) return (uint16_t)(u - 0xff61u + 0xa1u);
-    if (u > 0xffffu) return 0;
-    static const uint16_t OTROS[][2] = { { 0x301c, 0x8160 }, { 0x2016, 0x8161 }, { 0x2212, 0x817c }, { 0xa2, 0x8191 }, { 0xa3, 0x8192 }, { 0xac, 0x81ca }, { 0xa5, 0x5c }, { 0x2014, 0x815c } };
-    for (size_t i = 0; i < sizeof OTROS / sizeof *OTROS; i++) if (u == OTROS[i][0]) return OTROS[i][1];
-    for (uint32_t h = 0; h < 60; h++) for (uint32_t l = 0; l < 189; l++) if (CP932_TABLA[h][l] == u) return (uint16_t)((h < 31 ? 0x81 + h : 0xe0 + h - 31) << 8 | (0x40 + l));
-    return 0;
-}
-size_t letra_cp932_de_utf8(char *dst, size_t tam, const char *utf8) {
-    size_t n = 0; const uint8_t *p = (const uint8_t *)utf8; if (!tam) return 0;
-    while (*p) {
-        int k = *p < 0x80 ? 0 : *p >= 0xc2 && *p < 0xe0 ? 1 : *p >= 0xe0 && *p < 0xf0 ? 2 : *p >= 0xf0 && *p < 0xf5 ? 3 : -1;
-        if (k < 0) { p++; continue; }
-        uint32_t u = k ? *p & (0x3fu >> k) : *p; int i = 1; for (; i <= k && (p[i] & 0xc0) == 0x80; i++) u = u << 6 | (p[i] & 0x3fu);
-        p += i; if (i <= k) continue;                            /* cortado */
-        uint16_t c = cp932_de_unicode(u); size_t b = c > 0xff ? 2 : 1; if (!c) continue;
-        if (n + b >= tam) break;
-        if (b == 2) dst[n++] = (char)(c >> 8);
-        dst[n++] = (char)(c & 0xff);
-    }
-    dst[n] = 0; return n;
-}
-
-enum { GLIFO_CACHE = 4096 };
+enum { GLIFO_CACHE = 4096, FUENTES_MAS = 48 };
 
 typedef struct {
     uint64_t clave;
@@ -53,18 +25,21 @@ struct Fuente {
 #ifdef XUSE_FREETYPE
     FT_Library lib;
     FT_Face caras[2];        /* 0x4fa870: 0 = MS Gothic, 1 = MS PGothic */
+    struct { char *ruta; FT_Face cara; } mas[FUENTES_MAS];       /* ruta: todavia sin abrir. Las primeras n_antes van delante de caras */
+    int n_mas, n_antes;
+    void (*faltar)(Fuente *f);
 #endif
     GlifoCache cache[GLIFO_CACHE];
 };
 
-static uint64_t clave_glifo(int fid, int tam, int peso, uint8_t cal, bool vert, uint16_t cp) {
+static uint64_t clave_glifo(int fid, int tam, int peso, uint8_t cal, bool vert, uint32_t u) {
     uint64_t b = peso >= 550 ? 1u : 0u;
     return ((uint64_t)(fid & 3) << 40)
          | ((uint64_t)(tam & 0x3ff) << 30)
          | (b << 29)
          | ((uint64_t)(cal & 7) << 26)
          | ((uint64_t)(vert ? 1u : 0u) << 25)
-         | (uint64_t)cp;
+         | (uint64_t)(u & 0x1fffffu);
 }
 
 static size_t hash_clave(uint64_t k) {
@@ -117,11 +92,39 @@ void fuente_cerrar(Fuente *f) {
     if (!f) return;
     for (int i = 0; i < GLIFO_CACHE; i++) free(f->cache[i].buf);
 #ifdef XUSE_FREETYPE
+    for (int i = 0; i < f->n_mas; i++) { free(f->mas[i].ruta); if (f->mas[i].cara) FT_Done_Face(f->mas[i].cara); }
     if (f->caras[1]) FT_Done_Face(f->caras[1]);
     if (f->caras[0]) FT_Done_Face(f->caras[0]);
     if (f->lib) FT_Done_FreeType(f->lib);
 #endif
     free(f);
+}
+
+bool fuente_agregar(Fuente *f, const char *ruta, bool primero) {
+#ifdef XUSE_FREETYPE
+    if (!f || !ruta || !ruta[0] || f->n_mas == FUENTES_MAS) return false;
+    if (!f->lib && FT_Init_FreeType(&f->lib)) { f->lib = NULL; return false; }
+    if (!primero) {
+        size_t n = strlen(ruta) + 1; char *r = malloc(n); if (!r) return false;
+        memcpy(r, ruta, n); f->mas[f->n_mas].ruta = r; f->mas[f->n_mas++].cara = NULL; return true;
+    }
+    FT_Face c; if (FT_New_Face(f->lib, ruta, 0, &c)) return false;
+    if (!FT_IS_SCALABLE(c)) { FT_Done_Face(c); return false; }
+    if (!f->con_ft && !FT_New_Face(f->lib, ruta, 0, &f->caras[0])) { f->con_ft = true; f->sustituta = !es_ms_gothic(f->caras[0]); }       /* sin la fuente del juego, alcanza con la del mod */
+    memmove(f->mas + f->n_antes + 1, f->mas + f->n_antes, (size_t)(f->n_mas - f->n_antes) * sizeof *f->mas);
+    f->mas[f->n_antes].ruta = NULL; f->mas[f->n_antes++].cara = c; f->n_mas++;
+    return true;
+#else
+    (void)f; (void)ruta; (void)primero; return false;
+#endif
+}
+
+void fuente_al_faltar(Fuente *f, void (*buscar)(Fuente *f)) {
+#ifdef XUSE_FREETYPE
+    if (f) f->faltar = buscar;
+#else
+    (void)f; (void)buscar;
+#endif
 }
 
 bool fuente_tiene_freetype(const Fuente *f) {
@@ -131,8 +134,33 @@ bool fuente_es_sustituta(const Fuente *f) { return f && f->con_ft && f->sustitut
 
 #ifdef XUSE_FREETYPE
 static FT_Face cara_de(Fuente *f, int fid) {
-    if (fid == 1 && f->caras[1]) return f->caras[1];
+    if (fid & 1 && f->caras[1]) return f->caras[1];
     return f->caras[0];
+}
+
+/* un indice de glifo que se pueda dibujar: las fuentes de emojis en colores tienen la letra pero no su contorno */
+static FT_UInt glifo_en(FT_Face c, uint32_t u, bool de_mas) {
+    FT_UInt g = FT_Get_Char_Index(c, u);
+    if (g && de_mas && (FT_Load_Glyph(c, g, FT_LOAD_NO_SCALE) || c->glyph->format != FT_GLYPH_FORMAT_OUTLINE || (!c->glyph->outline.n_points && !c->glyph->advance.x))) g = 0;
+    return g;
+}
+static FT_Face buscar_letra(Fuente *f, int fid, uint32_t u, FT_UInt *g) {
+    for (int i = 0; i < f->n_antes; i++) if ((*g = glifo_en(f->mas[i].cara, u, true))) return f->mas[i].cara;
+    /* MS Gothic tiene las griegas, las cirilicas y las comillas de una celda entera: en un mod, mejor las de otra fuente, si hay */
+    bool ultima = fid & LETRA_SUELTA && !f->sustituta && !cad_ancha(u) && cp932_de(u) > 0xff;
+    if (!ultima && (*g = FT_Get_Char_Index(cara_de(f, fid), u))) return cara_de(f, fid);
+    for (int i = f->n_antes; ; i++) {
+        if (i >= f->n_mas && f->faltar) { void (*b)(Fuente *) = f->faltar; f->faltar = NULL; b(f); }
+        if (i >= f->n_mas) break;
+        if (f->mas[i].ruta) {
+            if (FT_New_Face(f->lib, f->mas[i].ruta, 0, &f->mas[i].cara)) f->mas[i].cara = NULL;
+            else if (!FT_IS_SCALABLE(f->mas[i].cara)) { FT_Done_Face(f->mas[i].cara); f->mas[i].cara = NULL; }
+            free(f->mas[i].ruta); f->mas[i].ruta = NULL;
+        }
+        if (f->mas[i].cara && (*g = glifo_en(f->mas[i].cara, u, true))) return f->mas[i].cara;
+    }
+    if (ultima && (*g = FT_Get_Char_Index(cara_de(f, fid), u))) return cara_de(f, fid);
+    return NULL;
 }
 
 /* 0x49c420: reduce bitmap 2x2 -> 1x1 en el lugar (paso en bytes) */
@@ -198,23 +226,32 @@ bool fuente_metrica(Fuente *f, int fuente_id, int tam, int peso, LetraMetrica *o
     return true;
 }
 
-bool fuente_glifo(Fuente *f, int fuente_id, int tam, int peso, uint8_t calidad, bool vertical, uint16_t cp932, LetraGlifo *out) {
+#ifdef XUSE_FREETYPE
+/* cuando ninguna fuente tiene la letra ni U+FFFD */
+static uint8_t *cuadro_vacio(LetraGlifo *g, int tam, int ppem) {
+    int w = tam / 2 > 5 ? tam / 2 - 2 : 3, h = ppem * 3 / 4 > 5 ? ppem * 3 / 4 : 5; uint8_t *b = malloc((size_t)w * (size_t)h); if (!b) return NULL;
+    for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) b[y * w + x] = !x || !y || x == w - 1 || y == h - 1 ? 255 : 0;
+    g->w = w; g->h = h; g->ox = 1; g->oy = h; g->adv = g->cell_inc = w + 2; g->alfa = b; return b;
+}
+#endif
+bool fuente_glifo(Fuente *f, int fuente_id, int tam, int peso, uint8_t calidad, bool vertical, uint32_t u, LetraGlifo *out) {
     if (!out || tam <= 0) return false;
     if (calidad > 6) calidad = 6;
+    bool suelta = fuente_id & LETRA_SUELTA, marca = cad_marca(u), nada = cad_invisible(u); int ancho = marca || nada ? 0 : (suelta ? cad_ancha(u) : cp932_de(u) > 0xffu) ? tam : tam / 2, mas = ancho && peso >= 550;
     if (!f) {
         LetraMetrica m;
         fuente_metrica(NULL, fuente_id, tam, peso, &m);
         *out = (LetraGlifo){
             .w = 0, .h = 0, .ox = 0, .oy = 0,
-            .adv = (cp932 > 0xffu ? tam : tam / 2) + (peso >= 550 ? 1 : 0),
-            .cell_inc = (cp932 > 0xffu ? tam : tam / 2),
+            .adv = ancho + mas,
+            .cell_inc = ancho,
             .tm_height = m.tm_height, .tm_ascent = m.tm_ascent, .tm_ilead = m.tm_ilead,
             .alfa = NULL,
         };
         return true;
     }
 
-    uint64_t cl = clave_glifo(fuente_id, tam, peso, calidad, vertical, cp932);
+    uint64_t cl = clave_glifo(fuente_id, tam, peso, calidad, vertical, u);
     size_t idx = hash_clave(cl);
     if (f->cache[idx].ocupado && f->cache[idx].clave == cl) {
         *out = f->cache[idx].g;
@@ -225,38 +262,41 @@ bool fuente_glifo(Fuente *f, int fuente_id, int tam, int peso, uint8_t calidad, 
     fuente_metrica(f, fuente_id, tam, peso, &met);
     LetraGlifo g = {
         .w = 0, .h = 0, .ox = 0, .oy = 0,
-        .adv = (cp932 > 0xffu ? tam : tam / 2) + (peso >= 550 ? 1 : 0),
-        .cell_inc = (cp932 > 0xffu ? tam : tam / 2),
+        .adv = ancho + mas,
+        .cell_inc = ancho,
         .tm_height = met.tm_height, .tm_ascent = met.tm_ascent, .tm_ilead = met.tm_ilead,
         .alfa = NULL,
     };
     uint8_t *buf = NULL;
 
 #ifdef XUSE_FREETYPE
-    if (f->con_ft) {
-        FT_Face face = cara_de(f, fuente_id);
-        TT_OS2 *os2 = FT_Get_Sfnt_Table(face, FT_SFNT_OS2);
-        int upem = face->units_per_EM > 0 ? face->units_per_EM : 1000;
-        int win_asc = os2 ? (int)os2->usWinAscent : (int)face->ascender;
-        int win_desc = os2 ? (int)os2->usWinDescent : (int)(-face->descender);
+    if (f->con_ft && !nada) {
+        FT_Face base = cara_de(f, fuente_id), face;              /* el tamano sale siempre de la elegida: las demas van con el mismo cuerpo */
+        TT_OS2 *os2 = FT_Get_Sfnt_Table(base, FT_SFNT_OS2);
+        int upem = base->units_per_EM > 0 ? base->units_per_EM : 1000;
+        int win_asc = os2 ? (int)os2->usWinAscent : (int)base->ascender;
+        int win_desc = os2 ? (int)os2->usWinDescent : (int)(-base->descender);
         int total = win_asc + win_desc;
         if (total <= 0 || f->sustituta) total = upem;
         int ppem = (tam * upem + total / 2) / total;
 
-        uint32_t uc = cp932_a_unicode(cp932);
-        FT_UInt gi = FT_Get_Char_Index(face, uc);
+        /* MS Gothic es de ancho fijo: entera o media. Lo que sale de otra fuente va en el medio de la celda (y apretado, si no entra) */
+        int celda = suelta || fuente_id & 1 ? 0 : cp932_de(u) > 0xffu ? tam : (tam + 1) / 2; FT_UInt gi;
+        if (!(face = buscar_letra(f, fuente_id, u, &gi)) && !(face = buscar_letra(f, fuente_id, CAD_MALA, &gi))) {
+            buf = cuadro_vacio(&g, tam, ppem); if (celda) { g.ox = (celda - g.w) / 2; g.adv = celda + (peso >= 550); g.cell_inc = celda; } goto listo;
+        }
         FT_Set_Pixel_Sizes(face, 0, (FT_UInt)ppem);
         if (FT_Load_Glyph(face, gi, FT_LOAD_NO_BITMAP) == 0) {
             bool bold = peso >= 550;
-            int adv1x = (int)(face->glyph->advance.x >> 6);
-            if (f->sustituta && !fuente_id) {                    /* MS Gothic es de ancho fijo: entera o media, con la letra en el medio (y apretada, si no entra) */
-                int fijo = cp932 > 0xffu ? tam : (tam + 1) / 2;
-                if (adv1x > fijo) { FT_Matrix aprieta = { FT_DivFix(fijo, adv1x), 0, 0, 0x10000 }; FT_Outline_Transform(&face->glyph->outline, &aprieta); }
-                else FT_Outline_Translate(&face->glyph->outline, (FT_Pos)(fijo - adv1x) * 32, 0);
-                adv1x = fijo;
+            int adv1x = (int)((face->glyph->advance.x + (face == base ? 0 : 32)) >> 6);
+            if (celda && (f->sustituta || face != base)) {
+                if (adv1x > celda) { FT_Matrix aprieta = { FT_DivFix(celda, adv1x), 0, 0, 0x10000 }; FT_Outline_Transform(&face->glyph->outline, &aprieta); }
+                else FT_Outline_Translate(&face->glyph->outline, (FT_Pos)(celda - adv1x) * 32, 0);
+                adv1x = celda;
             }
             g.adv = adv1x + (bold ? 1 : 0);
             g.cell_inc = (calidad >= 4) ? ((adv1x * 2 + (bold ? 1 : 0)) >> 1) : g.adv;
+            if (marca) g.adv = g.cell_inc = 0;
             if (bold) {
                 /* Wine freetype.c: FT_Outline_Embolden con fuerza = MulFix(upem, y_scale) / 24 */
                 FT_Pos str = FT_MulFix(face->units_per_EM, face->size->metrics.y_scale) / 24;
@@ -291,8 +331,10 @@ bool fuente_glifo(Fuente *f, int fuente_id, int tam, int peso, uint8_t calidad, 
                 }
                 int max_top = met.tm_ascent * (doble ? 2 : 1);
                 int min_bot = -(met.tm_height - met.tm_ascent) * (doble ? 2 : 1);
-                if (top > max_top) top = max_top;
-                if (bottom < min_bot) bottom = min_bot;
+                if (face == base) {                              /* la elegida se corta en la celda, como GDI; las demas pueden pasarse (acentos dobles) */
+                    if (top > max_top) top = max_top;
+                    if (bottom < min_bot) bottom = min_bot;
+                }
                 int w = right - left, h = top - bottom;
                 if (w > 0 && h > 0) {
                     uint8_t *raw = calloc((size_t)w * (size_t)h, 1);
@@ -360,6 +402,7 @@ bool fuente_glifo(Fuente *f, int fuente_id, int tam, int peso, uint8_t calidad, 
                 }
             }
         }
+    listo: ;
     }
 #endif
 

@@ -13,8 +13,8 @@ AND_arm64-v8a = aarch64-linux-android$(AND_API)
 AND_x86_64 = x86_64-linux-android$(AND_API)
 # las cuentas con decimales, como en Linux: sin juntar multiplicacion y suma, que en ARM es lo normal y cambia el ultimo bit
 AND_CFLAGS = -std=c11 -O2 -fPIC -ffp-contract=off -ffunction-sections -fdata-sections -Wall -Wextra -MMD -MP -DXUSE_FREETYPE
-AND_SRC = $(PROG) $(PANT) $(MOTOR_SRC) src/cd.c src/xarc.c src/bin.c programa/android.c programa/rutas.c
-AND_PRUEBAS = manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui prueba_guardar prueba_lectura prueba_mineria prueba_mezcla prueba_partida prueba_gestos prueba_fuente
+AND_SRC = $(PROG) $(PANT) $(MOTOR_SRC) src/cd.c src/xarc.c src/bin.c src/mods.c src/cadena.c programa/android.c programa/rutas.c
+AND_PRUEBAS = manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui prueba_guardar prueba_lectura prueba_mineria prueba_mezcla prueba_partida prueba_gestos prueba_fuente prueba_mods
 AND_HDR = $(AND)/sdl/prefab/modules/SDL3-Headers/include
 
 define AND_ABI

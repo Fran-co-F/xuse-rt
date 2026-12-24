@@ -15,11 +15,11 @@ WIN_LDFLAGS = -s -static -static-libgcc -Wl,--wrap=fopen,--wrap=rename,--wrap=re
 WIN_LIBS = -L$(WIN)/lib -lvorbisfile -lvorbis -logg -lfreetype -lz $(WIN)/sdl/x86_64-w64-mingw32/lib/libSDL3.dll.a $(WIN_SHADERC) -lws2_32 -lm
 WIN_COMUN = build/win/programa/windows.o build/win/recursos.o
 WIN_PROG = $(PROG:%.c=build/win/%.o) $(PANT:%.c=build/win/%.o) $(WIN_MOTOR)
-WIN_MOTOR = $(MOTOR_SRC:%.c=build/win/%.o) build/win/src/cd.o build/win/src/xarc.o build/win/src/bin.o
+WIN_MOTOR = $(MOTOR_OBJ:build/%.o=build/win/src/%.o)
 
 build/win/%.o: %.c | $(WIN)/lib/libz.a
 	@mkdir -p $(@D)
-	$(WIN_T)gcc $(WIN_CFLAGS) $(if $(filter tools/%,$<),-DSDL_MAIN_HANDLED) $(if $(filter tools/manifiesto.c,$<),-D_POSIX_C_SOURCE=200809L) -c -o $@ $<
+	$(WIN_T)gcc $(WIN_CFLAGS) $(if $(filter tools/%,$<),-DSDL_MAIN_HANDLED -DCON_SONIDO) $(if $(filter tools/manifiesto.c,$<),-D_POSIX_C_SOURCE=200809L) -c -o $@ $<
 build/win/programa/ampliar.o: $(wildcard $(WIN)/lib/libshaderc_combined.a)
 $(WIN)/lib/libz.a:
 	@echo "faltan las dependencias: corre antes tools/deps_win.sh" >&2; exit 1
@@ -37,7 +37,7 @@ $(WIN_DIST)/xuse-rt.exe: $(WIN_PROG) $(WIN_COMUN) $(wildcard shaders/*) win/LEEM
 	$(WIN_T)gcc -mwindows $(WIN_LDFLAGS) -o $@ $(WIN_PROG) $(WIN_COMUN) $(WIN_LIBS)
 
 # las pruebas de make test y make probar_programa, cada una con todo lo que podria usar: el enlazador saca lo que sobra
-WIN_PRUEBAS = manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui prueba_guardar prueba_lectura prueba_mineria prueba_mezcla prueba_partida prueba_video prueba_opciones prueba_movil comparar_traza comparar_fotos
+WIN_PRUEBAS = manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui prueba_guardar prueba_lectura prueba_mineria prueba_mezcla prueba_partida prueba_video prueba_opciones prueba_movil prueba_mods comparar_traza comparar_fotos
 WIN_EXES = $(WIN_PRUEBAS:%=build/win/%.exe)
 build/win/libtodo.a: $(filter-out build/win/programa/main.o,$(WIN_PROG)) build/win/src/gaf.o build/win/tools/sha256.o
 	rm -f $@; $(WIN_T)ar rcs $@ $^

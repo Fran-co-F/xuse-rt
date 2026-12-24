@@ -12,7 +12,6 @@ enum {
 };
 enum { K_APRETADA = 1, K_REPITE = 2, K_FLANCO = 4 };             /* 0x49dda0 */
 
-static bool es_lead_cp932(uint8_t c) { return (c >= 0x81u && c <= 0x9fu) || (c >= 0xe0u && c <= 0xfcu); }
 static uint32_t le32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 static bool en_rect(int mx, int my, int x, int y, int w, int h) { return mx >= x && my >= y && mx < x + w && my < y + h; }
 
@@ -35,6 +34,24 @@ static void podar(Historial *h) {                                /* 0x4211d0: la
     while (h->cuenta && h->lineas[h->inicio].clase != 1) sacar_vieja(h);
 }
 
+/* un renglon de un texto en UTF-8, desde c: hasta 72 medias letras, cortado por palabras. Devuelve cuantas letras */
+static size_t renglon_utf8(HistLinea *l, Cadena *c) {
+    Cadena corte = *c, a = *c; uint32_t u, w = 0, v = 0; size_t n = 0, van = 0, van_corte = 0, n_corte = 0; int col = 0;
+    if (c->utf8) l->texto[n++] = CAD_MARCA;
+    for (; cad_letra(c, &u); a = *c) {
+        size_t t = (size_t)(c->p - a.p); int an = cad_columnas(u);
+        if (van && cad_corta(w, v, u)) { corte = a; van_corte = van; n_corte = n; }
+        if (van && ((col + an > HIST_MAX_BYTES && u != ' ') || n + t >= sizeof l->texto)) {
+            if (van_corte) { *c = corte; van = van_corte; n = n_corte; } else *c = a;
+            l->texto[n] = 0; l->len = (uint16_t)n; return van;
+        }
+        while (a.p < c->p) l->texto[n++] = *a.p++ ^ c->x;
+        col += an; van++; w = v; v = u;
+    }
+    c->p = c->fin;                                               /* no quedan mas letras */
+    l->texto[n] = 0; l->len = (uint16_t)n; return van;
+}
+
 void historial_agregar(Historial *h, const RegTexto *r, int32_t voz, uint16_t fila, uint16_t col, const PendRuby *rubis, size_t n_rubis) {
     if (!h || !r || !r->cadenas || !r->n) return;
     nueva_linea(h, 2, 0, 0); podar(h);                           /* 0x421250 */
@@ -44,20 +61,24 @@ void historial_agregar(Historial *h, const RegTexto *r, int32_t voz, uint16_t fi
         uint32_t n = le32(r->cadenas + o); o += 4;
         if (n > r->tam - o) n = (uint32_t)(r->tam - o);
         const uint8_t *q = r->cadenas + o; o += n; uint32_t p = 0;
+        bool utf8 = cad_es_utf8(q, n, 0x53u); Cadena c = cad_abrir(q, n, 0x53u); size_t antes = 0;
         do {
-            uint32_t t = n - p;
-            if (t > HIST_MAX_BYTES) { t = HIST_MAX_BYTES; if (es_lead_cp932(q[p + t - 1] ^ 0x53u)) t--; }      /* mira solo el ultimo byte: si es un segundo byte con ese valor, corta igual */
             HistLinea *l = nueva_linea(h, primera, bloque, voz); primera = false;
-            for (uint32_t i = 0; i < t; i++) l->texto[i] = q[p + i] ^ 0x53u;
-            l->len = (uint16_t)t;
+            uint32_t t = n - p; size_t van = 0;
+            if (utf8) { van = renglon_utf8(l, &c); p = c.p < c.fin ? 0 : n; }
+            else {
+                if (t > HIST_MAX_BYTES) { t = HIST_MAX_BYTES; if (cp932_doble(q[p + t - 1] ^ 0x53u)) t--; }    /* mira solo el ultimo byte: si es un segundo byte con ese valor, corta igual */
+                for (uint32_t i = 0; i < t; i++) l->texto[i] = q[p + i] ^ 0x53u;
+                l->len = (uint16_t)t; p += t;
+            }
             for (size_t i = 0; i < n_rubis && l->n_rubis < HIST_RUBIS; i++) {                                  /* 0x420be0: los de esta fila, en los dos pedazos si se partio */
-                const PendRuby *b = &rubis[i];
-                if ((int)b->fila - fila != (int)k - con_nombre || !b->largo || !b->tam || b->tam > HIST_RUBI_BYTES) continue;
+                const PendRuby *b = &rubis[i]; int cb = b->col - (b->fila == fila ? col : 0) - (int)antes;
+                if ((int)b->fila - fila != (int)k - con_nombre || !b->largo || !b->tam || b->tam > HIST_RUBI_BYTES || (utf8 && (cb < 0 || cb >= (int)van))) continue;
                 HistRubi *d = &l->rubi[l->n_rubis++];
-                *d = (HistRubi){ .col = (uint16_t)(b->col - (b->fila == fila ? col : 0)), .largo = b->largo, .modo = b->modo, .tam = (uint8_t)b->tam };
+                *d = (HistRubi){ .col = (uint16_t)cb, .largo = b->largo, .modo = b->modo, .tam = (uint8_t)b->tam };
                 memcpy(d->texto, b->texto, b->tam);
             }
-            p += t;
+            antes += van;
         } while (p < n);
     }
     podar(h);

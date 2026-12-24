@@ -169,27 +169,27 @@ void ui_dibujar_tilde(Superficie *dst, int x, int y, uint32_t col) { for (int j 
 
 int ui_texto_ancho(Fuente *f, int fuente_id, const char *s, int tam, int peso, uint8_t calidad) {
     int x = 0;
-    for (const uint8_t *p = (const uint8_t *)s; *p; ) {
-        uint16_t c = *p++;
-        if (letra_es_doble((uint8_t)c) && *p) c = (uint16_t)(c << 8 | *p++);
+    Cadena t = cad_abrir(s, strlen(s), 0);
+    for (uint32_t c; cad_letra(&t, &c); ) {
         LetraGlifo g;
-        if (fuente_glifo(f, fuente_id, tam, peso, calidad, false, c, &g)) x += g.adv;
+        if (fuente_glifo(f, fuente_id | (t.utf8 ? LETRA_SUELTA : 0), tam, peso, calidad, false, c, &g)) x += g.adv;
     }
     return x;
 }
 
 void ui_sin_amp(const char *s, char *dst, size_t cap, char *letra, int *pos) {
     size_t n = 0; if (letra) *letra = 0; if (pos) *pos = -1;
-    for (const uint8_t *p = (const uint8_t *)s; *p && n + 2 < cap; p++) {
-        if (letra_es_doble(*p) && p[1]) { dst[n++] = (char)*p++; dst[n++] = (char)*p; continue; }
-        if (*p == '&' && p[1]) {
-            p++;
-            if (*p != '&') {
-                if (letra) *letra = (char)(*p >= 'A' && *p <= 'Z' ? *p + 32 : *p);
+    Cadena c = cad_abrir(s, strlen(s), 0); uint32_t u;
+    for (const uint8_t *a = c.p; cad_letra(&c, &u); a = c.p) {
+        if (u == '&' && *c.p) {
+            a = c.p; if (!cad_letra(&c, &u)) break;
+            if (u != '&') {
+                if (letra) *letra = u < 0x80 ? (char)(u >= 'A' && u <= 'Z' ? u + 32 : u) : 0;
                 if (pos) *pos = (int)n;
             }
         }
-        dst[n++] = (char)*p;
+        size_t t = (size_t)(c.p - a); if (n + t >= cap) break;
+        memcpy(dst + n, a, t); n += t;
     }
     dst[n] = 0;
 }
@@ -355,11 +355,10 @@ int ui_botones_paso(UiBoton *btns, int n, int *foco, int *ult_mx, int *ult_my,
 static int medir_texto(Fuente *f, const char *s, int tam, int peso, uint8_t calidad, int *alto) {
     int x = 0, ancho = 0;
     *alto = 0;
-    for (const uint8_t *p = (const uint8_t *)s; *p; ) {
-        uint16_t c = *p++;
-        if (letra_es_doble((uint8_t)c) && *p) c = (uint16_t)(c << 8 | *p++);
+    Cadena t = cad_abrir(s, strlen(s), 0);
+    for (uint32_t c; cad_letra(&t, &c); ) {
         LetraGlifo g;
-        if (!fuente_glifo(f, 1, tam, peso, calidad, false, c, &g)) return ancho;
+        if (!fuente_glifo(f, 1 | (t.utf8 ? LETRA_SUELTA : 0), tam, peso, calidad, false, c, &g)) return ancho;
         ancho = x + g.ox + g.w;
         if (g.tm_ascent - g.oy + g.h > *alto) *alto = g.tm_ascent - g.oy + g.h;
         x += g.adv;
@@ -375,23 +374,7 @@ void ui_sino_abrir(UiSiNo *d, UiComun *u, const char *msg, const char *txt_si, c
 
     /* 0x4a6410: separa el mensaje en 1 o 2 lineas por '\n' (respetando CP932) */
     char l0[512] = "", l1[512] = "";
-    size_t i0 = 0, i1 = 0;
-    bool en_l1 = false;
-    for (const uint8_t *p = (const uint8_t *)msg; *p; ) {
-        if (letra_es_doble(*p) && p[1]) {
-            if (!en_l1 && i0 + 2 < sizeof l0) { l0[i0++] = (char)p[0]; l0[i0++] = (char)p[1]; }
-            else if (en_l1 && i1 + 2 < sizeof l1) { l1[i1++] = (char)p[0]; l1[i1++] = (char)p[1]; }
-            p += 2;
-        } else if (*p == '\n' && !en_l1) {
-            en_l1 = true;
-            p++;
-        } else {
-            if (!en_l1 && i0 + 1 < sizeof l0) l0[i0++] = (char)*p;
-            else if (en_l1 && i1 + 1 < sizeof l1) l1[i1++] = (char)*p;
-            p++;
-        }
-    }
-    l0[i0] = '\0'; l1[i1] = '\0';
+    bool en_l1 = cad_partir(msg, '\n', l0, sizeof l0, l1, sizeof l1);
     d->dos_lineas = en_l1 ? 1 : 0;
 
     Fuente *f = u ? u->fuente : NULL;
@@ -453,13 +436,7 @@ void ui_aviso_abrir(UiSiNo *d, UiComun *u, const char *msg) {
     ui_sino_cerrar(d);
     Fuente *f = u ? u->fuente : NULL;
     uint8_t cal = u ? u->calidad : 6;
-    char l[2][256] = { "", "" }; int k = 0; size_t n = 0;
-    for (const uint8_t *p = (const uint8_t *)(msg ? msg : ""); *p; p++) {
-        if (*p == '\n') { if (k) break; k = 1; n = 0; continue; }
-        if (n + 2 >= sizeof l[0]) continue;
-        l[k][n++] = (char)*p; if (letra_es_doble(*p) && p[1]) l[k][n++] = (char)*++p;
-        l[k][n] = 0;
-    }
+    char l[2][256] = { "", "" }; int k = cad_partir(msg ? msg : "", '\n', l[0], sizeof l[0], l[1], sizeof l[1]);
     d->dos_lineas = k;
     int w = 0, h;
     for (int i = 0; i <= k; i++) {

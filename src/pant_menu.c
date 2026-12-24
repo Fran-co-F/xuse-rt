@@ -51,9 +51,10 @@ static void rotulo_auto(const ExeDatos *x, int num, int tipo, int van, char *dst
     static const uint32_t FMT[5] = { 0x5096b0, 0x5096c8, 0x5096e4, 0x509708, 0x509724 };
     const char *f = tipo >= 0 && tipo < 5 ? rec_cadena(x, FMT[tipo]) : ""; size_t n = 0;
     if (!*f) { snprintf(dst, cap, "&%d", num); return; }
-    for (; *f && n + 12 < cap; f++) {
-        if (f[0] == '%' && (f[1] == 'u' || f[1] == 'd')) { n += (size_t)snprintf(dst + n, cap - n, "%d", f[1] == 'u' ? num : van); f++; continue; }
-        dst[n++] = *f; if (letra_es_doble((uint8_t)*f) && f[1]) dst[n++] = *++f;
+    Cadena c = cad_abrir(f, strlen(f), 0); uint32_t u;
+    for (const uint8_t *a = c.p; n + 12 < cap && cad_letra(&c, &u); a = c.p) {
+        if (u == '%' && (*c.p == 'u' || *c.p == 'd')) { n += (size_t)snprintf(dst + n, cap - n, "%d", *c.p == 'u' ? num : van); c.p++; continue; }
+        while (a < c.p) dst[n++] = (char)*a++;
     }
     dst[n] = 0;
 }

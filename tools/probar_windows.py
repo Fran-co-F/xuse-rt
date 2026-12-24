@@ -2,7 +2,7 @@
 """xuse-rt.exe con Wine contra ./xuse-rt en Linux: lo mismo tiene que dar lo mismo. Sin ventana, sin sonido y con un prefijo propio (build/win/prefijo).
 
   make probar_windows JUEGO=...               todo (XUSE_FUENTE y TRAZAS, si estan)
-  python3 -I tools/probar_windows.py PARTE... solo esas: unidades, azar, guiones, partidas, rutas, texthooker, filtros, ventana, trazas
+  python3 -I tools/probar_windows.py PARTE... solo esas: unidades, azar, guiones, partidas, rutas, mods, texthooker, filtros, ventana, trazas
 
 PARES=1: una prueba por vez (dos procesos) en lugar de dos. La parte filtros usa la placa de video.
 Solo imprime numeros. No usa el Wine de quien lo corre: ni su prefijo, ni su pantalla, ni sus mandos."""
@@ -33,7 +33,7 @@ def ayuda(*o): return subprocess.run(o, env=WINE, cwd=OBRA, stdin=subprocess.DEV
 def ambos(nombre, args, lin=LINUX, win=EXE, **mas):
     """lo mismo en los dos, cada uno en su carpeta; {} en los argumentos es esa carpeta. Devuelve resultados y carpetas"""
     d = []
-    for l in ('lin', 'win'): shutil.rmtree(os.path.join(OBRA, l, nombre), ignore_errors=True); d.append(carpeta(l, nombre)); os.makedirs(d[-1] + '/build')
+    for l in ('lin', 'win'): shutil.rmtree(os.path.join(OBRA, l, nombre), ignore_errors=True); d.append(carpeta(l, nombre)); os.makedirs(d[-1] + '/build/prueba_mods')
     f = [EN.submit(correr, [x] + [a.replace('{}', c) for a in args], c, **mas) for x, c in zip((lin, win), d)]; return [x.result() for x in f], d
 def iguales(r, d): return [(a, b.replace(c, '')) for (a, b, _), c in zip(r, d)]
 def archivos(d): return sorted(os.path.relpath(os.path.join(a, f), d) for a, _, n in os.walk(d) for f in n)
@@ -63,7 +63,7 @@ def seguidas(f, lista): return EJ.map(f, lista)
 
 def unidades():
     print('las pruebas de make test y make probar_programa'); hd, cd = JUEGO + '/HD', JUEGO + '/HD/CDFiles'
-    T = [('corromper', []), ('corromper', [JUEGO]), ('manifiesto', [JUEGO]), ('prueba_ops', []), ('prueba_texto', []), ('prueba_mineria', []), ('prueba_mineria', [cd]), ('prueba_guion', [cd]), ('prueba_guion', [cd, 'registros']),
+    T = [('corromper', []), ('corromper', [JUEGO]), ('manifiesto', [JUEGO]), ('prueba_ops', []), ('prueba_texto', []), ('prueba_mineria', []), ('prueba_mineria', [cd]), ('prueba_mods', []), ('prueba_mods', [hd]), ('prueba_guion', [cd]), ('prueba_guion', [cd, 'registros']),
          ('prueba_mezcla', [hd, JUEGO + '/CD']), ('prueba_partida', [cd, '{}/paso.xrt']), ('prueba_movil', [JUEGO, '{}'])]
     T += [(p, a) for p in ('prueba_ui', 'prueba_guardar', 'prueba_lectura') for a in ([], [hd])] + [('prueba_video', [f'{hd}/mv000{i}.bin']) for i in range(3)] + [('prueba_opciones', [JUEGO, '{}', str(i)]) for i in range(10)]
     def una(k): n, a = T[k]; r, d = ambos(f'u{k}_{n}', a, f'{RAIZ}/{n}', f'{RAIZ}/build/win/{n}.exe'); return n, r, iguales(r, d)
@@ -101,10 +101,17 @@ def rutas():
     r = correr([al + '/xuse-rt.exe', *a]); ver('dentro de la carpeta del juego y sin parametros', r[0] == 0 and r[1] == r0[1], f'termino con {r[0]}')
     r = glob.glob(PREFIJO + '/drive_c/users/*/AppData/Roaming/xuse-rt/sistema.xrt'); ver('sin --datos guarda en %APPDATA%\\xuse-rt', len(r) == 1 and filecmp.cmp(r[0], lin + '/sistema.xrt', False))
     r = correr([EXE, '--prueba', '1', OBRA + '/no existe']); ver('sin el juego avisa y termina', r[0] == 1 and 'xuse-rt: ' in r[2], f'termino con {r[0]}')
-def texthooker():
-    print('texthooker (tools/probar_texthooker.py)'); s = OBRA + '/wine.sh'      # sin XDG_RUNTIME_DIR, que en Windows no existe: las capturas van a datos/tmp
+def envoltorio():
+    """un programa de Linux que corre xuse-rt.exe, para las pruebas que manejan ellas el programa. Sin XDG_RUNTIME_DIR, que en Windows no existe: las capturas van a datos/tmp"""
+    s = OBRA + '/wine.sh'
     with open(s, 'w') as f: f.write('#!/bin/sh\nexec env -i ' + ' '.join(f"'{k}={v}'" for k, v in WINE.items()) + f' XUSE_CLIENTES="$XUSE_CLIENTES" wine \'{EXE}\' "$@"\n')
-    os.chmod(s, 0o755); e = {**os.environ, 'TMPDIR': carpeta('th'), 'SIN_RUNTIME': '1'}; e.pop('DISPLAY', 0); e.pop('WAYLAND_DISPLAY', 0)
+    os.chmod(s, 0o755); e = {**os.environ, 'TMPDIR': carpeta('tmp'), 'SIN_RUNTIME': '1'}; e.pop('DISPLAY', 0); e.pop('WAYLAND_DISPLAY', 0); return s, e
+def mods():
+    print('mods y traducciones (tools/probar_traduccion.py)'); s, e = envoltorio()
+    p = subprocess.run([sys.executable, '-I', RAIZ + '/tools/probar_traduccion.py', s], env=e, cwd=OBRA, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True); r = p.stdout.splitlines()
+    ver('traduccion', p.returncode == 0, f"{sum(x.startswith('  bien') for x in r)} bien, {sum(x.startswith('  MAL') for x in r)} mal")
+def texthooker():
+    print('texthooker (tools/probar_texthooker.py)'); s, e = envoltorio()
     q = list(seguidas(lambda i: subprocess.run([sys.executable, '-I', RAIZ + '/tools/probar_texthooker.py', s, str(i)], env=e, cwd=OBRA, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True), range(7))); r = [x for p in q for x in p.stdout.splitlines()]
     [print('  ' + x) for x in r if ' MAL ' in x or ' --- ' in x]; [print(f'    seccion {i}: se corto con {p.stdout.splitlines()[-1].split(":")[0]}') for i, p in enumerate(q) if 'Traceback' in p.stdout]; ver('texthooker', not any(p.returncode for p in q), f"{sum('bien' in x for x in r)} bien, {sum(' MAL ' in x for x in r)} mal")
 def filtros():
@@ -127,7 +134,7 @@ def trazas():
     r = list(seguidas(lambda t: [correr([x, JUEGO + '/HD/CDFiles', t]) for x in (RAIZ + '/comparar_traza', RAIZ + '/build/win/comparar_traza.exe')], z))
     ver('comparar_traza', all(a[:2] == b[:2] and not b[0] for a, b in r), f'{sum(not b[0] for a, b in r)} de {len(z)} sin diferencias; {sum(a[:2] == b[:2] for a, b in r)} dicen lo mismo que en Linux')
 
-PARTES = [unidades, azar, guiones, partidas, rutas, texthooker, filtros, ventana, trazas]; pedidas = sys.argv[1:] or [p.__name__ for p in PARTES]
+PARTES = [unidades, azar, guiones, partidas, rutas, mods, texthooker, filtros, ventana, trazas]; pedidas = sys.argv[1:] or [p.__name__ for p in PARTES]
 if set(pedidas) - {p.__name__ for p in PARTES}: sys.exit(__doc__)
 shutil.rmtree(OBRA, ignore_errors=True); carpeta('casa')
 if ayuda('wineboot', '-i'): sys.exit('no se pudo preparar el prefijo de Wine')

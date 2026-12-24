@@ -58,7 +58,7 @@ typedef struct {
 } PendSangria;
 
 typedef struct {
-    uint8_t texto_raw[512];
+    uint8_t texto_raw[1024];
     size_t texto_len;
     TextoCampo campo;
     TextoCampo sombra;   /* el mismo texto en negro, un pixel corrido (0x47a700) */

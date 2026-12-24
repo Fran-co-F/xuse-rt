@@ -317,9 +317,11 @@ static int que_hay(const PantOpciones *po, int mx, int my) {     /* control de l
 
 static void globo(PantOpciones *po, int i, int mx, int my) {
     const PoControl *k = &po->c[i]; const char *s = k->ayuda; char l[256]; size_t n = 0; int w = 0, lin = 1;
-    for (const char *p = s; ; p++) {                             /* ancho de la linea mas larga */
-        if (!*p || *p == '\n') { l[n] = 0; int a = ui_texto_ancho(po->u->fuente, 1, l, 14, 400, 6); if (a > w) w = a; n = 0; if (!*p) break; lin++; continue; }
-        if (n + 2 < sizeof l) { l[n++] = *p; if (letra_es_doble((uint8_t)*p) && p[1]) l[n++] = *++p; }
+    Cadena c = cad_abrir(s, strlen(s), 0); uint32_t u;
+    for (const uint8_t *p = c.p; ; p = c.p) {                    /* ancho de la linea mas larga; las ayudas salen del exe: siempre CP932 */
+        bool hay = cad_letra(&c, &u); size_t t = (size_t)(c.p - p);
+        if (!hay || u == '\n') { l[n] = 0; int a = ui_texto_ancho(po->u->fuente, 1, l, 14, 400, 6); if (a > w) w = a; n = 0; if (!hay) break; lin++; }
+        else if (n + t < sizeof l) { memcpy(l + n, p, t); n += t; }
     }
     int max = 500; if (w > max) { lin += w / max; w = max; }
     ui_texto_crear(&po->t_ayuda, po->u->fuente, 1, s, 14, 400, 0x202020u, false, 6, w + 2, 200); texto_armar(&po->t_ayuda);

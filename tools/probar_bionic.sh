@@ -5,7 +5,7 @@
 b=$1 j=$2 mal=0; mkdir -p build/rutas_bionic; TMPDIR=${TMPDIR:-/tmp}; export TMPDIR
 correr() { n=$1; shift; if "$b/$n" "$@" > "$b/$n.log" 2>&1; then echo "bien  $n  $(tail -1 "$b/$n.log" | grep -v "\\.cd" | cut -c1-150)"; else echo "MAL   $n (ver $b/$n.log)"; mal=1; fi; }
 correr prueba_gestos build/rutas_bionic
-for p in ops ui guardar lectura mineria; do correr prueba_$p; done; correr prueba_texto ${XUSE_FUENTE:+"$XUSE_FUENTE"}
+for p in ops ui guardar lectura mineria; do correr prueba_$p; done; correr prueba_texto ${XUSE_FUENTE:+"$XUSE_FUENTE"}; mkdir -p build/prueba_mods; correr prueba_mods
 n=/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc; if [ -f $n ]; then correr prueba_fuente $n ${XUSE_FUENTE:+"$XUSE_FUENTE"}; fi
 if [ -n "$j" ]; then
     correr corromper "$j"

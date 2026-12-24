@@ -3,6 +3,7 @@
 #ifndef XUSE_LETRA_H
 #define XUSE_LETRA_H
 
+#include "cadena.h"
 #include "lienzo.h"
 #include <stdbool.h>
 #include <stddef.h>
@@ -60,17 +61,12 @@ static inline uint32_t colorref_a_xrgb(uint32_t c) {
     return ((c & 0xffu) << 16) | (c & 0xff00u) | ((c >> 16) & 0xffu);
 }
 
-/* Convierte un codigo CP932 (1 byte < 0x100 o 2 bytes hi<<8|lo) a codepoint Unicode. */
-uint32_t letra_cp932_unicode(uint16_t cp932);
-size_t letra_cp932_de_utf8(char *dst, size_t tam, const char *utf8);   /* lo que se teclea; lo que CP932 no tiene se saltea. Devuelve los bytes, sin el 0 */
-
-/* True si b es primer byte de un caracter CP932 de 2 bytes (IsDBCSLeadByte en CP932). */
-static inline bool letra_es_doble(uint8_t b) {
-    return (b >= 0x81u && b <= 0x9fu) || (b >= 0xe0u && b <= 0xfcu);
-}
-
 /* Crea/destruye el contexto de fuentes con la ruta al archivo TTC/TTF (NULL = sin FreeType / respaldo). */
 Fuente *fuente_abrir(const char *ruta_fuente);
+/* Fuentes de mas, en orden: cada letra sale de la primera que la tenga. Con `primero` va delante de la elegida (la de un mod); si no, detras, y se abre
+ * recien cuando falta una letra. Las medidas de la celda son siempre las de la elegida. Hay que agregarlas antes de dibujar. */
+bool fuente_agregar(Fuente *f, const char *ruta, bool primero);
+void fuente_al_faltar(Fuente *f, void (*buscar)(Fuente *f));     /* se llama una sola vez, cuando ninguna tiene una letra: puede agregar mas */
 void fuente_cerrar(Fuente *f);
 bool fuente_tiene_freetype(const Fuente *f);
 bool fuente_es_sustituta(const Fuente *f);       /* otra en lugar de MS Gothic: el texto entra en el mismo lugar, pero no es igual al original */
@@ -78,8 +74,11 @@ bool fuente_es_sustituta(const Fuente *f);       /* otra en lugar de MS Gothic: 
 /* 0x48a820: metricas generales de la fuente (id 0 = MS Gothic, id 1 = MS PGothic). */
 bool fuente_metrica(Fuente *f, int fuente_id, int tam, int peso, LetraMetrica *out);
 
-/* 0x49c5d0 / 0x49c8f0: rasteriza (o saca del cache) un glifo CP932. */
-bool fuente_glifo(Fuente *f, int fuente_id, int tam, int peso, uint8_t calidad, bool vertical, uint16_t cp932, LetraGlifo *out);
+/* 0x49c5d0 / 0x49c8f0: rasteriza (o saca del cache) la letra u, un punto de codigo Unicode. Si no esta en ninguna fuente sale U+FFFD, o un cuadro.
+ * Las marcas combinantes y las letras invisibles (cadena.h) no avanzan.
+ * fuente_id con LETRA_SUELTA: texto en UTF-8, cada letra avanza lo que mide en su fuente. Sin eso es texto en CP932, que en la 0 va siempre en celdas. */
+enum { LETRA_SUELTA = 2 };
+bool fuente_glifo(Fuente *f, int fuente_id, int tam, int peso, uint8_t calidad, bool vertical, uint32_t u, LetraGlifo *out);
 
 /* 0x4897d0 + 0x489990: construye la superficie RGBA del glifo con sombra/borde/color y devuelve
  * (dx, dy) relativo a la celda, mas (pad_x, pad_y) de margen interno (para subrayado 0x489350). */

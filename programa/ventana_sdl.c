@@ -3,6 +3,7 @@
 #include "cartel.h"
 #include "ajustes.h"
 #include "ampliar.h"
+#include "mods.h"
 
 /* ---------- entrada (0x4adb90) ---------- */
 static uint32_t tecla(SDL_Keycode k) {
@@ -20,7 +21,7 @@ static char *realpath_de(const char *f) {                        /* para recorda
 }
 /* la fuente pedida, o la de la ultima vez, o msgothic.ttc junto a las partidas o al juego, o la de Windows. XUSE_FUENTE_SUSTITUTA (la pone
  * android.c): la que se usa si no esta la del original */
-bool poner_fuente(Programa *p, const char *f) {
+static bool elegir_fuente(Programa *p, const char *f) {
     char r[600], g[600] = ""; ruta_de(p, r, "fuente.txt"); size_t n = 0; char *t;
     if (f && *f) { if (!pantalla_fuente(&p->pant, f)) { aviso("no se pudo abrir la fuente %s", f); return false; } if (p->prueba) return true; char *l = realpath_de(f); SDL_SaveFile(r, l, strlen(l)); SDL_free(l); return true; }
     if ((t = SDL_LoadFile(r, &n))) { snprintf(g, sizeof g, "%.599s", t); SDL_free(t); }
@@ -31,6 +32,7 @@ bool poner_fuente(Programa *p, const char *f) {
     if (fuente_es_sustituta(p->pant.ven.fuente)) cartel(p, JP_CART_SUSTITUTA);
     return true;
 }
+bool poner_fuente(Programa *p, const char *f) { bool ok = elegir_fuente(p, f); mods_fuentes(p->pant.ven.fuente); return ok || fuente_tiene_freetype(p->pant.ven.fuente); }
 void conmutar_pantalla(Programa *p) { SDL_SetWindowFullscreen(p->ven, !(SDL_GetWindowFlags(p->ven) & SDL_WINDOW_FULLSCREEN)); }
 void filtro_cambiar(Programa *p, int dir) {
     char r[600], s[128]; const char *f = ampliar_ciclar(dir); ruta_de(p, r, "xuse-rt.ini"); ajuste_poner(r, "filtro", f);
@@ -53,7 +55,7 @@ bool eventos(Programa *p) {
         case SDL_EVENT_KEY_UP: p->input &= ~tecla(e.key.key); break;
         case SDL_EVENT_TEXT_INPUT:
             if (p->p_guardar.activo && p->p_guardar.com_activo)
-                { char s[256]; letra_cp932_de_utf8(s, sizeof s, e.text.text); pant_guardar_texto(&p->p_guardar, s, false); }
+                { char s[256]; cad_de_utf8(s, sizeof s, e.text.text); pant_guardar_texto(&p->p_guardar, s, false); }
             break;
         case SDL_EVENT_KEY_DOWN:
             if (p->p_guardar.activo && p->p_guardar.com_activo && e.key.key == SDLK_BACKSPACE) {

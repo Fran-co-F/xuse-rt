@@ -1,6 +1,7 @@
 /* ops_texto.c - texto, ruby, hipervinculos, subescenas, sangria y ventana
  * (ScriptText.cpp, TextRuby.cpp, TextIndent.cpp). */
 #include "ops.h"
+#include "cadena.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -54,18 +55,6 @@ static bool leer_texto(Motor *m, RegTexto *r) { /* 0x475e90 */
 }
 static void callar_voz(Motor *m, uint32_t ms) { motor_callar(m, CANAL_VOZ, 0, ms); }
 
-/* 0x4b9390: cuenta caracteres CP932 de una cadena cifrada con XOR 0x53 */
-static uint16_t contar_chars_xor53(const uint8_t *p, uint32_t len) {
-    uint16_t n = 0;
-    for (uint32_t i = 0; i < len; ) {
-        uint8_t c = p[i] ^ 0x53u;
-        uint32_t paso = ((c >= 0x81u && c <= 0x9fu) || (c >= 0xe0u && c <= 0xfcu)) ? 2u : 1u;
-        if (len - i < paso) break;
-        i += paso;
-        n++;
-    }
-    return n;
-}
 void texto_cursor_limpiar(Motor *m) {                    /* 0x4870c0 */
     m->est.texto.cursor_fila = m->est.texto.cursor_col = 0;
     m->est.texto.lineas_fijas = m->est.texto.col_fija = 0;
@@ -83,7 +72,8 @@ static void texto_cursor_agregar(Motor *m, const RegTexto *r) {
     size_t o = 0;
     for (uint32_t k = 0; k < r->n; k++) {
         uint32_t l = LE32(r->cadenas + o);
-        uint16_t nc = contar_chars_xor53(r->cadenas + o + 4, l);
+        bool mal; uint16_t nc = (uint16_t)cad_contar(r->cadenas + o + 4, l, 0x53u, &mal);        /* 0x4b9390 */
+        if (mal) aviso("escena %d: linea %u: letras que no se entienden en el texto", m->est.escena, (unsigned)op_actual(m)->linea);
         if (k == 0 && nl > 0) col = (uint16_t)(col + nc);
         else { nl++; col = nc; }
         o += 4u + (size_t)l;
