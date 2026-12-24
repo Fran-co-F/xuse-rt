@@ -45,3 +45,8 @@ todos los extras y `tapar X0 Y0 X1 Y1` deja un rectángulo sin comparar. Lo que 
 - `q6`..`q8` de `x_*`: mientras el cartel del modo se desliza (200 ms) el original lo repinta encima de sí mismo sin limpiar y queda más marcado;
 - `t1`..`t4` de `tit1`: el video corre en el original con el reloj real y el último cuadro no es el mismo;
 - el original para la voz de esa pantalla por fuera de las funciones que espía el gancho.
+
+Todavía sin igualar (PENDIENTE):
+
+- `cargar`: al abrir desde el título el original llega a la pantalla final en unos 8 cuadros y el nuestro funde 300 ms; el sonido 3 sale un cuadro antes;
+- `historial`: el original tarda más en abrir (unos 45 cuadros, con otra transición), vuelve de golpe al cerrar y corta la voz con 100 ms al avanzar.
