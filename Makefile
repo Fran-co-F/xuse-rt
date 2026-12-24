@@ -195,6 +195,23 @@ probar_programa: xuse-rt prueba_mezcla prueba_partida prueba_video
 	for i in tools/comparar/guiones/solo_xuse_rt/*.txt; do d=build/datos/$$(basename $$i .txt); mkdir -p $$d; $(SIN_NADA) ./xuse-rt --datos $$d --entrada $$i "$(JUEGO)" & p="$$p $$!"; done; \
 	mkdir -p build/datos/f4; $(SIN_NADA) ./xuse-rt --datos build/datos/f4 --probar-f4 "$(JUEGO)" & p="$$p $$!"; mal=0; for q in $$p; do wait $$q || mal=1; done; exit $$mal
 
+# textos en UTF-8 y archivos sueltos (docs/mods.md); con vorbisfile, tambien los sonidos
+PRUEBA_MODS = tools/prueba_mods.c src/mineria.c src/grabar.c src/partida.c $(PANT) src/pant_guardar.c src/pant_historial.c $(if $(CON_SDL),src/mezcla.c)
+MODS_LIBS = $(FT_LIBS) $(if $(CON_SDL),-DCON_SONIDO $(shell pkg-config --cflags --libs vorbisfile)) -lz -lm
+prueba_mods: $(PRUEBA_MODS) $(PANT_HDR) $(PANTALLAS_HDR) $(MINERIA_HDR) $(DIBUJO_HDR) $(MOTOR_HDR) src/partida.h $(MOTOR_OBJ)
+	$(CC) $(CFLAGS) $(FT_CFLAGS) -o $@ $(PRUEBA_MODS) $(MOTOR_OBJ) $(MODS_LIBS)
+build/asan/prueba_mods: $(PRUEBA_MODS) $(PANT_HDR) $(PANTALLAS_HDR) $(MINERIA_HDR) $(DIBUJO_HDR) $(MOTOR_HDR) src/partida.h $(ASAN_MOTOR_OBJ)
+	$(CC) $(ASAN_FLAGS) $(FT_CFLAGS) -o $@ $(PRUEBA_MODS) $(ASAN_MOTOR_OBJ) $(MODS_LIBS)
+probar_mods: prueba_mods
+	mkdir -p build/prueba_mods
+	./prueba_mods $(if $(JUEGO),"$(JUEGO)/HD") 2>build/prueba_mods/avisos.txt || { tail -20 build/prueba_mods/avisos.txt; exit 1; }
+	python3 -I tools/prueba_traducir.py $(if $(JUEGO),"$(JUEGO)")
+probar_mods_asan: build/asan/prueba_mods
+	mkdir -p build/prueba_mods
+	./build/asan/prueba_mods $(if $(JUEGO),"$(JUEGO)/HD") 2>build/prueba_mods/avisos.txt || { tail -20 build/prueba_mods/avisos.txt; exit 1; }
+test: probar_mods
+asan: probar_mods_asan
+
 # make probar_mineria JUEGO=...: el texthooker con un cliente de verdad y los filtros, sin ventana
 probar_mineria: xuse-rt
 	mkdir -p build/datos
@@ -246,6 +263,6 @@ ifdef JUEGO
 endif
 
 clean:
-	rm -rf build manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui prueba_lectura prueba_guardar comparar_traza comparar_fotos xuse-rt prueba_mezcla prueba_partida prueba_video prueba_opciones prueba_mineria
+	rm -rf build manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui prueba_lectura prueba_guardar comparar_traza comparar_fotos xuse-rt prueba_mezcla prueba_partida prueba_video prueba_opciones prueba_mineria prueba_mods
 
-.PHONY: probar_opciones probar_opciones_asan all programa probar_programa probar_mineria comparar fotos test asan clean
+.PHONY: probar_mods probar_mods_asan probar_opciones probar_opciones_asan all programa probar_programa probar_mineria comparar fotos test asan clean

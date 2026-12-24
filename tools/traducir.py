@@ -294,10 +294,10 @@ def leer_nombres(f, errores):
 
 
 def aplicar(cd, f, nombres, errores, avisos):
-    ed = leer_txt(f, errores) if os.path.exists(f) else {}; regs = list(registros(cd)); usados = set(); donde = {}; numeros = {}
+    ed = leer_txt(f, errores) if os.path.exists(f) else {}; regs = list(registros(cd)); usados = set(); donde = {}; antes = {}
     for r in regs:                                    # primero los textos: `sobre` los busca
         if not r['clase']: continue
-        k = str(r['i']); viejo = (dict(r['campos']), list(r['textos'])); usados.add(k)
+        k = str(r['i']); viejo = (dict(r['campos']), list(r['textos'])); usados.add(k); antes[r['i']] = viejo[1]
         if k in ed:
             n, clase, campos, sobre, tx = ed[k]; donde[r['i']] = n
             try:
@@ -305,7 +305,7 @@ def aplicar(cd, f, nombres, errores, avisos):
                 if (q := set(campos) - set(r['campos'])): raise Mal('no lleva ' + ', '.join(sorted(q)))
                 for c, x in campos.items():
                     if x > (0xffffffff if c in ('voz', 'color', 'sombra') else 0xffff): raise Mal(f'{c} es demasiado grande')
-                r['campos'].update(campos); r['sobre'] = sobre; nuevos = []
+                r['campos'].update(campos); r['sobre'] = sobre; nuevos = []; tal_cual = {letras(x): x for x in r['textos']}
                 if clase in ('enlace', 'formato', 'sangria') and tx: raise Mal(f'{clase} no lleva texto')
                 if clase in ('rubi', 'estado') and len(tx) != 1: raise Mal(f'{clase} lleva un solo renglon')
                 if clase == 'eleccion' and len(tx) != len(r['textos']): raise Mal(f"tiene que haber {len(r['textos'])} opciones y hay {len(tx)}")
@@ -313,7 +313,7 @@ def aplicar(cd, f, nombres, errores, avisos):
                 if clase == 'texto' and len(tx) < 1 + r['nombre']: raise Mal('falta el texto')
                 for j, (nl, q) in enumerate(tx):
                     q = q.partition('|')[2]; n = nl
-                    if j < len(r['textos']) and q == letras(r['textos'][j]): nuevos.append(r['textos'][j]); continue
+                    if q in tal_cual: nuevos.append(tal_cual[q]); continue
                     b = bytes_de(q); tope = {'texto': TOPE_RENGLON, 'eleccion': TOPE_OPCION, 'rubi': 90, 'estado': TOPE_ESTADO}[clase]
                     if len(b) > tope: raise Mal(f'el renglon ocupa {len(b)} bytes y entran {tope}')
                     nuevos.append(b)
@@ -333,13 +333,15 @@ def aplicar(cd, f, nombres, errores, avisos):
             if not q or not hay: raise Mal('el texto que sigue no tiene lo que dice sobre=')
             c = dict(r['campos'], fila=hay[0][0] + 1, col=hay[0][1] + 1, largo=len(q)); r['cambio'] = r.get('cambio') or c != r['campos']; r['campos'] = c
         except Mal as e: errores.append(f"{f}:{donde[r['i']]}: {e}")
-    asp, pag, tocada, ultima = 0, 0, False, None
-    for r in regs:                                    # cuantos renglones quedan en cada pagina, siguiendo el guion derecho
+    asp, modo, pag, era, dicho = 0, 0, 0, 0, False
+    for r in regs:                                    # cuantos renglones quedan en cada pagina, siguiendo el guion derecho; en modo 0 cada texto es una
         if r['op'] == 0x4f: asp = r['b'] if r['b'] in VENTANA else asp
-        if r['op'] in (0x43, 0x53): pag, tocada = 0, False
+        if r['op'] == 0x4c: modo = r['b'] & 15
+        if r['op'] in (0x43, 0x53) or not modo: pag, era, dicho = 0, 0, False
         if r['clase'] != 'texto': continue
-        an, al = VENTANA[asp]; pag += sum(renglones(visible(re.sub(r'\\x..', '?', letras(x))), an) for x in r['textos'][r['nombre']:]); tocada |= bool(r.get('cambio'))
-        if tocada and pag > al and r['i'] in donde: avisos.setdefault((f, r['i']), f"{f}:{donde[r['i']]}: ocupa unos {pag} renglones y entran {al}: se va a ver mas chico")
+        an, al = VENTANA[asp]; cuenta = lambda t: sum(renglones(visible(re.sub(r'\\x..', '?', letras(x))), an) for x in t[r['nombre']:])
+        pag += cuenta(r['textos']); era += cuenta(antes.get(r['i'], r['textos']))
+        if pag > max(al, era) and not dicho and r['i'] in donde: dicho = True; avisos.setdefault((f, r['i']), f"{f}:{donde[r['i']]}: ocupa unos {pag} renglones y entran {al}: se va a ver mas chico")
     for r in regs:
         if r.get('cambio'): rearmar(cd, r)
 

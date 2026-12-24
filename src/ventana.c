@@ -767,7 +767,7 @@ void ventana_cb_texto(void *u, const RegTexto *r) {
         LetraEstilo nest = hacer_estilo(0xffffffu, 0u, v->sombra, v->calidad, (int16_t)sk->name_size);
         if (dl > 0) texto_agregar(&v->nombre, dec, dl, 0, sk->name_size, sk->name_weight, &nest, TX_ALIN_DEFECTO);
         int nx1 = 0;                                             /* en UTF-8 el cartel se hace por lo que mide, no por la cantidad de letras */
-        if (cad_es_utf8(dec, dl, 0) && texto_rectangulo(&v->nombre, NULL, NULL, &nx1, NULL)) v->name_chars = (nx1 + 24) / 25;
+        if (cad_es_utf8(dec, dl, 0) && texto_rectangulo(&v->nombre, NULL, NULL, &nx1, NULL) && nx1 > 0) v->name_chars = (nx1 + 24) / 25;
     }
 
     LetraEstilo best = hacer_estilo(c1, c2, v->sombra, v->calidad, (int16_t)body_tam);

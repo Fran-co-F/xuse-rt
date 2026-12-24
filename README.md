@@ -29,6 +29,8 @@ intérprete de guiones, el dibujo (capas, filtros, texto y ventana de diálogo),
 
 Se configuran en `xuse-rt.ini`, en la carpeta de datos: `texthooker=6677` (0 = apagado), `capturas_historial=16`, `filtro=lineal`. Detalles y protocolo en `docs/mineria.md`.
 
+Mods de archivos sueltos y traducción del guion en UTF-8: `docs/mods.md`.
+
 ## Herramientas (`tools/`)
 
 - `tools/manifiesto.c`: recorre la carpeta del juego (`iso/`) y genera un manifiesto TSV con hashes SHA-256 (`tools/sha256.[ch]`), sin imprimir nombres internos.
