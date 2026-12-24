@@ -104,8 +104,14 @@ int probar(Programa *p, long n, uint32_t semilla) {
             for (int f = 0; f < 25 && p->fundido.activo; f++) { p->flanco = p->input = 0; cuadro(p, MS_CUADRO); }
             p->flanco = p->input = 0;
             espejar(p, &e1); if (viva) { memcpy(e0.est.mods, e1.est.mods, sizeof e0.est.mods); memcpy(e0.est.capas, e1.est.capas, sizeof e0.est.capas); e0.azar = e1.azar; }      /* los efectos de las capas siguen */
-            uint32_t h1 = guardando ? suma_sin_icono(p) : suma(&p->pant.cuadro); bool igual_est = !memcmp(&e0, &e1, sizeof e0), igual_img = viva ? v->visible == vis && v->wait_visible == vis_e && m->pc == pc : h0 == h1;
-            if (getenv("XUSE_DIF") && (!igual_est || !igual_img || p->pausa.pausado)) fprintf(stderr, "pausa modo %u en %d:%u: estado %d imagen %d pausado %d espera %d\n", modo, m->esc.id, m->pc, igual_est, igual_img, p->pausa.pausado, m->texto_espera);
+            bool efecto = guardando && memcmp(e0.est.mods, e1.est.mods, sizeof e0.est.mods);      /* un efecto en bucle avanza mientras la pantalla se abre y se va: cambia el y la imagen, nada mas */
+            if (efecto) memcpy(e0.est.mods, e1.est.mods, sizeof e0.est.mods);
+            uint32_t h1 = guardando ? suma_sin_icono(p) : suma(&p->pant.cuadro); bool igual_est = !memcmp(&e0, &e1, sizeof e0), igual_img = viva ? v->visible == vis && v->wait_visible == vis_e && m->pc == pc : efecto || h0 == h1;
+            if (getenv("XUSE_DIF") && (!igual_est || !igual_img || p->pausa.pausado)) {
+                fprintf(stderr, "pausa modo %u en %d:%u: estado %d imagen %d pausado %d espera %d;", modo, m->esc.id, m->pc, igual_est, igual_img, p->pausa.pausado, m->texto_espera);
+                for (size_t k = 0, d = 0; k < sizeof e0 && d < 8; k++) if (((uint8_t *)&e0)[k] != ((uint8_t *)&e1)[k]) { d++; fprintf(stderr, " %zu(%d->%d)", k, ((uint8_t *)&e0)[k], ((uint8_t *)&e1)[k]); }
+                fprintf(stderr, " [mods %zu capas %zu azar %zu bucles %zu]\n", offsetof(Espejo, est) + offsetof(Estado, mods), offsetof(Espejo, est) + offsetof(Estado, capas), offsetof(Espejo, azar), offsetof(Espejo, buc));
+            }
             mal_pausa += p->pausa.pausado || p->fundido.activo || !igual_est || !igual_img;
         }
         Bloque mom = { 0 };
