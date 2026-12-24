@@ -151,6 +151,17 @@ static void pagina2(Programa *p, const uint32_t *son) {
     listo(1, 0x419);
 }
 
+/* ningun rotulo de la pagina se sale del cuadro, y la muestra de velocidad entra entera en su recuadro */
+static void entran(Programa *p) {
+    PantOpciones *po = &p->p_opciones; int fin = 0;
+    for (int i = 0; i < po->n; i++) if (po->c[i].x + po->c[i].w > fin) fin = po->c[i].x + po->c[i].w;
+    for (int i = 0; letra && i < po->n; i++) {
+        const PoControl *k = &po->c[i]; char t[REC_TEXTO], l; int pos; ui_sin_amp(k->txt, t, sizeof t, &l, &pos); if (!t[0]) continue;
+        int w = ui_texto_ancho(po->u->fuente, 1, t, k->tam, 400, 6); bool previa = k->def >= 0 && k->id == 0x461 && po->pagina == 2, varias = !previa && k->h > 20;
+        if (previa) VER(w <= k->w && w > k->w * 3 / 4); else if (!varias) VER(k->x + w <= fin + 8);
+    }
+}
+
 /* ---------- 3: texto ---------- */
 static int cuadros_texto(Programa *p) { g_textos(p, 2, 0); int i = 0; while (i < 3000 && !p->m.texto_espera) { nada(p, 1); i++; } while (i < 3000 && !esperando(p)) { nada(p, 1); i++; } return i; }
 static int cuadros_auto(Programa *p) { g_textos(p, 3, 0); p->m.autom = true; int i = 0; while (i < 3000 && p->m.pc < 3) { nada(p, 1); i++; } p->m.autom = false; return i; }
@@ -418,7 +429,7 @@ int correr(Programa *p) {
     }
     g_textos(p, 3, 0); hasta_esperar(p); int tocables = 0, grises = 0;
     p->opc.confirmar_capitulo = 0; abrir_opciones(p); fundido(p);
-    for (int pag = 0; pag < PO_PAGINAS; pag++) { if (seccion >= 0 && seccion != pag) continue; ir_a(p, pag); for (int i = 0; i < p->p_opciones.n; i++) { PoControl *k = &p->p_opciones.c[i]; if (k->def < 0) continue; if (k->gris) { grises++; printf("deshabilitado: pagina %d, 0x%x\n", pag + 1, k->id); } else { tocables++; if (!probado[pag][k->id]) { printf("pagina %d, 0x%x ", pag + 1, k->id); VER(!"sin probar"); } } } }
+    for (int pag = 0; pag < PO_PAGINAS; pag++) { if (seccion >= 0 && seccion != pag) continue; ir_a(p, pag); entran(p); for (int i = 0; i < p->p_opciones.n; i++) { PoControl *k = &p->p_opciones.c[i]; if (k->def < 0) continue; if (k->gris) { grises++; printf("deshabilitado: pagina %d, 0x%x\n", pag + 1, k->id); } else { tocables++; if (!probado[pag][k->id]) { printf("pagina %d, 0x%x ", pag + 1, k->id); VER(!"sin probar"); } } } }
     if (tocables || grises) printf("controles con efecto probado %d, deshabilitados %d\n", tocables, grises);
     ir_a(p, 5); tocar_(p, 0x45c, 0); tocar_(p, 0x460, 1); ir_a(p, 4); tocar_(p, 0x422, 0); ir_a(p, 3); tocar_(p, 0x443, 7); ir_a(p, 2); tocar_(p, 0x408, 256); ir_a(p, 1); tocar_(p, 0x459, 0); ir_a(p, 0); tocar_(p, 0x402, 20); cerrar(p, PO_BTN_OK);
     return 0;
