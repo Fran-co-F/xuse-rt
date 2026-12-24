@@ -1,5 +1,6 @@
 /* prueba_ui.c - pruebas de Fase 3: seleccion 0x62 (Dest2: dibujo, teclado, raton) y clic en hipervinculos 0x46 -> subescena -> 0x47. */
 #include "../src/ops.h"
+#include "../src/pant_ui.h"
 #include "../src/pantalla.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -280,13 +281,108 @@ static void probar_hipervinculo(const char *hd, const char *fuente) {
     }
 }
 
+/* ---- Prueba 3: cartel si/no (YesNoDialog), menu contextual y pausa modal (Fase 1) ---- */
+static void probar_sino_y_pausa(const char *hd, const char *fuente) {
+    Fuente *f = fuente_abrir(fuente);
+    UiComun ui;
+    VER(ui_comun_abrir(&ui, hd, f));
+    Superficie dst;
+    VER(sup_crear(&dst, PANT_W, PANT_H, false));
+
+    /* A) Cartel si/no: clic real en Si (btn[0]) */
+    UiSiNo d;
+    memset(&d, 0, sizeof d);
+    ui_sino_abrir(&d, &ui, "Linea 1\nLinea 2", "Si", "No", true);
+    VER(d.activo && d.dos_lineas == 1);
+    memset(dst.px, 0, (size_t)PANT_W * PANT_H * 4);
+    ui_sino_dibujar(&d, &ui, &dst);
+    VER(contar_no_negros(&dst) > 500);
+    int bx0 = d.btn[0].x + d.btn[0].w / 2, by0 = d.btn[0].y + d.btn[0].h / 2;
+    VER(ui_sino_paso(&d, 0, 0, bx0, by0) == SINO_ESPERANDO);
+    VER(d.btn[0].st == 1 && d.btn[1].st == 0);
+    VER(ui_sino_paso(&d, E_CLIC, E_CLIC, bx0, by0) == SINO_SI);
+    VER(!d.activo && d.resultado == SINO_SI);
+
+    /* B) Cartel si/no: clic real en No (btn[1]) */
+    ui_sino_abrir(&d, &ui, "Confirmar?", "Si", "No", true);
+    int bx1 = d.btn[1].x + d.btn[1].w / 2, by1 = d.btn[1].y + d.btn[1].h / 2;
+    VER(ui_sino_paso(&d, E_CLIC, E_CLIC, bx1, by1) == SINO_NO);
+    VER(d.resultado == SINO_NO);
+
+    /* C) Cartel si/no: teclado Izquierda + Enter -> Si; Esc con cancelable=false no cierra, con true -> No */
+    ui_sino_abrir(&d, &ui, "Guardar?", "Si", "No", false);
+    VER(ui_sino_paso(&d, E_ESC, E_ESC, -1, -1) == SINO_ESPERANDO);
+    VER(ui_sino_paso(&d, E_IZQ, E_IZQ, -1, -1) == SINO_ESPERANDO && d.foco == 0);
+    VER(ui_sino_paso(&d, E_ENTER, E_ENTER, -1, -1) == SINO_SI);
+    ui_sino_abrir(&d, &ui, "Salir?", "Si", "No", true);
+    VER(ui_sino_paso(&d, E_CLIC_DER, E_CLIC_DER, -1, -1) == SINO_NO);
+    ui_sino_cerrar(&d);
+
+    /* D) Menu contextual: clic en boton habilitado, clic en deshabilitado ignorado, clic afuera cierra */
+    UiMenu mn;
+    memset(&mn, 0, sizeof mn);
+    ui_menu_abrir(&mn, &ui, 100, 100, false, true, true);
+    memset(dst.px, 0, (size_t)PANT_W * PANT_H * 4);
+    ui_menu_dibujar(&mn, &ui, &dst);
+    VER(contar_no_negros(&dst) > 1000);
+    /* item 0 = Guardar (deshabilitado) */
+    VER(ui_menu_paso(&mn, E_CLIC, E_CLIC, mn.item[0].x + 10, mn.item[0].y + 10) == MENU_NADA);
+    VER(mn.activo);
+    /* item 2 = Opciones (habilitado) */
+    VER(ui_menu_paso(&mn, E_CLIC, E_CLIC, mn.item[2].x + 10, mn.item[2].y + 10) == MENU_OPCIONES);
+    VER(!mn.activo);
+    ui_menu_abrir(&mn, &ui, 100, 100, true, true, true);
+    VER(ui_menu_paso(&mn, E_CLIC, E_CLIC, 1, 1) == MENU_CERRAR);
+    ui_menu_cerrar(&mn);
+
+    /* E) Pausa modal sobre una pagina viva con enlace: al volver coinciden pixeles, enlaces y estado */
+    uint8_t pool[128];
+    memset(pool, 0, sizeof pool);
+    p16(pool + 0, 1); p16(pool + 2, 1); p16(pool + 4, 4);
+    p32(pool + 6, 0x8001u); p32(pool + 10, 0u); p32(pool + 14, 0u);
+    p32(pool + 20, 0); p32(pool + 24, 22); p32(pool + 28, 1); p32(pool + 32, 1);
+    enc_str(pool + 36, "LINK texto");
+    Instr cod[2] = { { 0x46, 0, 0, 1 }, { 0x40, 0, 20, 2 } };
+    Destino tab[1] = { { 0, 100, 0 } };
+    Etiqueta etiq[1] = { { 0, 100, 0, 0, 0, 0 } };
+    Pantalla pant;
+    Motor *m = armar_motor_ui(&pant, hd, fuente, cod, 2, tab, 1, etiq, 1, pool, sizeof pool);
+    m->vars_local[1] = 1;
+    for (int i = 0; i < 35; i++) { m->input = m->flanco = 0; VER(tareas_cuadro(m) == R_CUADRO); }
+    VER(pant.ven.visible && pant.ven.rev_completo && pant.ven.cuerpo.n_enlaces == 1);
+    pantalla_componer(&pant, m);
+    uint32_t *copia = malloc((size_t)PANT_W * PANT_H * 4);
+    VER(copia != NULL);
+    memcpy(copia, pant.cuadro.px, (size_t)PANT_W * PANT_H * 4);
+
+    UiPausa pausa;
+    ui_pausa_iniciar(&pausa);
+    ui_pausa_entrar(&pausa, PANT_OCULTAR, &pant.ven, &pant.cuadro, false);
+    VER(pausa.pausado && !pant.ven.visible && !pant.ven.wait_visible);
+    pantalla_componer(&pant, m);
+    if (hd || fuente_tiene_freetype(pant.ven.fuente))
+        VER(memcmp(copia, pant.cuadro.px, (size_t)PANT_W * PANT_H * 4) != 0);
+    VER(ui_ocultar_paso(&pausa, &pant.ven, E_ESC));
+    VER(!pausa.pausado && pant.ven.visible && pant.ven.cuerpo.n_enlaces == 1);
+    pantalla_componer(&pant, m);
+    VER(memcmp(copia, pant.cuadro.px, (size_t)PANT_W * PANT_H * 4) == 0);
+
+    free(copia);
+    ui_pausa_cerrar(&pausa);
+    soltar_motor_ui(m, &pant);
+    sup_soltar(&dst);
+    ui_comun_cerrar(&ui);
+    fuente_cerrar(f);
+}
+
 int main(int argc, char **argv) {
     const char *hd = (argc > 1 && argv[1][0]) ? argv[1] : NULL;
     const char *fuente = (argc > 2 && argv[2][0]) ? argv[2] : NULL;
     probar_seleccion(hd, fuente, false);
     probar_seleccion(hd, fuente, true);
     probar_hipervinculo(hd, fuente);
-    printf("prueba_ui OK (seleccion 0x62 teclado+raton, hipervinculo 0x46->subescena->0x47; hd=%s)\n",
+    probar_sino_y_pausa(hd, fuente);
+    printf("prueba_ui OK (seleccion 0x62, hipervinculo 0x46->0x47, si/no y pausa; hd=%s)\n",
            hd ? "real" : "memoria");
     return 0;
 }

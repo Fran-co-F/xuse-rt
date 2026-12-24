@@ -1,0 +1,140 @@
+/* pant_ui.h - base comun de pantallas (SubModeCommon 0x456440/0x456c70), cartel de si/no (YesNoDialog 0x4a6410/0x4a7060)
+ * y controlador modal de pausa del guion (0x477d90, 0x407690). Sin SDL. */
+#ifndef XUSE_PANT_UI_H
+#define XUSE_PANT_UI_H
+
+#include "letra.h"
+#include "lienzo.h"
+#include "texto.h"
+#include "ventana.h"
+#include "xuse.h"
+
+/* Pantallas modales (0x477d90) */
+enum {
+    PANT_NINGUNA = 0,
+    PANT_OCULTAR = 1, /* 0x408860 -> 0x407690(0) -> 0x407760 */
+    PANT_MENU    = 2, /* 0x408830 -> 0x408130 */
+    PANT_GUARDAR = 3, /* 0x4088e0 -> 0x469850(1) */
+    PANT_CARGAR  = 4, /* 0x408950 -> 0x469850(0) */
+    PANT_OPCIONES = 5, /* 0x4810f0 -> 0x4840f0 */
+    PANT_HISTORIAL = 6, /* 0x476550 -> 0x420840 */
+    PANT_TITULO  = 7, /* 0x459320 (op 0x96) */
+};
+
+/* Resultado del cartel de si/no (0x4a6770 / 0x4a6860) */
+enum {
+    SINO_ESPERANDO = 0,
+    SINO_SI        = 1,
+    SINO_NO        = 2,
+};
+
+/* Acciones del menu contextual (0x408130) */
+enum {
+    MENU_NADA      = 0,
+    MENU_CERRAR    = 1,
+    MENU_GUARDAR   = 2,
+    MENU_CARGAR    = 3,
+    MENU_OPCIONES  = 4,
+    MENU_HISTORIAL = 5,
+    MENU_OCULTAR   = 6,
+    MENU_TITULO    = 7,
+    MENU_SALIR     = 8,
+};
+
+/* Boton generico con estados 0=normal, 1=hover, 2=pulsado, 3=deshabilitado */
+typedef struct {
+    int x, y, w, h;
+    int st;
+    bool habilitado;
+} UiBoton;
+
+/* Recursos compartidos de pantallas (SubModeCommon.004 en gd.arc, YesNoDialog.004 en wnd.arc) */
+enum { UI_SUBMODE_MAX = 0x37 };
+typedef struct {
+    char hd[512];
+    Fuente *fuente;
+    uint8_t bg_alfa;
+    uint8_t calidad;
+    bool sombra;
+
+    bool sino_cargado;
+    Superficie sino_cel[4];              /* YesNoDialog.004 celdas 0..3 (wnd.arc, 0x4a7060) */
+    bool sub_cargado[UI_SUBMODE_MAX];
+    Superficie sub_cel[UI_SUBMODE_MAX];  /* SubModeCommon.004 celdas 0..54 (gd.arc, 0x456440) */
+} UiComun;
+
+/* Cartel de si/no (YesNoDialog.cpp: 0x4a6410, 0x4a6120, 0x4a6270, 0x4a6770, 0x4a6920, 0x4a6b40) */
+typedef struct {
+    bool activo;
+    bool cancelable;                     /* bit 0 de param_5: Esc / clic der = No (0x4a6770) */
+    int box_x, box_y, box_w, box_h;
+    int dos_lineas;                      /* +0x200 */
+    TextoCampo msg[2];                   /* +0x204, +0x238 */
+    TextoCampo lbl[2];                   /* +0x26c (Si), +0x2a0 (No) */
+    int msg_h;
+    int lbl_w[2];
+    UiBoton btn[2];                      /* 0 = Si, 1 = No */
+    int foco;                            /* -1, 0 o 1 */
+    int ult_mx, ult_my;
+    int resultado;                       /* SINO_ESPERANDO / SINO_SI / SINO_NO */
+} UiSiNo;
+
+/* Menu contextual ligero sobre Superficie (reemplazo sin Win32 de TrackPopupMenuEx en 0x408130) */
+enum { UI_MENU_N = 7 };
+typedef struct {
+    bool activo;
+    int x, y, w, h;
+    UiBoton item[UI_MENU_N];
+    int accion[UI_MENU_N];
+    TextoCampo lbl[UI_MENU_N];
+    int foco;
+    int ult_mx, ult_my;
+} UiMenu;
+
+/* Estado de pausa del guion al abrir una pantalla modal (0x407690) */
+typedef struct {
+    int pantalla;                        /* PANT_* */
+    bool pausado;                        /* true mientras hay una pantalla sobre el guion */
+    bool vis_vent, vis_wait;             /* mascara DAT_0051e9f0: visibilidad guardada de TextWindow y WaitIcon */
+    Superficie fondo;                    /* captura del cuadro pausado (800x600) */
+    UiMenu menu;
+    UiSiNo sino;
+    int sino_accion;                     /* accion pendiente si el usuario responde Si */
+} UiPausa;
+
+/* ---- UiComun ---- */
+bool ui_comun_abrir(UiComun *u, const char *hd, Fuente *fuente);
+void ui_comun_cerrar(UiComun *u);
+void ui_comun_sincronizar(UiComun *u, const Ventana *v);
+const Superficie *ui_submode_celda(UiComun *u, uint32_t idx);
+bool ui_asegurar_sino(UiComun *u);
+
+/* Utilidades graficas y de botones compartidas */
+void ui_dibujar_4slice(Superficie *dst, const Superficie *src, int x, int y, int req_w, int req_h,
+                       int src_y0, int src_w, int src_h, const int sl[4], int peso);
+void ui_fondo_capturar(Superficie *dst, const Superficie *src, int delta_brillo);
+void ui_texto_crear(TextoCampo *tc, Fuente *f, const char *s, int tam, int peso, uint32_t col,
+                    bool sombra, uint8_t calidad, int max_w, int max_h);
+int ui_botones_paso(UiBoton *btns, int n, int *foco, int *ult_mx, int *ult_my,
+                    uint32_t input, uint32_t flanco, int mx, int my, bool horizontal);
+
+/* ---- UiSiNo ---- */
+void ui_sino_abrir(UiSiNo *d, UiComun *u, const char *msg, const char *txt_si, const char *txt_no, bool cancelable);
+void ui_sino_cerrar(UiSiNo *d);
+int ui_sino_paso(UiSiNo *d, uint32_t input, uint32_t flanco, int mx, int my);
+void ui_sino_dibujar(UiSiNo *d, UiComun *u, Superficie *dst);
+
+/* ---- UiMenu ---- */
+void ui_menu_abrir(UiMenu *mn, UiComun *u, int mx, int my, bool puede_guardar, bool puede_cargar, bool puede_historial);
+void ui_menu_cerrar(UiMenu *mn);
+int ui_menu_paso(UiMenu *mn, uint32_t input, uint32_t flanco, int mx, int my);
+void ui_menu_dibujar(UiMenu *mn, UiComun *u, Superficie *dst);
+
+/* ---- UiPausa ---- */
+void ui_pausa_iniciar(UiPausa *p);
+void ui_pausa_cerrar(UiPausa *p);
+void ui_pausa_entrar(UiPausa *p, int pantalla, Ventana *v, const Superficie *cuadro_actual, bool oscurecer);
+void ui_pausa_salir(UiPausa *p, Ventana *v);
+bool ui_ocultar_paso(UiPausa *p, Ventana *v, uint32_t flanco);
+
+#endif
