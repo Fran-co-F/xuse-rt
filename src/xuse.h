@@ -186,8 +186,9 @@ struct Motor {
     BaseEtiquetas etiquetas;
     Escena esc; uint32_t pc;             /* 0x5194e4, 0x5194e8: indice, no bytes */
     Estado est;
-    Estado *sub_pila;                    /* 0x519568: copias de Estado por nivel (hasta MAX_SUBESCENAS) */
+    Estado *sub_pila;                    /* 0x519568: copias de Estado por nivel (hasta MAX_SUBESCENAS + 1) */
     uint32_t sub_prof;                   /* 0x519588: 0 = raiz, 1.. = subescena */
+    uint32_t sub_tot;                    /* 0x519584 - 1: maximo nivel vivo en sub_pila (para ir adelante/atras en BlogStackBar) */
     int32_t sub_espera_ms;               /* 0x51ed7c: pausa al cerrar subescena (op 0x47) */
     uint8_t modo_juego;                  /* 0x51ec70: 0 normal, 1 repeticion, 2 extra */
     int32_t cap_id;                      /* 0x51ecfc: orden de etiqueta del capitulo activo, -1 si no hay */
@@ -259,6 +260,7 @@ bool bit_ver(const Bits *b, uint32_t n);
 int32_t *variable_puntero(Motor *m, uint32_t id);        /* 0x473cb0: bit 0x8000 = local */
 void nombre_de(char *dst, size_t tam, const char *src, bool corta_barra);          /* 0x492e20, 0x475310 */
 bool subescena_abrir(Motor *m, Tarea *t, uint16_t indice_tabla, uint32_t extra); /* 0x470cc0 -> 0x470990 */
+bool subescena_ir(Motor *m, Tarea *t, uint32_t nivel, bool descartar_adelante);  /* 0x467560 / 0x4675e0 -> 0x463a00 -> 0x46eda0 */
 void motor_sonar(Motor *m, int canal, uint32_t n, uint32_t ms, bool repetir);    /* 0x47aab0 -> 0x47fe30 */
 void motor_callar(Motor *m, int canal, uint32_t n, uint32_t ms);                 /* 0x47aab0 */
 void motor_sonido_restaurar(Motor *m);                                           /* 0x47d2b0 -> 0x47f220 */

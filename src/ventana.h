@@ -21,6 +21,22 @@ enum {
     VEN_N_ELEM     = 9,
 };
 
+/* Acciones devueltas por ventana_barras_paso (0x4a5230, 0x498160, 0x49bab0) */
+enum {
+    BARRA_NADA          = 0,
+    BARRA_CONSUMIDO     = 1, /* clic en la barra o boton interno: no avanzar texto */
+    BARRA_GUARDAR       = 2, /* SysTray boton 3 / tecla X */
+    BARRA_CARGAR        = 3, /* SysTray boton 4 / tecla C */
+    BARRA_HISTORIAL     = 4, /* SysTray boton 2 / tecla D / rueda arriba */
+    BARRA_OCULTAR       = 5, /* SysTray boton 6 / Esc / Shift / clic med */
+    BARRA_SUB_ATRAS_POP = 6, /* SysTray boton 5 / tecla O (0x467560) */
+    BARRA_SUB_ATRAS     = 7, /* BlogStackBar boton 0 (0x4675e0, sub_prof - 1) */
+    BARRA_SUB_ADELANTE  = 8, /* BlogStackBar boton 1 (0x4675e0, sub_prof + 1) */
+    BARRA_SUB_RAIZ      = 9, /* BlogStackBar boton 2 (0x4675e0, 0) */
+    BARRA_SUB_NIVEL     = 10,/* BlogStackBar lista desplegable (0x4675e0, *nivel) */
+    BARRA_CAPITULO      = 11,/* ChapterBar clic / tecla V (0x4089c0) */
+};
+
 typedef struct {
     uint32_t orden;
     int id;
@@ -129,9 +145,18 @@ typedef struct {
 
     /* Estado sincronizado de barras (SysTray, BlogStackBar, ChapterBar) */
     bool skip, autom;
+    bool barras_fijas;               /* !DAT_0051ed61 (por defecto true, boton 7 de SysTray) */
     uint8_t modo_juego;
-    uint32_t sub_prof;
+    uint32_t sub_prof, sub_tot;
     char cap_nombre[129];
+    int tray_st[8];                  /* estados 0 normal, 1 hover, 2 pulsado, 3 deshabilitado */
+    int blog_exp_st;                 /* boton expandir (778, 5, 20x18) */
+    int blog_btn_st[3];              /* 3 botones del cajon (atras, adelante, raiz) */
+    bool blog_abierto;               /* lista desplegable de subescenas abierta (0x496ca0) */
+    int blog_item_st[MAX_SUBESCENAS + 1];
+    TextoCampo blog_item_txt[MAX_SUBESCENAS + 1];
+    bool blog_lista_ok;
+    int cap_btn_st;                  /* estado hover/pulso de ChapterBar */
 
     /* Superficies cacheadas de wnd.arc */
     int skin_cargado;                /* -1 si ninguno, 0..8 */
@@ -174,5 +199,9 @@ bool ventana_cb_enlace_clic(void *u, const Motor *m, uint16_t *indice_tabla, uin
 /* Composicion por orden_dibujo (desde pantalla_componer) */
 int ventana_elementos(const Ventana *v, VentanaElem out[VEN_N_ELEM]);
 void ventana_dibujar(Ventana *v, Superficie *dst, int id);
+
+/* Interaccion con las tres barras (0x4a5230, 0x498160, 0x49bab0): actualiza estados y devuelve BARRA_* */
+bool ventana_sobre_barra(const Ventana *v, int mx, int my);
+int ventana_barras_paso(Ventana *v, Motor *m, uint32_t *nivel_out);
 
 #endif

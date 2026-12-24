@@ -222,6 +222,7 @@ bool ventana_abrir(Ventana *v, const char *hd, const char *ruta_fuente) {
         v->wait_cfg_dy[i] = WAIT_DEF[i].dy;
     }
     v->rev_completo = true;
+    v->barras_fijas = true; /* DAT_0051ed61 == 0 por defecto */
     v->sel.foco = -1;
     v->sel.elegido = -1;
     v->sel.ult_mx = -1;
@@ -241,6 +242,7 @@ void ventana_cerrar(Ventana *v) {
     texto_soltar(&v->nombre);
     texto_soltar(&v->blog_texto);
     texto_soltar(&v->cap_texto);
+    for (int i = 0; i <= MAX_SUBESCENAS; i++) texto_soltar(&v->blog_item_txt[i]);
     sup_soltar(&v->skin_main);
     sup_soltar(&v->skin_name);
     for (int i = 0; i < 7; i++) sup_soltar(&v->wait_cel[i]);
@@ -261,7 +263,9 @@ bool ventana_fuente(Ventana *v, const char *ruta_fuente) {
     v->blog_texto.fuente = nf;
     v->cap_texto.fuente = nf;
     for (int i = 0; i < 5; i++) v->sel.items[i].campo.fuente = nf;
+    for (int i = 0; i <= MAX_SUBESCENAS; i++) v->blog_item_txt[i].fuente = nf;
     v->blog_texto_ok = false;
+    v->blog_lista_ok = false;
     v->cap_texto_ok = false;
     return fuente_tiene_freetype(nf);
 }
@@ -1128,6 +1132,8 @@ void ventana_cb_cuadro(void *u, const Motor *m) {
     v->autom = m->autom;
     v->modo_juego = m->modo_juego;
     v->sub_prof = m->sub_prof;
+    v->sub_tot = m->sub_tot;
+    if (v->sub_tot == 0) v->blog_abierto = false;
     snprintf(v->cap_nombre, sizeof v->cap_nombre, "%s", m->cap_nombre);
 
     if (v->visible) {
@@ -1307,13 +1313,15 @@ void ventana_dibujar(Ventana *v, Superficie *dst, int id) {
         const int ox = 304, oy = 581; /* 0x130, 0x245 */
         if (v->tray_cel[0].px) sup_mezclar(dst, ox, oy, &v->tray_cel[0], v->bg_alfa, MZ_NORMAL, NULL);
         if (v->tray_cel[1].px) sup_mezclar(dst, ox, oy, &v->tray_cel[1], 0x100, MZ_NORMAL, NULL);
-        bool activo[8] = { v->autom, v->skip, false, false, false, false, false, true }; /* DAT_0051ed61 == 0 */
+        bool activo[8] = { v->autom, v->skip, false, false, false, false, false, v->barras_fijas };
         bool vis[8] = { true, true, true, (v->modo_juego == 0 || v->modo_juego == 2), (v->modo_juego == 0 || v->modo_juego == 2), true, true, true };
         for (int i = 0; i < 8; i++) {
             if (!vis[i]) continue;
             const Superficie *cel = &v->tray_cel[TRAY_BTN[i].cell];
             if (!cel->px) continue;
-            int st = activo[i] ? 4 : 0;
+            int base = (v->tray_st[i] == 1 || v->tray_st[i] == 2) ? v->tray_st[i] : 0;
+            int st = (v->tray_st[i] == 3) ? 0 : (base | (activo[i] ? 4 : 0));
+            if ((st + 1) * TRAY_BTN[i].w > cel->w) st = activo[i] ? 4 : 0;
             Recorte sr = { st * TRAY_BTN[i].w, 0, (st + 1) * TRAY_BTN[i].w, TRAY_BTN[i].h };
             sup_mezclar_sub(dst, ox + TRAY_BTN[i].x, oy + TRAY_BTN[i].y, cel, &sr, 0x100, MZ_NORMAL, NULL);
         }
@@ -1325,7 +1333,7 @@ void ventana_dibujar(Ventana *v, Superficie *dst, int id) {
         if (v->blog_cel[1].px) sup_mezclar(dst, 416, 0, &v->blog_cel[1], 0x100, MZ_NORMAL, NULL);
         asegurar_blog_texto(v);
         texto_dibujar(&v->blog_texto, dst, 531, 6, 0x100, NULL);
-        int st = (v->sub_prof == 0) ? 3 : 0;
+        int st = (v->sub_tot == 0) ? 3 : v->blog_exp_st;
         Recorte sr = { st * 20, 0, (st + 1) * 20, 18 };
         if (v->blog_cel[2].px) sup_mezclar_sub(dst, 778, 5, &v->blog_cel[2], &sr, v->bg_alfa, MZ_NORMAL, NULL);
         if (v->blog_cel[3].px) sup_mezclar_sub(dst, 778, 5, &v->blog_cel[3], &sr, 0x100, MZ_NORMAL, NULL);
@@ -1337,10 +1345,39 @@ void ventana_dibujar(Ventana *v, Superficie *dst, int id) {
         if (v->blog_cel[13].px) sup_mezclar(dst, ox, oy, &v->blog_cel[13], v->bg_alfa, MZ_NORMAL, NULL);
         if (v->blog_cel[14].px) sup_mezclar(dst, ox, oy, &v->blog_cel[14], 0x100, MZ_NORMAL, NULL);
         dibujar_numero(dst, &v->blog_cel[15], 669, 47, v->sub_prof, 0x100);
-        dibujar_numero(dst, &v->blog_cel[15], 690, 47, v->sub_prof, 0x100);
-        int st[3] = { v->sub_prof != 0 ? 0 : 3, 3, v->sub_prof != 0 ? 0 : 3 };
+        dibujar_numero(dst, &v->blog_cel[15], 690, 47, v->sub_tot, 0x100);
+        if (v->blog_abierto && v->sub_tot > 0 && v->motor) {
+            /* 0x497160: lista desplegable de niveles 0..sub_tot (celdas 10/11 y marcador 12) */
+            for (uint32_t k = 0; k <= v->sub_tot && k <= MAX_SUBESCENAS; k++) {
+                int rx = 531, ry = 53 + (int)k * 26;
+                int st = v->blog_item_st[k];
+                Recorte sr = { st * 269, 0, (st + 1) * 269, 26 };
+                if (v->blog_cel[10].px && (st + 1) * 269 <= v->blog_cel[10].w)
+                    sup_mezclar_sub(dst, rx, ry, &v->blog_cel[10], &sr, v->bg_alfa, MZ_NORMAL, NULL);
+                else
+                    sup_solido_alfa(dst, rx, ry, 269, 26, st ? 0x2a4860u : 0x142030u, NULL, 0, 0xd8, NULL);
+                if (v->blog_cel[11].px && (st + 1) * 269 <= v->blog_cel[11].w)
+                    sup_mezclar_sub(dst, rx, ry, &v->blog_cel[11], &sr, 0x100, MZ_NORMAL, NULL);
+                if (k == v->sub_prof && v->blog_cel[12].px)
+                    sup_mezclar(dst, rx + 6, ry + 5, &v->blog_cel[12], 0x100, MZ_NORMAL, NULL);
+                const char *tit = "root scene";
+                if (k > 0) {
+                    const char *t = (k == v->sub_prof) ? v->motor->est.titulo : (v->motor->sub_pila ? v->motor->sub_pila[k].titulo : "");
+                    if (t && t[0]) tit = t;
+                }
+                texto_limpiar(&v->blog_item_txt[k]);
+                v->blog_item_txt[k].fuente = v->fuente;
+                v->blog_item_txt[k].ancho = 236;
+                v->blog_item_txt[k].alto = 22;
+                LetraEstilo est = hacer_estilo(0xffffffu, 0u, true, v->calidad, 0);
+                texto_agregar(&v->blog_item_txt[k], (const uint8_t *)tit, strlen(tit), 1, 14, 400, &est, TX_ALIN_DEFECTO);
+                texto_dibujar(&v->blog_item_txt[k], dst, rx + 24, ry + 4, 0x100, NULL);
+            }
+        }
+        int st_def[3] = { v->sub_prof != 0 ? 0 : 3, v->sub_prof < v->sub_tot ? 0 : 3, v->sub_prof != 0 ? 0 : 3 };
         for (int i = 0; i < 3; i++) {
-            Recorte sr = { st[i] * BLOG_BTN[i].w, 0, (st[i] + 1) * BLOG_BTN[i].w, BLOG_BTN[i].h };
+            int st = (st_def[i] == 3) ? 3 : v->blog_btn_st[i];
+            Recorte sr = { st * BLOG_BTN[i].w, 0, (st + 1) * BLOG_BTN[i].w, BLOG_BTN[i].h };
             int bx = ox + BLOG_BTN[i].dx, by = oy + BLOG_BTN[i].dy;
             if (v->blog_cel[BLOG_BTN[i].cel_bg].px)
                 sup_mezclar_sub(dst, bx, by, &v->blog_cel[BLOG_BTN[i].cel_bg], &sr, v->bg_alfa, MZ_NORMAL, NULL);
@@ -1357,4 +1394,132 @@ void ventana_dibujar(Ventana *v, Superficie *dst, int id) {
         texto_dibujar(&v->cap_texto, dst, 73, 6, 0x100, NULL);
         break;
     }
+}
+
+/* ---- interaccion de las tres barras (0x4a5230, 0x498160, 0x49bab0) ---- */
+
+static bool en_rect(int mx, int my, int x, int y, int w, int h) {
+    return mx >= x && mx < x + w && my >= y && my < y + h;
+}
+
+bool ventana_sobre_barra(const Ventana *v, int mx, int my) {
+    if (!v || !v->visible || mx < 0 || my < 0) return false;
+    if (en_rect(mx, my, 304, 581, 496, 19)) return true; /* SysTray */
+    if (en_rect(mx, my, 416, 0, 384, 28)) return true;   /* BlogStackBar superior */
+    if (en_rect(mx, my, 610, 30, 190, 23)) return true;  /* BlogStackBar cajon */
+    if (v->blog_abierto && v->sub_tot > 0 && en_rect(mx, my, 531, 53, 269, (int)(v->sub_tot + 1) * 26))
+        return true;
+    if (en_rect(mx, my, 0, 0, 340, 27)) return true;     /* ChapterBar */
+    return false;
+}
+
+int ventana_barras_paso(Ventana *v, Motor *m, uint32_t *nivel_out) {
+    if (!v || !m || !v->visible) return BARRA_NADA;
+    int mx = m->mx, my = m->my;
+    bool clic = (m->flanco & E_CLIC) != 0;
+    bool puls = (m->input & E_CLIC) != 0;
+    bool en_espera = (m->texto_espera == 2 || m->texto_espera == 3);
+    bool puede_sl = (m->modo_juego == 0 || m->modo_juego == 2) && en_espera;
+    bool puede_hist = en_espera;
+
+    v->sub_prof = m->sub_prof;
+    v->sub_tot = m->sub_tot;
+    if (v->sub_tot == 0) v->blog_abierto = false;
+
+    /* 1. SysTray (0x4a5230 / 0x4a3fd0): 8 botones en (304, 581) */
+    const int tx = 304, ty = 581;
+    bool tray_hab[8] = { true, true, puede_hist, puede_sl, puede_sl, (m->sub_prof > 0), true, true };
+    int tray_hit = -1;
+    for (int i = 0; i < 8; i++) {
+        if (!tray_hab[i]) { v->tray_st[i] = 3; continue; }
+        if (en_rect(mx, my, tx + TRAY_BTN[i].x, ty + TRAY_BTN[i].y, TRAY_BTN[i].w, TRAY_BTN[i].h)) {
+            tray_hit = i;
+            v->tray_st[i] = puls ? 2 : 1;
+        } else {
+            v->tray_st[i] = 0;
+        }
+    }
+
+    /* 2. BlogStackBar (0x498160 / 0x496d10) */
+    bool blog_hab = (m->modo_juego == 0);
+    bool exp_hab = blog_hab && (v->sub_tot > 0);
+    bool exp_hit = exp_hab && en_rect(mx, my, 778, 5, 20, 18);
+    v->blog_exp_st = !exp_hab ? 3 : exp_hit ? (puls ? 2 : 1) : 0;
+
+    bool bbtn_hab[3] = {
+        blog_hab && (v->sub_prof > 0),
+        blog_hab && (v->sub_prof < v->sub_tot),
+        blog_hab && (v->sub_prof > 0),
+    };
+    int bbtn_hit = -1;
+    for (int i = 0; i < 3; i++) {
+        if (!bbtn_hab[i]) { v->blog_btn_st[i] = 3; continue; }
+        if (en_rect(mx, my, 610 + BLOG_BTN[i].dx, 30 + BLOG_BTN[i].dy, BLOG_BTN[i].w, BLOG_BTN[i].h)) {
+            bbtn_hit = i;
+            v->blog_btn_st[i] = puls ? 2 : 1;
+        } else {
+            v->blog_btn_st[i] = 0;
+        }
+    }
+    int bitem_hit = -1;
+    if (v->blog_abierto && v->sub_tot > 0) {
+        for (uint32_t k = 0; k <= v->sub_tot && k <= MAX_SUBESCENAS; k++) {
+            if (en_rect(mx, my, 531, 53 + (int)k * 26, 269, 26)) {
+                bitem_hit = (int)k;
+                v->blog_item_st[k] = puls ? 2 : 1;
+            } else {
+                v->blog_item_st[k] = 0;
+            }
+        }
+    }
+
+    /* 3. ChapterBar (0x49bab0 / 0x49af60) */
+    bool cap_hit = (m->modo_juego == 0) && en_rect(mx, my, 0, 0, 340, 27);
+    v->cap_btn_st = cap_hit ? (puls ? 2 : 1) : 0;
+
+    /* Lista desplegable abierta: Esc o clic derecho la cierra (0x496d10) */
+    if (v->blog_abierto && (m->flanco & (E_ESC | E_CLIC_DER))) {
+        v->blog_abierto = false;
+        return BARRA_CONSUMIDO;
+    }
+
+    if (!clic) return BARRA_NADA;
+
+    if (tray_hit >= 0) {
+        v->blog_abierto = false;
+        switch (tray_hit) {
+        case 0: m->autom = !m->autom; if (m->autom) m->skip = false; return BARRA_CONSUMIDO;
+        case 1: m->skip = !m->skip;   if (m->skip) m->autom = false; return BARRA_CONSUMIDO;
+        case 2: return BARRA_HISTORIAL;
+        case 3: return BARRA_GUARDAR;
+        case 4: return BARRA_CARGAR;
+        case 5: return BARRA_SUB_ATRAS_POP;
+        case 6: return BARRA_OCULTAR;
+        case 7: v->barras_fijas = !v->barras_fijas; return BARRA_CONSUMIDO;
+        }
+    }
+    if (exp_hit) {
+        v->blog_abierto = !v->blog_abierto;
+        return BARRA_CONSUMIDO;
+    }
+    if (bitem_hit >= 0) {
+        v->blog_abierto = false;
+        if ((uint32_t)bitem_hit == v->sub_prof) return BARRA_CONSUMIDO;
+        if (nivel_out) *nivel_out = (uint32_t)bitem_hit;
+        return BARRA_SUB_NIVEL;
+    }
+    if (bbtn_hit >= 0) {
+        v->blog_abierto = false;
+        return bbtn_hit == 0 ? BARRA_SUB_ATRAS : bbtn_hit == 1 ? BARRA_SUB_ADELANTE : BARRA_SUB_RAIZ;
+    }
+    if (cap_hit) {
+        v->blog_abierto = false;
+        return BARRA_CAPITULO;
+    }
+    if (v->blog_abierto) {
+        v->blog_abierto = false;
+        return BARRA_CONSUMIDO;
+    }
+    if (ventana_sobre_barra(v, mx, my)) return BARRA_CONSUMIDO;
+    return BARRA_NADA;
 }

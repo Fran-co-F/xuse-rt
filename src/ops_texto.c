@@ -325,7 +325,7 @@ bool subescena_abrir(Motor *m, Tarea *t, uint16_t indice_tabla,
     return false;
   }
   if (!m->sub_pila) {
-    m->sub_pila = calloc(MAX_SUBESCENAS, sizeof *m->sub_pila);
+    m->sub_pila = calloc(MAX_SUBESCENAS + 1u, sizeof *m->sub_pila);
     if (!m->sub_pila) {
       aviso("sin memoria para pila de subescenas");
       return false;
@@ -336,9 +336,11 @@ bool subescena_abrir(Motor *m, Tarea *t, uint16_t indice_tabla,
   m->est.linea = i ? i->linea : 0u;
   m->sub_pila[m->sub_prof++] =
       m->est; /* 0x4674e0 -> 0x463660: copia entera de Estado */
+  m->sub_tot = m->sub_prof;
   uint32_t id = m->esc.tabla[indice_tabla].etiqueta; /* antes de que saltar cambie la escena */
   if (!saltar(m, esc, off)) {
     m->est = m->sub_pila[--m->sub_prof];
+    m->sub_tot = m->sub_prof;
     return false;
   }
   const Etiqueta *e = etiqueta_buscar(&m->etiquetas, esc, id);
@@ -408,16 +410,44 @@ int op47_volver_sub(Motor *m, Tarea *t) {                /* 0x4776c0 -> 0x46f570
     m->sal.callar(m->sal.u, CANAL_BGM, 0, 0);
     m->sal.callar(m->sal.u, CANAL_SE, 0, 0);
     m->est = m->sub_pila[--m->sub_prof];                 /* 0x467560 -> 0x4639b0 */
+    m->sub_tot = m->sub_prof;
     m->dt = 0; m->sub_espera_ms = 100;                   /* 0x519098 = 0, 0x51ed7c = 100 ms */
     t->accion = op47_esperar;
     t->accion_sig = op47_restaurar;
     return R_SEGUIR;
 }
 
+/* 0x467560 / 0x4675e0 -> 0x463a00 -> 0x46eda0: salto del usuario por la pila de subescenas */
+bool subescena_ir(Motor *m, Tarea *t, uint32_t nivel, bool descartar_adelante) {
+    if (!m || !t || !m->sub_pila || nivel > m->sub_tot || nivel == m->sub_prof) return false;
+    const Instr *i = op_actual(m);
+    m->est.offset = m->pc * 12u;
+    m->est.linea = i ? i->linea : 0u;
+    m->sub_pila[m->sub_prof] = m->est;
+    if (m->sub_prof > m->sub_tot) m->sub_tot = m->sub_prof;
+    m->texto_espera = 0;
+    m->sal.ventana(m->sal.u, false);
+    if (m->sal.texto_evento) m->sal.texto_evento(m->sal.u, TX_EV_LIMPIAR);
+    capas_vaciar(m);
+    texto_cursor_limpiar(m);
+    if (m->sal.suena(m->sal.u, CANAL_VOZ)) callar_voz(m, 0);
+    m->sal.callar(m->sal.u, CANAL_BGM, 0, 0);
+    m->sal.callar(m->sal.u, CANAL_SE, 0, 0);
+    m->sub_prof = nivel;
+    if (descartar_adelante) m->sub_tot = nivel;
+    m->est = m->sub_pila[nivel];
+    if (!saltar(m, (uint32_t)m->est.escena, m->est.offset)) return false;
+    m->dt = 0; m->skip = m->autom = m->trans_saltada = false;
+    pagina_rehacer(m);
+    motor_sonido_restaurar(m);
+    poner_op(m, t);
+    return true;
+}
+
 int op48_fijar_raiz(Motor *m, Tarea *t) { /* 0x477900 -> 0x467670 -> 0x463d50 */
-  if (m->sub_prof > 0u) {
-    m->sub_prof =
-        0u; /* descarta los niveles padres y deja el estado actual en la raiz */
+  if (m->sub_prof > 0u || m->sub_tot > 0u) {
+    m->sub_prof = 0u; /* descarta los niveles padres y deja el estado actual en la raiz */
+    m->sub_tot = 0u;
   }
   siguiente_op(m, t);
   return R_SEGUIR;

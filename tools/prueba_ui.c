@@ -375,6 +375,112 @@ static void probar_sino_y_pausa(const char *hd, const char *fuente) {
     fuente_cerrar(f);
 }
 
+/* ---- Prueba 4: botones de las tres barras y saltos entre subescenas (Fase 2) ---- */
+static void probar_barras(const char *hd, const char *fuente) {
+    uint8_t pool[256];
+    memset(pool, 0, sizeof pool);
+    p16(pool + 0, 1); p16(pool + 2, 1); p16(pool + 4, 4);
+    p32(pool + 6, 0x8001u); p32(pool + 10, 0u); p32(pool + 14, 0u);
+    p32(pool + 20, 0); p32(pool + 24, 22); p32(pool + 28, 1); p32(pool + 32, 1);
+    enc_str(pool + 36, "LINK texto");
+    p32(pool + 80, 0); p32(pool + 84, 15); p32(pool + 88, 2); p32(pool + 92, 1);
+    enc_str(pool + 96, "SUB");
+
+    Instr cod[5] = {
+        { 0x46, 0, 0,  1 },
+        { 0x40, 0, 20, 2 },
+        { 0x96, 0, 0,  3 },
+        { 0x40, 0, 80, 4 },
+        { 0x47, 0, 0,  5 },
+    };
+    Destino tab[1] = { { 0, 100, 0 } };
+    Etiqueta etiq[1] = { { 0, 100, 0, 3u * 12u, 0, 0 } };
+
+    Pantalla pant;
+    Motor *m = armar_motor_ui(&pant, hd, fuente, cod, 5, tab, 1, etiq, 1, pool, sizeof pool);
+    m->vars_local[1] = 1;
+    for (int f = 0; f < 35; f++) { m->input = m->flanco = 0; VER(tareas_cuadro(m) == R_CUADRO); }
+    VER(pant.ven.visible && pant.ven.rev_completo && m->texto_espera == 3);
+    uint32_t pc_antes = m->pc;
+    uint32_t niv = 0;
+
+    /* SysTray: clic en Auto (380,590), Skip (440,590), Backlog (490,590), Save (570,590), Load (625,590), Hide (770,590), Pin (315,590) */
+    m->mx = 380; m->my = 590; m->input = m->flanco = E_CLIC;
+    VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_CONSUMIDO && m->autom && !m->skip);
+    m->mx = 440; m->my = 590; m->input = m->flanco = E_CLIC;
+    VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_CONSUMIDO && m->skip && !m->autom);
+    m->skip = false;
+    m->mx = 490; m->my = 590; m->input = m->flanco = E_CLIC;
+    VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_HISTORIAL);
+    m->mx = 570; m->my = 590; m->input = m->flanco = E_CLIC;
+    VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_GUARDAR);
+    m->mx = 625; m->my = 590; m->input = m->flanco = E_CLIC;
+    VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_CARGAR);
+    m->mx = 770; m->my = 590; m->input = m->flanco = E_CLIC;
+    VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_OCULTAR);
+    VER(pant.ven.barras_fijas);
+    m->mx = 315; m->my = 590; m->input = m->flanco = E_CLIC;
+    VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_CONSUMIDO && !pant.ven.barras_fijas);
+    m->mx = 315; m->my = 590; m->input = m->flanco = E_CLIC;
+    VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_CONSUMIDO && pant.ven.barras_fijas);
+    /* ChapterBar clic */
+    m->mx = 100; m->my = 12; m->input = m->flanco = E_CLIC;
+    VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_CAPITULO);
+    /* Con hd real, hover sobre un boton cambia pixeles de la barra */
+    if (hd) {
+        m->mx = -1; m->my = -1; m->input = m->flanco = 0;
+        ventana_barras_paso(&pant.ven, m, &niv);
+        pantalla_componer(&pant, m);
+        uint32_t *base = malloc((size_t)PANT_W * PANT_H * 4);
+        VER(base != NULL);
+        memcpy(base, pant.cuadro.px, (size_t)PANT_W * PANT_H * 4);
+        m->mx = 570; m->my = 590; m->input = m->flanco = 0;
+        ventana_barras_paso(&pant.ven, m, &niv);
+        VER(pant.ven.tray_st[3] == 1);
+        pantalla_componer(&pant, m);
+        VER(memcmp(base, pant.cuadro.px, (size_t)PANT_W * PANT_H * 4) != 0);
+        free(base);
+    }
+    VER(m->pc == pc_antes); /* ningun clic en barra avanzo el texto */
+
+    /* Entrar a subescena por enlace -> probar BlogStackBar (desplegable, atras, adelante, raiz, pop) */
+    const TextoEnlace *en = &pant.ven.cuerpo.enlaces[0];
+    int lx = pant.ven.win_x + 28 + (en->rx0 + en->rx1) / 2;
+    int ly = pant.ven.win_y + 21 + (en->ry0 + en->ry1) / 2;
+    m->mx = lx; m->my = ly; m->input = m->flanco = E_CLIC;
+    VER(tareas_cuadro(m) == R_CUADRO && m->sub_prof == 1 && m->sub_tot == 1);
+    for (int f = 0; f < 25; f++) { m->mx = -1; m->my = -1; m->input = m->flanco = 0; VER(tareas_cuadro(m) == R_CUADRO); }
+    VER(pant.ven.visible && pant.ven.rev_completo && m->pc == 3);
+
+    /* Expandir lista de BlogStackBar en (785, 12) y saltar a raiz (fila 0 en y=60) */
+    m->mx = 785; m->my = 12; m->input = m->flanco = E_CLIC;
+    VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_CONSUMIDO && pant.ven.blog_abierto);
+    pantalla_componer(&pant, m);
+    m->mx = 600; m->my = 60; m->input = m->flanco = E_CLIC;
+    VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_SUB_NIVEL && niv == 0);
+    VER(!pant.ven.blog_abierto);
+    VER(subescena_ir(m, m->guion, 0, false));
+    VER(m->sub_prof == 0 && m->sub_tot == 1 && m->pc == 1);
+    for (int f = 0; f < 5; f++) { m->mx = -1; m->my = -1; m->input = m->flanco = 0; VER(tareas_cuadro(m) == R_CUADRO); }
+    VER(pant.ven.visible && pant.ven.cuerpo.n_enlaces == 1);
+
+    /* Ir adelante al nivel 1 con boton 1 de BlogStackBar (745, 40) */
+    m->mx = 745; m->my = 40; m->input = m->flanco = E_CLIC;
+    VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_SUB_ADELANTE);
+    VER(subescena_ir(m, m->guion, 1, false));
+    VER(m->sub_prof == 1 && m->sub_tot == 1 && m->pc == 3);
+    for (int f = 0; f < 5; f++) { m->mx = -1; m->my = -1; m->input = m->flanco = 0; VER(tareas_cuadro(m) == R_CUADRO); }
+    VER(pant.ven.visible && pant.ven.cuerpo.n_chars == 3);
+
+    /* Subir y descartar con SysTray boton 5 (700, 590) -> sub_prof=0, sub_tot=0 */
+    m->mx = 700; m->my = 590; m->input = m->flanco = E_CLIC;
+    VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_SUB_ATRAS_POP);
+    VER(subescena_ir(m, m->guion, 0, true));
+    VER(m->sub_prof == 0 && m->sub_tot == 0 && m->pc == 1);
+
+    soltar_motor_ui(m, &pant);
+}
+
 int main(int argc, char **argv) {
     const char *hd = (argc > 1 && argv[1][0]) ? argv[1] : NULL;
     const char *fuente = (argc > 2 && argv[2][0]) ? argv[2] : NULL;
@@ -382,7 +488,8 @@ int main(int argc, char **argv) {
     probar_seleccion(hd, fuente, true);
     probar_hipervinculo(hd, fuente);
     probar_sino_y_pausa(hd, fuente);
-    printf("prueba_ui OK (seleccion 0x62, hipervinculo 0x46->0x47, si/no y pausa; hd=%s)\n",
+    probar_barras(hd, fuente);
+    printf("prueba_ui OK (seleccion 0x62, hipervinculo 0x46->0x47, si/no, pausa y barras; hd=%s)\n",
            hd ? "real" : "memoria");
     return 0;
 }

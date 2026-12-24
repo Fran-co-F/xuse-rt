@@ -228,8 +228,45 @@ static int cuadro(Programa *p, uint32_t dt) {
             return R_CUADRO;
         }
     }
+    /* 0x4a5230 / 0x498160 / 0x49bab0: barras antes que el guion; un clic en una barra no avanza el texto */
+    if (p->pant.ven.visible && !m->trans && !p->pant.ven.sel.activa) {
+        uint32_t niv = 0;
+        int acc = ventana_barras_paso(&p->pant.ven, m, &niv);
+        if (acc == BARRA_OCULTAR && !m->skip && !m->autom) {
+            ui_pausa_entrar(&p->pausa, PANT_OCULTAR, &p->pant.ven, &p->pant.cuadro, false);
+            mezcla_paso(&p->z, dt); m->dt = 0; pantalla_componer(&p->pant, m); return R_CUADRO;
+        }
+        if (acc == BARRA_SUB_ATRAS_POP && m->sub_prof > 0) {
+            subescena_ir(m, m->guion, m->sub_prof - 1, true);
+            mezcla_paso(&p->z, dt); pantalla_componer(&p->pant, m); return R_CUADRO;
+        }
+        if (acc == BARRA_SUB_ATRAS && m->sub_prof > 0) {
+            subescena_ir(m, m->guion, m->sub_prof - 1, false);
+            mezcla_paso(&p->z, dt); pantalla_componer(&p->pant, m); return R_CUADRO;
+        }
+        if (acc == BARRA_SUB_ADELANTE && m->sub_prof < m->sub_tot) {
+            subescena_ir(m, m->guion, m->sub_prof + 1, false);
+            mezcla_paso(&p->z, dt); pantalla_componer(&p->pant, m); return R_CUADRO;
+        }
+        if (acc == BARRA_SUB_RAIZ && m->sub_prof > 0) {
+            subescena_ir(m, m->guion, 0, false);
+            mezcla_paso(&p->z, dt); pantalla_componer(&p->pant, m); return R_CUADRO;
+        }
+        if (acc == BARRA_SUB_NIVEL) {
+            subescena_ir(m, m->guion, niv, false);
+            mezcla_paso(&p->z, dt); pantalla_componer(&p->pant, m); return R_CUADRO;
+        }
+        if (acc != BARRA_NADA) {
+            m->flanco &= ~E_CLIC;
+            m->input &= ~E_CLIC;
+        }
+    }
     /* Disparadores de 0x477d90 cuando no hay skip ni auto ni transicion/seleccion */
     if (!m->skip && !m->autom && !m->trans && !p->pant.ven.sel.activa && en_espera_guion(m)) {
+        if ((p->flanco & 0x100000u) && m->sub_prof > 0) { /* tecla O: subir una subescena (0x467560) */
+            subescena_ir(m, m->guion, m->sub_prof - 1, true);
+            mezcla_paso(&p->z, dt); pantalla_componer(&p->pant, m); return R_CUADRO;
+        }
         if (p->flanco & (E_ESC | E_CLIC_MED | 0x2000000u)) { /* 0x408860: ocultar ventana */
             ui_pausa_entrar(&p->pausa, PANT_OCULTAR, &p->pant.ven, &p->pant.cuadro, false);
             mezcla_paso(&p->z, dt);

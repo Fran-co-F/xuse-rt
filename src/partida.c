@@ -69,7 +69,7 @@ bool partida_poner(Motor *m, Mezcla *z, const Bloque *b) {
         else if (es(c, "mBUC", sizeof *buc) && t <= sizeof buc) { memcpy(buc, p, t); n_buc = c[3]; }
     }
     if (cap[3] < 0 || cap[3] > MAX_SUBESCENAS) { aviso("la partida tiene %d subescenas", cap[3]); return false; }
-    uint32_t prof = (uint32_t)cap[3]; Estado *e = calloc(prof + 1, sizeof *e), *pila = calloc(MAX_SUBESCENAS, sizeof *pila); bool ok = e && pila; uint32_t vistos = 0;
+    uint32_t prof = (uint32_t)cap[3]; Estado *e = calloc(prof + 1, sizeof *e), *pila = calloc(MAX_SUBESCENAS + 1, sizeof *pila); bool ok = e && pila; uint32_t vistos = 0;
     for (uint32_t i = 0; ok && i <= prof; i++) { e[i].escena = -1; for (int k = 0; k < N_CAPAS; k++) e[i].capas[k].preset = -1; }
     for (o = 0; ok && siguiente(b, &o, c, &p);) for (size_t i = 0; i < N_CAMPOS; i++) {
         const Campo *q = &CAMPOS[i]; if (memcmp(c, q->marca, 4) || c[1] > prof) continue;
@@ -85,7 +85,7 @@ bool partida_poner(Motor *m, Mezcla *z, const Bloque *b) {
     for (Tarea *t = m->tareas; t; t = t->sig) if (t != m->guion && t != m->t_capas) tarea_matar(t);
     for (Tarea **t = &m->tareas; *t;) { Tarea *q = *t; if (q->banderas & T_VIVA) { t = &q->sig; continue; } *t = q->sig; free(q->datos); free(q); }
     m->est = e[prof]; memcpy(pila, e, prof * sizeof *e); free(m->sub_pila); m->sub_pila = pila; free(e);
-    m->sub_prof = prof; m->sub_espera_ms = 0; m->espera_ms = 0; m->auto_ms = 0; m->texto_ya = false; m->texto_espera = 0; nom[sizeof nom - 1] = 0; memcpy(m->cap_nombre, nom, sizeof nom); m->cap_id = cap[0]; m->cap_etiq = (uint32_t)cap[1]; m->cap_offset = (uint32_t)cap[2]; m->azar = az;
+    m->sub_prof = prof; m->sub_tot = prof; m->sub_espera_ms = 0; m->espera_ms = 0; m->auto_ms = 0; m->texto_ya = false; m->texto_espera = 0; nom[sizeof nom - 1] = 0; memcpy(m->cap_nombre, nom, sizeof nom); m->cap_id = cap[0]; m->cap_etiq = (uint32_t)cap[1]; m->cap_offset = (uint32_t)cap[2]; m->azar = az;
     memcpy(m->vars_local, var, sizeof var); m->skip = m->autom = m->trans_saltada = m->cierre_blanco = false; m->modo_juego = 0;       /* 0x46e6f0 */
     if (z) {
         for (int k = 0; k < N_CANALES; k++) mezcla_callar(z, k, 0, 0);
