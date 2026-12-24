@@ -238,6 +238,10 @@ empezar (`0x40aac0`).
   máscara. La mezcla es otra rutina (`0x4296b0`), que redondea distinto de la normal. Máscara 0 y |borde| < 2 no se usan: dan error.
 - `6d`, `6e`, `6f`, `72`, `74` y `77` devuelven 0. Si no hay efectos, o hay skip o corte, avanzan sin crear nada (las `72` y `74` igual cierran).
 
+Comparado en otras 64 grabaciones (7.292 cuadros, 2 distintos: la pantalla de menú que quedaba de antes de grabar, en 6:17, y el caso del orden en 7:3121).
+Con 21 fallas metidas a propósito se detectan 19. Las otras dos: con los bordes del guion (-80, -30, 10 y 30) la máscara nunca da alfa 1, así que ahí no hay
+diferencia posible; y nunca coincide el orden de dibujo de un efecto con el de una capa, así que quién va encima en ese caso queda **sin comprobar**.
+
 **Sonido**
 - `57` BGM (`0x473530`): a = fundido en ms (tope 30.000), b = tema. Se repite. `58` (`0x4735a0`): lo para; b = 0, todo el canal.
 - `5a` SE (`0x4736f0`): `{u32 ms, u8 repetir, u32 n}`, sin alinear (9 bytes). En skip solo arrancan los que se repiten.
