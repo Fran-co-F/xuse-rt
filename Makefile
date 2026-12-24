@@ -13,6 +13,14 @@ FT_CFLAGS :=
 FT_LIBS   :=
 endif
 
+# libshaderc tambien: sin ella (o con SHADERC=0) no hay filtros con shaders, solo lineal y cercano.
+SHADERC ?= $(shell pkg-config --exists shaderc 2>/dev/null && echo 1 || echo 0)
+ifeq ($(SHADERC),1)
+SHADERC_FLAGS := -DXUSE_SHADERC $(shell pkg-config --cflags --libs shaderc)
+else
+SHADERC_FLAGS :=
+endif
+
 LIB_SRC = src/bin.c src/xarc.c src/gaf.c src/cd.c
 LIB_HDR = src/bin.h src/xarc.h src/gaf.h src/cd.h
 MOTOR_SRC = src/guion.c src/tareas.c src/interp.c src/capas.c src/modulos.c $(wildcard src/ops_*.c)
@@ -123,10 +131,17 @@ prueba_ui: $(MOTOR_OBJ) tools/prueba_ui.c $(PANT_HDR) $(PANT) $(PANTALLAS_HDR) $
 build/asan/prueba_ui: $(ASAN_MOTOR_OBJ) tools/prueba_ui.c $(PANT_HDR) $(PANT) $(PANTALLAS_HDR) $(PANTALLAS) src/partida.c src/partida.h $(DIBUJO_HDR) $(MOTOR_HDR) | build/asan
 	$(CC) $(ASAN_FLAGS) $(FT_CFLAGS) -o $@ tools/prueba_ui.c $(PANT) $(PANTALLAS) src/partida.c $(ASAN_MOTOR_OBJ) $(FT_LIBS) -lz -lm
 
+MINERIA = src/mineria.c src/protocolo.c src/grabar.c
+MINERIA_HDR = src/mineria.h src/protocolo.h src/grabar.h
+prueba_mineria: tools/prueba_mineria.c $(MINERIA) $(MINERIA_HDR) $(TEXTO_SRC) $(TEXTO_HDR) src/png.c src/png.h $(MOTOR_HDR)
+	$(CC) $(CFLAGS) $(FT_CFLAGS) -o $@ tools/prueba_mineria.c $(MINERIA) $(TEXTO_SRC) src/png.c $(FT_LIBS) -lz
+build/asan/prueba_mineria: tools/prueba_mineria.c $(MINERIA) $(MINERIA_HDR) $(TEXTO_SRC) $(TEXTO_HDR) src/png.c src/png.h $(MOTOR_HDR) | build/asan
+	$(CC) $(ASAN_FLAGS) $(FT_CFLAGS) -o $@ tools/prueba_mineria.c $(MINERIA) $(TEXTO_SRC) src/png.c $(FT_LIBS) -lz
+
 # El programa con ventana: necesita SDL3 y vorbisfile. Aparte de `all` para que el resto compile sin ellos.
-PROG = $(addprefix programa/,main.c conexion.c cuadro.c inicio.c lectura.c menu.c modales.c partidas.c pruebas.c ventana_sdl.c video.c) src/mezcla.c src/partida.c $(PANTALLAS)
-PROG_HDR = programa/programa.h programa/video.h src/mezcla.h src/partida.h src/pantalla.h $(PANTALLAS_HDR) terceros/pl_mpeg.h
-PROG_LIBS = $(FT_CFLAGS) $(shell pkg-config --cflags --libs sdl3 vorbisfile) $(FT_LIBS) -lz -lm
+PROG = $(addprefix programa/,main.c conexion.c cuadro.c inicio.c lectura.c menu.c modales.c partidas.c pruebas.c ventana_sdl.c video.c ajustes.c ampliar.c mineria.c pruebas_mineria.c red.c texthooker.c) $(MINERIA) src/mezcla.c src/partida.c $(PANTALLAS)
+PROG_HDR = programa/programa.h programa/video.h $(addprefix programa/,ajustes.h ampliar.h mineria.h pruebas_mineria.h red.h texthooker.h) $(MINERIA_HDR) src/mezcla.h src/partida.h src/pantalla.h $(PANTALLAS_HDR) terceros/pl_mpeg.h
+PROG_LIBS = $(FT_CFLAGS) $(shell pkg-config --cflags --libs sdl3 vorbisfile) $(FT_LIBS) $(SHADERC_FLAGS) -lz -lm
 programa: xuse-rt
 xuse-rt: $(PROG) $(PROG_HDR) $(MOTOR_OBJ) $(PANT) $(PANT_HDR) $(DIBUJO_HDR) $(MOTOR_HDR)
 	$(CC) $(CFLAGS) -o $@ $(PROG) $(PANT) $(MOTOR_OBJ) $(PROG_LIBS)
@@ -150,6 +165,12 @@ probar_programa: xuse-rt prueba_mezcla prueba_partida prueba_video
 	for i in 0 1 2; do ./prueba_video "$(JUEGO)/HD/mv000$$i.bin" || exit 1; done
 	for i in 1 2 3; do $(SIN_NADA) ./xuse-rt --datos build/datos --semilla $$i --prueba 4000 "$(JUEGO)" || exit 1; done
 
+# make probar_mineria JUEGO=...: el texthooker con un cliente de verdad y los filtros, sin ventana
+probar_mineria: xuse-rt
+	mkdir -p build/datos
+	python3 -I tools/probar_texthooker.py ./xuse-rt
+	for t in 1920x1080 2560x1440; do ./xuse-rt --datos build/datos --probar-filtros $$t "$(JUEGO)" || exit 1; done
+
 # make fotos JUEGO=... FOTOS=carpeta: nuestro dibujo contra cuadros del original
 fotos: comparar_fotos
 	./comparar_fotos "$(JUEGO)/HD" $(FOTOS)/*.fot
@@ -158,31 +179,35 @@ fotos: comparar_fotos
 comparar: comparar_traza
 	./comparar_traza "$(JUEGO)/HD/CDFiles" $(TRAZAS)/*.trz
 
-test: manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui
+test: manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui prueba_mineria
 	./corromper $(JUEGO)
 	./prueba_ops
 	./prueba_texto
 	./prueba_ui
+	./prueba_mineria
 ifdef JUEGO
 	./prueba_ui "$(JUEGO)/HD"
+	./prueba_mineria "$(JUEGO)/HD/CDFiles"
 	./manifiesto "$(JUEGO)" > /dev/null
 	./prueba_guion "$(JUEGO)/HD/CDFiles" registros
 	./prueba_guion "$(JUEGO)/HD/CDFiles"
 endif
 
-asan: build/asan/manifiesto build/asan/corromper build/asan/prueba_guion build/asan/prueba_ops build/asan/prueba_texto build/asan/prueba_ui
+asan: build/asan/manifiesto build/asan/corromper build/asan/prueba_guion build/asan/prueba_ops build/asan/prueba_texto build/asan/prueba_ui build/asan/prueba_mineria
 	./build/asan/corromper $(JUEGO)
 	./build/asan/prueba_ops
 	./build/asan/prueba_texto
 	./build/asan/prueba_ui
+	./build/asan/prueba_mineria
 ifdef JUEGO
 	./build/asan/prueba_ui "$(JUEGO)/HD"
+	./build/asan/prueba_mineria "$(JUEGO)/HD/CDFiles"
 	./build/asan/manifiesto "$(JUEGO)" > /dev/null
 	./build/asan/prueba_guion "$(JUEGO)/HD/CDFiles" registros
 	./build/asan/prueba_guion "$(JUEGO)/HD/CDFiles"
 endif
 
 clean:
-	rm -rf build manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui comparar_traza comparar_fotos xuse-rt prueba_mezcla prueba_partida prueba_video
+	rm -rf build manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui comparar_traza comparar_fotos xuse-rt prueba_mezcla prueba_partida prueba_video prueba_mineria
 
-.PHONY: all programa probar_programa comparar fotos test asan clean
+.PHONY: all programa probar_programa probar_mineria comparar fotos test asan clean

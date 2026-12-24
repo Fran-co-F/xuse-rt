@@ -4,15 +4,22 @@
  *   --escena N        empieza en esa escena (para pruebas)
  *   --entrada GUION   corre un guion de tools/comparar/guion.py sin esperar y deja sus fotos en la carpeta --datos (titulo o escena segun la primera linea)
  *   --prueba N        N cuadros de 16 ms con clics y elecciones al azar (--semilla), sin esperar; solo imprime numeros
- *   --fuente ARCHIVO  msgothic.ttc, la fuente del original; se recuerda para la proxima vez */
+ *   --fuente ARCHIVO  msgothic.ttc, la fuente del original; se recuerda para la proxima vez
+ *   --texthooker PUERTO, --capturas N, --filtro NOMBRE, --shaders CARPETA    por esta vez, en lugar de lo que diga xuse-rt.ini (docs/mineria.md)
+ *   --probar-filtros ANCHOxALTO    dibuja sin ventana con cada filtro; solo imprime numeros */
 #include "programa.h"
+#include "ajustes.h"
+#include "ampliar.h"
+#include "mineria.h"
+#include "pruebas_mineria.h"
+#include "texthooker.h"
 #include <SDL3/SDL_main.h>
 
 Programa P;
 
 static int fallo(const char *que, const char *detalle) { fprintf(stderr, "xuse-rt: %s %s\n", que, detalle); if (!P.prueba) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "xuse-rt", que, P.ven); return 1; }
 int main(int argc, char **argv) {
-    Programa *p = &P; const char *juego = getenv("JUEGO"), *fuente = getenv("XUSE_FUENTE"), *entrada = NULL; bool seguir = false, con_escena = false, pro_f4 = false; long prueba = 0; int escena = 0; uint32_t semilla = 1;
+    Programa *p = &P; const char *juego = getenv("JUEGO"), *fuente = getenv("XUSE_FUENTE"), *entrada = NULL; const char *filtro = NULL, *shaders = NULL; int puerto = -1, capturas = -1, fw = 0, fh = 0; bool seguir = false, con_escena = false, pro_f4 = false; long prueba = 0; int escena = 0; uint32_t semilla = 1;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--seguir")) seguir = true;
         else if (!strcmp(argv[i], "--fuente") && i + 1 < argc) fuente = argv[++i];
@@ -22,7 +29,12 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--escena") && i + 1 < argc) { escena = atoi(argv[++i]); con_escena = true; }
         else if (!strcmp(argv[i], "--entrada") && i + 1 < argc) { entrada = argv[++i]; prueba = 1; p->prueba = true; }
         else if (!strcmp(argv[i], "--semilla") && i + 1 < argc) semilla = (uint32_t)atoi(argv[++i]);
-        else if (argv[i][0] == '-') { fprintf(stderr, "uso: xuse-rt [--seguir] [--datos DIR] [--fuente msgothic.ttc] [--escena N] [--prueba N [--semilla N]] CARPETA\n"); return 2; }
+        else if (!strcmp(argv[i], "--texthooker") && i + 1 < argc && ajuste_leer_entero(argv[i + 1], 0, 65535, &puerto)) i++;
+        else if (!strcmp(argv[i], "--capturas") && i + 1 < argc && ajuste_leer_entero(argv[i + 1], 0, MIN_CAPTURAS, &capturas)) i++;
+        else if (!strcmp(argv[i], "--filtro") && i + 1 < argc) filtro = argv[++i];
+        else if (!strcmp(argv[i], "--shaders") && i + 1 < argc) shaders = argv[++i];
+        else if (!strcmp(argv[i], "--probar-filtros") && i + 1 < argc && sscanf(argv[i + 1], "%dx%d", &fw, &fh) == 2 && fw > 0 && fh > 0) { i++; prueba = 1; p->prueba = true; }
+        else if (argv[i][0] == '-') { fprintf(stderr, "uso: xuse-rt [--seguir] [--datos DIR] [--fuente msgothic.ttc] [--texthooker PUERTO] [--capturas N] [--filtro NOMBRE] [--shaders CARPETA] [--escena N] [--prueba N [--semilla N]] CARPETA\n"); return 2; }
         else juego = argv[i];
     }
     if (!juego) return fallo("Falta la carpeta del juego (la que tiene HD y CD).", "");
@@ -30,11 +42,17 @@ int main(int argc, char **argv) {
     snprintf(p->hd, sizeof p->hd, "%.399s/HD", p->juego); snprintf(cd, sizeof cd, "%.399s/CD", p->juego); snprintf(guion, sizeof guion, "%.410s/CDFiles", p->hd);
     SDL_SetAppMetadata("xuse-rt", "0.1", "xuse-rt");
     if (prueba) { SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE); SDL_SetHintWithPriority(SDL_HINT_RENDER_DRIVER, "software", SDL_HINT_OVERRIDE); } /* las pruebas nunca abren una ventana en la pantalla de quien trabaja */
+    if (fw) { SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "offscreen", SDL_HINT_OVERRIDE); SDL_ResetHint(SDL_HINT_RENDER_DRIVER); }      /* tampoco abre nada, pero tiene Vulkan */
     if (!SDL_Init(SDL_INIT_VIDEO | (prueba ? 0 : SDL_INIT_AUDIO))) return fallo("No se pudo iniciar SDL.", SDL_GetError());
     if (!p->datos[0]) { char *d = SDL_GetPrefPath(NULL, "xuse-rt"); if (!d) return fallo("No hay donde guardar las partidas.", SDL_GetError()); snprintf(p->datos, sizeof p->datos, "%s", d); SDL_free(d); }
-    if (!SDL_CreateWindowAndRenderer("xuse-rt", PANT_W, PANT_H, prueba ? 0 : SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY, &p->ven, &p->ren)) return fallo("No se pudo abrir la ventana.", SDL_GetError());
+    if (!ampliar_ventana("xuse-rt", fw ? fw : PANT_W, fw ? fh : PANT_H, prueba ? 0 : SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY, &p->ven, &p->ren)) return fallo("No se pudo abrir la ventana.", SDL_GetError());
     SDL_SetRenderLogicalPresentation(p->ren, PANT_W, PANT_H, SDL_LOGICAL_PRESENTATION_LETTERBOX);
     if (!(p->tex = SDL_CreateTexture(p->ren, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, PANT_W, PANT_H))) return fallo("No se pudo crear la textura.", SDL_GetError());
+    char ini[600], f_ini[96], s_ini[500], s_datos[600], s_prog[600]; ruta_de(p, ini, "xuse-rt.ini"); ruta_de(p, s_datos, "shaders");
+    if (!filtro) { ajuste(ini, "filtro", f_ini, sizeof f_ini); filtro = f_ini; }
+    if (!shaders) { ajuste(ini, "shaders", s_ini, sizeof s_ini); shaders = s_ini; }
+    snprintf(s_prog, sizeof s_prog, "%.590sshaders", SDL_GetBasePath() ? SDL_GetBasePath() : "");
+    ampliar_abrir(p->ren, filtro, (const char *const[]){ shaders, s_datos, s_prog }, 3);
 
     Salida s = { .sonar = s_sonar, .callar = s_callar, .suena = s_suena, .creditos_abrir = s_creditos, .video_abrir = s_video, .pantalla_activa = s_activa, .pantalla_titulo = s_titulo, .pantalla_extra = s_extra };
     pantalla_conectar(&p->pant, &s); s.u = p; s.texto = s_texto; s.texto_listo = s_listo; s.texto_completar = s_completar;       /* pant es lo primero de Programa: el mismo puntero sirve para los dos */
@@ -65,8 +83,12 @@ int main(int argc, char **argv) {
         SDL_AudioSpec e = { SDL_AUDIO_F32, 2, MEZCLA_HZ }; p->z.traba = trabar; p->z.u = p;
         if ((p->audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &e, pedir_audio, p))) SDL_ResumeAudioStreamDevice(p->audio); else aviso("sin sonido: %s", SDL_GetError());
     }
+    if (puerto < 0) puerto = prueba ? 0 : ajuste_entero(ini, "texthooker", 0, 65535, 6677);        /* las pruebas no ocupan el puerto de quien esta jugando */
+    if (capturas < 0) capturas = ajuste_entero(ini, "capturas_historial", 0, MIN_CAPTURAS, 16);
+    if (puerto && texthooker_abrir(puerto, capturas, &p->z, p->datos) && prueba) prueba_texthooker_empezar(p);
     int res = 0, c = R_CUADRO;
-    if (pro_f4) res = probar_fase4(p);
+    if (fw) res = probar_filtros(p);
+    else if (pro_f4) res = probar_fase4(p);
     else if (entrada) res = guion_entrada(p, entrada);
     else if (prueba) res = probar(p, prueba, semilla);
     else {
@@ -74,7 +96,7 @@ int main(int argc, char **argv) {
         while (c == R_CUADRO) {
             uint64_t t = SDL_GetTicks(); uint32_t dt = t - antes > 100 ? 100 : (uint32_t)(t - antes); antes = t;                  /* 0x519098, con tope */
             if (!eventos(p)) break;
-            c = cuadro(p, dt); mostrar(p); SDL_RenderPresent(p->ren);
+            c = cuadro(p, dt); mineria_paso(p); mostrar(p); SDL_RenderPresent(p->ren);
             uint64_t d = SDL_GetTicks() - t; if (d < MS_CUADRO && (p->en_video || !(p->m.skip || p->input & E_CTRL))) SDL_Delay((uint32_t)(MS_CUADRO - d));       /* 0x406f30: con skip o Ctrl no espera */
             /* sin audio nadie saca muestras y las voces no terminarian nunca */
             if (!p->audio) { static float b[4410 * 2]; mezcla_sacar(&p->z, b, dt * 441 / 10); }
@@ -83,8 +105,10 @@ int main(int argc, char **argv) {
         if (!p->en_titulo) guardar(p, "al_salir.xrt");
         else guardar_sistema(p);
     }
+    if (prueba && texthooker_activo()) prueba_texthooker_terminar(p);
+    texthooker_cerrar();
     if (p->audio) SDL_DestroyAudioStream(p->audio);
     p->z.traba = NULL; caphist_limpiar(&p->caphist); autopila_limpiar(&p->autopila); ui_fundido_soltar(&p->fundido); pant_creditos_cerrar(&p->p_creditos); pant_extra_cerrar(&p->p_extra); pant_capitulos_cerrar(&p->p_cap); pant_logo_cerrar(&p->p_logo); pant_entrada_cerrar(&p->p_entrada); pant_titulo_cerrar(&p->p_titulo); pant_historial_cerrar(&p->p_hist); pant_opciones_cerrar(&p->p_opciones); pant_guardar_cerrar(&p->p_guardar); ui_pausa_cerrar(&p->pausa); ui_comun_cerrar(&p->ui); exe_soltar(&p->exe); video_cerrar(&p->vid); mezcla_cerrar(&p->z); pantalla_cerrar(&p->pant); motor_cerrar(&p->m); bloque_soltar(&p->foto); bloque_soltar(&p->paso);
-    if (p->tex_vid) SDL_DestroyTexture(p->tex_vid);
+    ampliar_cerrar(); if (p->tex_vid) SDL_DestroyTexture(p->tex_vid);
     SDL_DestroyTexture(p->tex); SDL_DestroyRenderer(p->ren); SDL_DestroyWindow(p->ven); SDL_Quit(); return res;
 }

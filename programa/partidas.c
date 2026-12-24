@@ -1,5 +1,6 @@
 /* partidas.c - guardar y cargar: ranuras, F5/F9, autoguardado, al salir, y la pantalla de guardar. */
 #include "programa.h"
+#include "mineria.h"
 
 void ruta_de(const Programa *p, char r[600], const char *nombre) { snprintf(r, 600, "%.499s%.90s", p->datos, nombre); }
 bool guardar_sistema(Programa *p) {
@@ -36,6 +37,7 @@ bool poner(Programa *p, const Bloque *b) {
     autopila_limpiar(&p->autopila);
     if (partida_tomar(&p->m, &p->z, &p->paso)) autopila_empujar(&p->autopila, 0, &p->paso, &p->caphist);
     p->pant.capturar = false; p->pant.pasos = 0; p->auto_armado = false; p->texto_bytes = 0; p->foto_esc = -1;
+    mineria_olvidar();
     historial_limpiar(&p->hist);                                 /* 0x46bb40 / 0x46ea80 -> 0x420ec0 */
     ventana_reiniciar(&p->pant.ven, &p->m);                      /* 0x46e6f0 con la pagina vacia: ventanas_ocultar */
     p->m.dt = 0; pantalla_componer(&p->pant, &p->m);

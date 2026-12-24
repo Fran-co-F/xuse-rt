@@ -19,7 +19,15 @@ intérprete de guiones, el dibujo (capas, filtros, texto y ventana de diálogo),
 - `src/letra.[ch]`, `texto.[ch]`, `ventana.[ch]`: letras, armado del texto, ventana de diálogo, enlaces y elecciones.
 - `src/exe.[ch]`: tablas del exe (galería, música, escenas, voces y créditos). Acá no hay ninguna.
 - `src/mezcla.[ch]`: mezclador de música, efectos y voces. `src/partida.[ch]`: guardar y cargar.
+- `src/mineria.[ch]`, `protocolo.[ch]`, `grabar.[ch]`: texto para minar vocabulario, WebSocket y JSON, y archivos PNG y WAV.
 - `programa/`: el juego con ventana (`make programa`, `./xuse-rt --fuente msgothic.ttc /ruta/al/iso`). Teclas y estado, en la sección 11 de `docs/ESPEC.md`.
+
+## Minar vocabulario y filtros de imagen
+
+- **Texto**: con el juego abierto, cada línea sale por `ws://127.0.0.1:6677` (texthooker-ui, Yomitan) y por `ws://127.0.0.1:6677/ccrt` (yomiocr: además voz, captura y búsqueda en el historial). Solo en esta máquina.
+- **Filtros**: F8 y Mayús+F8 cambian entre lineal, cercano, bicúbico y Anime4K. Los dos últimos necesitan `libshaderc` al compilar (opcional) y SDL 3.4.
+
+Se configuran en `xuse-rt.ini`, en la carpeta de datos: `texthooker=6677` (0 = apagado), `capturas_historial=16`, `filtro=lineal`. Detalles y protocolo en `docs/mineria.md`.
 
 ## Herramientas (`tools/`)
 
@@ -45,5 +53,7 @@ El esquema de claves y descifrado de GAF4/XARC está basado en [GARbro](https://
 (Copyright (c) 2014-2020 morkt, licencia MIT).
 
 Los videos se decodifican con [pl_mpeg](https://github.com/phoboslab/pl_mpeg) (Dominic Szablewski, licencia MIT), en `terceros/`.
+
+Los shaders de `shaders/` son de [Anime4K](https://github.com/bloc97/Anime4K) (bloc97, licencia MIT, `shaders/LICENSE-Anime4K`).
 
 El código se escribió con ayuda de IA.
