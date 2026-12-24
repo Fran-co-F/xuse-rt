@@ -62,4 +62,8 @@ Engine notes, in Spanish: [ESPEC.md](docs/ESPEC.md) (everything known about the 
 - Videos are decoded with [pl_mpeg](https://github.com/phoboslab/pl_mpeg) (Dominic Szablewski, MIT licence), in `terceros/`.
 - The shaders in `shaders/` are from [Anime4K](https://github.com/bloc97/Anime4K) (bloc97, MIT licence, `shaders/LICENSE-Anime4K`).
 
+## License
+
+GPL-3.0; see [LICENSE](LICENSE). The third-party code listed above keeps its own licence.
+
 最果てのイマ belongs to its authors. This project is not related to them.
