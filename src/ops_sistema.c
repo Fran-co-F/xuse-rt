@@ -12,26 +12,15 @@ static int op36_guardar(Motor *m, Tarea *t) {            /* 0x4753b0 */
     return R_CUADRO;
 }
 
-/* 0x475310: extrae el titulo del capitulo (despues de '?' y hasta '|', tope 128 bytes, respetando CP932) */
-static void cap_extraer_nombre(char dst[129], const char *src) {
-    dst[0] = '\0';
-    if (!src) return;
-    const uint8_t *p = (const uint8_t *)src;
-    const uint8_t *ini = p;
-    for (; *p; ) {
-        if ((*p >= 0x81u && *p <= 0x9fu) || (*p >= 0xe0u && *p <= 0xfcu)) { p += p[1] ? 2 : 1; continue; }
-        if (*p == '?') { ini = p + 1; break; }
-        p++;
+static bool es_doble(uint8_t c) { return (c >= 0x81u && c <= 0x9fu) || (c >= 0xe0u && c <= 0xfcu); }
+/* lo que sigue a '?' en el nombre de una etiqueta, en caracteres CP932 enteros (0x492e20); con corta, hasta '|' (0x475310) */
+void nombre_de(char *dst, size_t tam, const char *src, bool corta_barra) {
+    size_t n = 0; dst[0] = '\0'; if (!src) return;
+    for (const uint8_t *p = (const uint8_t *)src; *p; p += es_doble(*p) && p[1] ? 2 : 1) if (*p == '?') { src = (const char *)p + 1; break; }
+    for (const uint8_t *p = (const uint8_t *)src; *p && !(corta_barra && *p == '|');) {
+        size_t k = es_doble(*p) ? 2 : 1; if (n + k > tam - 1 || (k == 2 && !p[1])) break;
+        memcpy(dst + n, p, k); n += k; p += k;
     }
-    const uint8_t *fin = ini;
-    for (; *fin; ) {
-        if ((*fin >= 0x81u && *fin <= 0x9fu) || (*fin >= 0xe0u && *fin <= 0xfcu)) { fin += fin[1] ? 2 : 1; continue; }
-        if (*fin == '|') break;
-        fin++;
-    }
-    size_t n = (size_t)(fin - ini);
-    if (n > 128u) n = 128u;
-    if (n) memcpy(dst, ini, n);
     dst[n] = '\0';
 }
 
@@ -49,7 +38,7 @@ int op36_cap_inicio(Motor *m, Tarea *t) {                /* 0x475460 */
     m->cap_id = (int32_t)ord;
     m->cap_etiq = e1->id;
     m->cap_offset = e1->offset;
-    if (m->etiquetas.nombres) cap_extraer_nombre(m->cap_nombre, m->etiquetas.nombres + e1->nom_off);
+    if (m->etiquetas.nombres) nombre_de(m->cap_nombre, sizeof m->cap_nombre, m->etiquetas.nombres + e1->nom_off, true);
     if (!bit_poner(&m->etiqueta_vista, leido_num(m->est.escena, (uint32_t)e1->visitada))) return R_ERROR;
     siguiente_op(m, t);                                  /* 0x472a40: avanza el PC y guarda el handler siguiente */
     t->accion_sig = t->accion;
@@ -172,6 +161,9 @@ static int op68_esperar(Motor *m, Tarea *t) {            /* 0x4783a0 */
     if (m->sal.texto_evento) m->sal.texto_evento(m->sal.u, TX_EV_ESPERA_SOLO); /* 0x4a5850(0, 800+dx, 600+dy) */
     int32_t b = op_actual(m)->b;
     bool av = avanza(m);
+    if (m->autom && !av && (m->auto_ms || m->sal.suena(m->sal.u, CANAL_VOZ))) {        /* 0x477ef2: auto espera el tiempo y la voz */
+        m->auto_ms -= m->dt < m->auto_ms ? m->dt : m->auto_ms; return R_CUADRO;
+    }
     bool ctrl_suelto = b != 0 || (m->flanco & E_CTRL) || !(m->input & E_CTRL) || (m->input & E_AVANZA);
     if (ctrl_suelto && (av || m->skip || m->autom)) {
         siguiente_op(m, t);
@@ -183,7 +175,7 @@ static int op68_cuadro0(Motor *m, Tarea *t) {            /* 0x478370 */
 }
 int op68_esperar_clic(Motor *m, Tarea *t) {              /* 0x4784b0 */
     if (op_actual(m)->b == 0) { m->autom = false; m->skip = false; }
-    m->trans_saltada = false;
+    m->trans_saltada = false; m->auto_ms = m->autom ? 2500 : 0;            /* 0x4a53f0(0x51ed3c) */
     if (m->sal.texto_evento) m->sal.texto_evento(m->sal.u, TX_EV_ESPERA_MOSTRAR);
     t->accion = op68_cuadro0; t->accion_sig = NULL;
     return R_SEGUIR;                                     /* 0x47863f: 2 */

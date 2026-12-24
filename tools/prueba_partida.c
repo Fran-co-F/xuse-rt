@@ -9,12 +9,12 @@ static int malas, hechas; static void ver(bool ok, const char *que, long k) { he
 /* bytes 0 o 1: cualquier campo distinto de 0 en alguna parte y los bool siempre validos */
 static void llenar(Estado *e, int escena, uint32_t offset) {
     for (size_t i = 0; i < sizeof *e; i++) ((uint8_t *)e)[i] = dado() & 1;
-    e->escena = escena; e->offset = offset; e->n_pila = 1 + (int)dado() % MAX_PILA; e->texto.n_enlaces = 1 + dado() % MAX_ENLACES; e->n_sonidos = 1 + dado() % MAX_SONIDOS;
+    e->escena = escena; e->offset = offset; e->n_pila = 1 + (int)dado() % MAX_PILA; e->texto.n_enlaces = 1 + dado() % MAX_ENLACES; e->n_sonidos = 1 + dado() % MAX_SONIDOS; e->texto.n_pag = dado() % (MAX_PAG + 1); e->titulo[64] = 0;
 }
-/* el relleno entre campos no se guarda: son estos 7 bytes y ninguno mas */
+/* el relleno entre campos no se guarda: son estos 10 bytes y ninguno mas */
 static bool relleno(size_t i) {
     size_t a = offsetof(Estado, etiqueta_texto) + sizeof(((Estado *)0)->etiqueta_texto), b = offsetof(Estado, texto.con_nombre) + 1, c = offsetof(Estado, texto.estilo) + 1;
-    return (i >= a && i < offsetof(Estado, escena)) || (i >= b && i < offsetof(Estado, texto.voz)) || (i >= c && i < offsetof(Estado, texto.win_x));
+    return (i >= a && i < offsetof(Estado, escena)) || (i >= b && i < offsetof(Estado, texto.voz)) || (i >= c && i < offsetof(Estado, texto.win_x)) || i >= offsetof(Estado, titulo) + sizeof(((Estado *)0)->titulo);
 }
 static long distintos(const Estado *a, const Estado *b) { long n = 0; for (size_t i = 0; i < sizeof *a; i++) n += !relleno(i) && ((const uint8_t *)a)[i] != ((const uint8_t *)b)[i]; return n; }
 int main(int argc, char **argv) {

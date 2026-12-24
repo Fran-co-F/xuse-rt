@@ -150,6 +150,8 @@ typedef struct {
 bool ventana_abrir(Ventana *v, const char *hd, const char *ruta_fuente);
 void ventana_cerrar(Ventana *v);
 bool ventana_fuente(Ventana *v, const char *ruta_fuente);
+void ventana_origen(const Ventana *v, int *x, int *y);             /* donde empieza el texto en la pantalla */
+void ventana_reiniciar(Ventana *v, const Motor *m);               /* se cargo una partida: nada a la vista y la pagina vacia */
 void ventana_motor(Ventana *v, const Motor *m);
 
 /* Callbacks para conectar a Salida */

@@ -543,8 +543,8 @@ static void asegurar_blog_texto(Ventana *v) {
     texto_limpiar(&v->blog_texto);
     v->blog_texto.banderas = 0;
     const char *s = (v->sub_prof == 0) ? "root scene" : "";
-    if (v->sub_prof > 0 && v->motor && v->motor->est.etiqueta_texto[0])
-        s = v->motor->est.etiqueta_texto;
+    if (v->sub_prof > 0 && v->motor && v->motor->est.titulo[0])       /* 0x496610: +0x5e8 */
+        s = v->motor->est.titulo;
     LetraEstilo est = hacer_estilo(0xffffffu, 0u, true, v->calidad, 0);
     if (s[0]) texto_agregar(&v->blog_texto, (const uint8_t *)s, strlen(s), 1, 14, 400, &est, 0);
 }
@@ -573,14 +573,29 @@ void ventana_cb_visible(void *u, bool vis) {
     }
 }
 
+/* 0x4a59f0: copia las 6 configuraciones de WaitIcon del aspecto actual, muestra la tarea y la re-enlaza */
+static void wait_configurar(Ventana *v) {
+    const AspectoSkin *sk = &ASPECTOS[(v->aspecto >= 0 && v->aspecto <= 8) ? v->aspecto : 0];
+    for (int i = 0; i < 6; i++) {
+        v->wait_cfg_anc[i] = sk->waits[i].anchor;
+        v->wait_cfg_sp[i] = sk->waits[i].sprite;
+        v->wait_cfg_dx[i] = sk->waits[i].dx;
+        v->wait_cfg_dy[i] = sk->waits[i].dy;
+    }
+    v->wait_visible = true;
+    v->wait_relink = true;
+}
+
 void ventana_cb_aspecto(void *u, int32_t aspecto) {
     Ventana *v = u;
     if (aspecto < 0 || aspecto > 8) return;
     if (v->aspecto != aspecto) {
         v->aspecto = aspecto;
-        if (v->visible) {
+        if (v->texto_creado) {           /* 0x477be0: alcanza con que la ventana exista (banderas & 1), aunque este oculta */
+            asegurar_ui(v);
             asegurar_skin(v);
             actualizar_geometria_cuerpo(v);
+            wait_configurar(v);
         }
         v->wait_sucio = true;
     }
@@ -679,6 +694,17 @@ void ventana_cb_evento(void *u, int ev) {
     }
 }
 
+void ventana_origen(const Ventana *v, int *x, int *y) {
+    const AspectoSkin *sk = &ASPECTOS[(v->aspecto >= 0 && v->aspecto <= 8) ? v->aspecto : 0];
+    *x = v->win_x + sk->body_m[0]; *y = v->win_y + sk->body_m[1];
+}
+
+void ventana_reiniciar(Ventana *v, const Motor *m) {
+    v->motor = m; sel_limpiar(v); ventana_cb_evento(v, TX_EV_LIMPIAR);
+    v->aspecto = m->est.texto.aspecto; v->win_x = m->est.texto.win_x; v->win_y = m->est.texto.win_y;
+    v->blog_texto_ok = v->cap_texto_ok = false;
+}
+
 /* 0x4a1ed0 + 0x486100 + 0x4869a0 + 0x4868d0 */
 void ventana_cb_texto(void *u, const RegTexto *r) {
     Ventana *v = u;
@@ -707,15 +733,7 @@ void ventana_cb_texto(void *u, const RegTexto *r) {
 
     int asp = (v->aspecto >= 0 && v->aspecto <= 8) ? v->aspecto : 0;
     const AspectoSkin *sk = &ASPECTOS[asp];
-    /* 0x4a59f0: copia las 6 configs de WaitIcon del aspecto actual y re-enlaza la tarea */
-    for (int i = 0; i < 6; i++) {
-        v->wait_cfg_anc[i] = sk->waits[i].anchor;
-        v->wait_cfg_sp[i] = sk->waits[i].sprite;
-        v->wait_cfg_dx[i] = sk->waits[i].dx;
-        v->wait_cfg_dy[i] = sk->waits[i].dy;
-    }
-    v->wait_visible = true;
-    v->wait_relink = true;
+    wait_configurar(v);
     uint32_t f_tam = (v->motor && v->motor->est.fuente_tam) ? v->motor->est.fuente_tam : 100u;
     uint32_t c1 = v->motor ? v->motor->est.fuente_color1 : 0xffffffu;
     uint32_t c2 = v->motor ? v->motor->est.fuente_color2 : 0u;

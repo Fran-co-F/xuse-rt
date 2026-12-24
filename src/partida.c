@@ -14,11 +14,12 @@ static const Campo CAMPOS[] = {
     UNO("eFC3", fuente_color3), UNO("eVEN", ventana), VARIOS("ePIL", pila), UNO("eNPI", n_pila), UNO("eSEC", capa_sec), VARIOS("eCAP", capas), VARIOS("eMOD", mods), VARIOS("ePRE", presets),
     UNO("tBAN", texto.banderas), UNO("tNOM", texto.con_nombre), UNO("tVOZ", texto.voz), UNO("tIND", texto.indice), UNO("tMOD", texto.modo), UNO("tEST", texto.estilo), UNO("tWX ", texto.win_x),
     UNO("tWY ", texto.win_y), UNO("tASP", texto.aspecto), UNO("tCFI", texto.cursor_fila), UNO("tCCO", texto.cursor_col), VARIOS("tENL", texto.enlaces), UNO("tNEN", texto.n_enlaces),
+    VARIOS("tPAG", texto.pag), UNO("tNPA", texto.n_pag), UNO("tPES", texto.pag_escena), VARIOS("eTIT", titulo),
     UNO("tLFI", texto.lineas_fijas), UNO("tCOF", texto.col_fija), VARIOS("eSON", sonidos), UNO("eNSO", n_sonidos),
 };
 enum { N_CAMPOS = sizeof CAMPOS / sizeof *CAMPOS, CAB = 16 };
 static const char FIRMA[8] = "XUSERT1";
-_Static_assert(sizeof(Estado) == 43728, "Estado cambio: sumar el campo nuevo a CAMPOS (si hay que guardarlo) y poner aca el tamano nuevo");
+_Static_assert(sizeof(Estado) == 43932, "Estado cambio: sumar el campo nuevo a CAMPOS (si hay que guardarlo) y poner aca el tamano nuevo");
 
 void bloque_soltar(Bloque *b) { free(b->b); memset(b, 0, sizeof *b); }
 static void meter(Bloque *b, const void *p, size_t n) {
@@ -48,12 +49,12 @@ static bool sano(const Bloque *b) {
 
 bool partida_toca(const Motor *m) {
     const Tarea *t = m->guion; if (!t || m->cierre || m->modo_juego || !m->esc.codigo || m->pc >= m->esc.n_instr) return false;
-    uint16_t op = m->esc.codigo[m->pc].op; return op < 0x9e && t->accion && t->accion == tabla_ops[op].f && !t->accion_sig && !m->est.texto.banderas;
+    uint16_t op = m->esc.codigo[m->pc].op; return op < 0x9e && t->accion && t->accion == tabla_ops[op].f && !t->accion_sig && !m->est.texto.banderas && !m->est.texto.n_pag;
 }
 static void poner_estado(Bloque *b, const Estado *e, uint32_t nivel) { for (size_t i = 0; i < N_CAMPOS; i++) bloque(b, CAMPOS[i].marca, nivel, (const uint8_t *)e + CAMPOS[i].donde, CAMPOS[i].tam, CAMPOS[i].n); }
 bool partida_tomar(const Motor *m, Mezcla *z, Bloque *b) {
     empezar(b); int32_t cap[4] = { m->cap_id, (int32_t)m->cap_etiq, (int32_t)m->cap_offset, (int32_t)m->sub_prof };
-    bloque(b, "mCAP", 0, cap, 4, 4); bloque(b, "mVAR", 0, m->vars_local, 4, N_VAR_LOCAL); bloque(b, "mAZA", 0, &m->azar, 4, 1);
+    bloque(b, "mCAP", 0, cap, 4, 4); bloque(b, "mCNO", 0, m->cap_nombre, 1, sizeof m->cap_nombre); bloque(b, "mVAR", 0, m->vars_local, 4, N_VAR_LOCAL); bloque(b, "mAZA", 0, &m->azar, 4, 1);
     for (uint32_t i = 0; i < m->sub_prof; i++) poner_estado(b, &m->sub_pila[i], i);
     poner_estado(b, &m->est, m->sub_prof);
     if (z) { Bucle v[MEZCLA_VOCES]; size_t n = mezcla_bucles(z, v, MEZCLA_VOCES); bloque(b, "mBUC", 0, v, sizeof *v, n); }
@@ -61,10 +62,10 @@ bool partida_tomar(const Motor *m, Mezcla *z, Bloque *b) {
 }
 bool partida_poner(Motor *m, Mezcla *z, const Bloque *b) {
     if (!sano(b)) { aviso("la partida esta danada"); return false; }
-    uint32_t c[4]; const uint8_t *p; size_t o = 0; int32_t cap[4] = { -1, -1, -1, 0 }, var[N_VAR_LOCAL] = { 0 }; uint32_t az = 1, n_buc = 0; Bucle buc[MEZCLA_VOCES];
+    uint32_t c[4]; const uint8_t *p; size_t o = 0; int32_t cap[4] = { -1, -1, -1, 0 }, var[N_VAR_LOCAL] = { 0 }; char nom[sizeof m->cap_nombre] = { 0 }; uint32_t az = 1, n_buc = 0; Bucle buc[MEZCLA_VOCES];
     while (siguiente(b, &o, c, &p)) {
         size_t t = (size_t)c[2] * c[3];
-        if (es(c, "mCAP", 4) && c[3] == 4) memcpy(cap, p, t); else if (es(c, "mVAR", 4) && t <= sizeof var) memcpy(var, p, t); else if (es(c, "mAZA", 4) && c[3] == 1) memcpy(&az, p, 4);
+        if (es(c, "mCAP", 4) && c[3] == 4) memcpy(cap, p, t); else if (es(c, "mCNO", 1) && t <= sizeof nom) memcpy(nom, p, t); else if (es(c, "mVAR", 4) && t <= sizeof var) memcpy(var, p, t); else if (es(c, "mAZA", 4) && c[3] == 1) memcpy(&az, p, 4);
         else if (es(c, "mBUC", sizeof *buc) && t <= sizeof buc) { memcpy(buc, p, t); n_buc = c[3]; }
     }
     if (cap[3] < 0 || cap[3] > MAX_SUBESCENAS) { aviso("la partida tiene %d subescenas", cap[3]); return false; }
@@ -75,7 +76,7 @@ bool partida_poner(Motor *m, Mezcla *z, const Bloque *b) {
         if (c[2] != q->tam || c[3] > q->n) { aviso("la partida es de otra version (%s)", q->marca); ok = false; break; }
         memcpy((uint8_t *)&e[c[1]] + q->donde, p, (size_t)c[2] * c[3]); vistos += !strcmp(q->marca, "eESC");
     }
-    for (uint32_t i = 0; ok && i <= prof; i++) ok = e[i].n_pila >= 0 && e[i].n_pila <= MAX_PILA && e[i].texto.n_enlaces <= MAX_ENLACES && e[i].n_sonidos <= MAX_SONIDOS;
+    for (uint32_t i = 0; ok && i <= prof; i++) ok = e[i].n_pila >= 0 && e[i].n_pila <= MAX_PILA && e[i].texto.n_enlaces <= MAX_ENLACES && e[i].texto.n_pag <= MAX_PAG && !e[i].titulo[sizeof e[i].titulo - 1] && e[i].n_sonidos <= MAX_SONIDOS;
     if (ok && vistos != prof + 1) { aviso("a la partida le faltan estados"); ok = false; }
     /* primero la escena: si no carga, se vuelve a la que estaba y no se toco nada */
     int esc = m->esc.id; uint32_t pc = m->pc;
@@ -84,7 +85,7 @@ bool partida_poner(Motor *m, Mezcla *z, const Bloque *b) {
     for (Tarea *t = m->tareas; t; t = t->sig) if (t != m->guion && t != m->t_capas) tarea_matar(t);
     for (Tarea **t = &m->tareas; *t;) { Tarea *q = *t; if (q->banderas & T_VIVA) { t = &q->sig; continue; } *t = q->sig; free(q->datos); free(q); }
     m->est = e[prof]; memcpy(pila, e, prof * sizeof *e); free(m->sub_pila); m->sub_pila = pila; free(e);
-    m->sub_prof = prof; m->sub_espera_ms = 0; m->espera_ms = 0; m->cap_id = cap[0]; m->cap_etiq = (uint32_t)cap[1]; m->cap_offset = (uint32_t)cap[2]; m->azar = az;
+    m->sub_prof = prof; m->sub_espera_ms = 0; m->espera_ms = 0; m->auto_ms = 0; m->texto_ya = false; m->texto_espera = 0; nom[sizeof nom - 1] = 0; memcpy(m->cap_nombre, nom, sizeof nom); m->cap_id = cap[0]; m->cap_etiq = (uint32_t)cap[1]; m->cap_offset = (uint32_t)cap[2]; m->azar = az;
     memcpy(m->vars_local, var, sizeof var); m->skip = m->autom = m->trans_saltada = m->cierre_blanco = false; m->modo_juego = 0;       /* 0x46e6f0 */
     if (z) {
         for (int k = 0; k < N_CANALES; k++) mezcla_callar(z, k, 0, 0);

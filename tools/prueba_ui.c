@@ -264,6 +264,18 @@ static void probar_hipervinculo(const char *hd, const char *fuente) {
         VER(m->sub_prof == 0);
         VER(m->pc == 1);
 
+        /* 0x46e6f0: la pagina vuelve entera, sin escribirse de nuevo y con el enlace vivo, y se puede entrar otra vez */
+        VER(pant.ven.visible && pant.ven.rev_completo);
+        VER(pant.ven.cuerpo.n_chars == 10);
+        VER(pant.ven.cuerpo.n_enlaces == 1 && m->est.texto.n_enlaces == 1);
+        VER(m->est.texto.cursor_fila == 0 && m->est.texto.cursor_col == 10);
+        for (int f = 0; f < 5; f++) VER(tareas_cuadro(m) == R_CUADRO);      /* hasta que la op 0x40 vuelve a esperar */
+        m->mx = lx; m->my = ly; m->input = m->flanco = E_CLIC;
+        VER(tareas_cuadro(m) == R_CUADRO);
+        VER(m->sub_prof == 1 && m->pc == 3);
+        m->input = m->flanco = 0; VER(tareas_cuadro(m) == R_CUADRO);
+        VER(m->est.texto.n_enlaces == 0);
+
         soltar_motor_ui(m, &pant);
     }
 }

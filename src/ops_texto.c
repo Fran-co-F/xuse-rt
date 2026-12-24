@@ -69,7 +69,13 @@ static uint16_t contar_chars_xor53(const uint8_t *p, uint32_t len) {
 void texto_cursor_limpiar(Motor *m) {                    /* 0x4870c0 */
     m->est.texto.cursor_fila = m->est.texto.cursor_col = 0;
     m->est.texto.lineas_fijas = m->est.texto.col_fija = 0;
-    m->est.texto.n_enlaces = 0;
+    m->est.texto.n_enlaces = m->est.texto.n_pag = 0;
+}
+static void pagina_anotar(Motor *m) {                    /* la instruccion actual es parte de la pagina */
+    if (m->est.texto.n_pag && m->est.texto.pag_escena != m->est.escena) { aviso("escena %d: pagina empezada en otra escena", m->est.escena); m->est.texto.n_pag = 0; }
+    m->est.texto.pag_escena = m->est.escena;
+    if (m->est.texto.n_pag && m->est.texto.pag[m->est.texto.n_pag - 1] == m->pc) return;      /* 0x40 otra vez, al volver de un enlace */
+    if (m->est.texto.n_pag < MAX_PAG) m->est.texto.pag[m->est.texto.n_pag++] = m->pc; else aviso("escena %d: pagina con demasiadas instrucciones", m->est.escena);
 }
 /* 0x4b97b0 + 0x487b50: restaura el punto fijado, agrega las cadenas de RegTexto y actualiza +0x34/+0x36 */
 static void texto_cursor_agregar(Motor *m, const RegTexto *r) {
@@ -131,7 +137,8 @@ static int mostrar(Motor *m, Tarea *t) {                 /* 0x477140 -> 0x475f40
     if (m->skip && (corta(m) || !leido)) m->skip = false;
     else if (m->skip || m->input & E_CTRL) r.voz = 0;
     m->texto_espera = 1;
-    m->sal.ventana(m->sal.u, true); m->sal.texto(m->sal.u, &r);
+    pagina_anotar(m); m->sal.ventana(m->sal.u, true); m->sal.texto(m->sal.u, &r);
+    if (m->texto_ya) { m->texto_ya = false; m->sal.texto_completar(m->sal.u); }    /* 0x46e6f0 deja +0x34/+0x36 al final del texto y 0x4a1ed0 escribe desde ahi */
     texto_cursor_agregar(m, &r);                         /* 0x4b97b0 + 0x487b50 (+ 0x487bc0 en modo 1) */
     int res = R_CUADRO;
     if (espera_sola(m)) { t->accion = esperar_escritura; t->accion_sig = cuadro_p; }
@@ -151,17 +158,18 @@ int op40_texto(Motor *m, Tarea *t) { /* 0x4771c0 */
   return R_SEGUIR;
 }
 
-/* 0x477d90 -> 0x470cc0 -> 0x46ee20: clic en hipervinculo activo abre subescena antes que el avance */
-static int esperar_enlace_clic(Motor *m, Tarea *t) {
-    if (!m->sal.enlace_clic) return 0;
-    uint16_t ind = 0; uint32_t extra = 0;
-    if (!m->sal.enlace_clic(m->sal.u, m, &ind, &extra)) return 0;
-    if (m->sal.suena(m->sal.u, CANAL_VOZ)) callar_voz(m, 400);
-    if (!subescena_abrir(m, t, ind, extra)) return R_ERROR;
-    m->texto_espera = 0;
-    texto_cursor_limpiar(m);
+static int limpiar_al_entrar(Motor *m, Tarea *t) {        /* 0x46ee20: pagina nueva (0x4870c0) y sigue la op a la que se salto */
+    m->texto_espera = 0; m->est.texto.banderas = 0; texto_cursor_limpiar(m);
     if (m->sal.texto_evento) m->sal.texto_evento(m->sal.u, TX_EV_FIN_PAGINA);
-    return R_SEGUIR;
+    poner_op(m, t); return R_SEGUIR;
+}
+static int cuadro_y_sigue(Motor *m, Tarea *t) { (void)m; t->accion = t->accion_sig; t->accion_sig = NULL; return R_CUADRO; }   /* 0x40aac0 */
+/* 0x477d90 -> 0x470cc0: el clic en un hipervinculo activo abre la subescena antes que el avance. La voz sigue sonando */
+static int esperar_enlace_clic(Motor *m, Tarea *t) {
+    uint16_t ind = 0; uint32_t extra = 0;
+    if (!m->sal.enlace_clic || !m->sal.enlace_clic(m->sal.u, m, &ind, &extra)) return 0;
+    if (!subescena_abrir(m, t, ind, extra)) return R_ERROR;
+    t->accion = cuadro_y_sigue; t->accion_sig = limpiar_al_entrar; return R_SEGUIR;
 }
 static int esperar_clic(Motor *m) { /* parte comun de 0x476780 y 0x476d20 */
   if (m->trans) {
@@ -177,21 +185,21 @@ static int esperar_clic(Motor *m) { /* parte comun de 0x476780 y 0x476d20 */
             leido_num(m->est.escena, m->est.texto.indice)); /* 0x4bb450 */
   return 1;
 }
+static void linea_nueva(Motor *m) {                      /* 0x4b9640 + 0x487b50 */
+    uint16_t nl = (uint16_t)(m->est.texto.cursor_fila + (m->est.texto.lineas_fijas || m->est.texto.cursor_col ? 2u : 1u));
+    m->est.texto.lineas_fijas = nl; m->est.texto.col_fija = 0;
+    m->est.texto.cursor_fila = (uint16_t)(nl - 1u); m->est.texto.cursor_col = 0;
+    if (m->sal.texto_evento) m->sal.texto_evento(m->sal.u, TX_EV_NUEVA_LINEA);
+}
 static int esperar_brn(Motor *m, Tarea *t) {             /* 0x476780: no limpia el texto */
     m->texto_espera = 2;
     int enl = esperar_enlace_clic(m, t);
     if (enl != 0) return enl;
     if (!esperar_clic(m)) return R_CUADRO;
     /* 0x476780: fija el buffer (0x487bc0); si es 0x52 agrega linea vacia (0x4b9640) y actualiza cursor (0x487b50) */
-    uint16_t nl = m->est.texto.cursor_fila + (m->est.texto.lineas_fijas || m->est.texto.cursor_col ? 1u : 0u);
     if (op_actual(m) && op_actual(m)->op == 0x52) {
         m->texto_espera = 0;
-        nl++;
-        m->est.texto.lineas_fijas = nl;
-        m->est.texto.col_fija = 0;
-        m->est.texto.cursor_fila = (uint16_t)(nl - 1u);
-        m->est.texto.cursor_col = 0;
-        if (m->sal.texto_evento) m->sal.texto_evento(m->sal.u, TX_EV_NUEVA_LINEA);
+        pagina_anotar(m); linea_nueva(m);
     }
     siguiente_op(m, t); return R_SEGUIR;
 }
@@ -240,11 +248,11 @@ int op43_cerrar(Motor *m, Tarea *t) {                    /* 0x4772a0 */
     siguiente_op(m, t); return b ? R_CUADRO : R_SEGUIR;
 }
 
-int op44_ruby(Motor *m, Tarea *t) { /* 0x495c10 -> 0x494a60 / 0x494b10 */
+static bool ruby_poner(Motor *m) { /* 0x495c10 -> 0x494a60 / 0x494b10 */
   const Instr *i = op_actual(m);
   const uint8_t *p = pool_leer(m, i->b, 12);
   if (!p)
-    return R_ERROR;
+    return false;
   uint16_t fila = LE16(p), col = LE16(p + 2), largo = LE16(p + 4),
            modo = LE16(p + 6);
   uint32_t extra = LE32(p + 8);
@@ -258,34 +266,34 @@ int op44_ruby(Motor *m, Tarea *t) { /* 0x495c10 -> 0x494a60 / 0x494b10 */
   if (largo != 0u) {
     const uint8_t *q = pool_leer(m, i->b + 12, 4);
     if (!q)
-      return R_ERROR;
+      return false;
     uint32_t tlen = LE32(q);
     txt = pool_leer(m, i->b + 16, tlen);
     if (!txt)
-      return R_ERROR;
+      return false;
     txt_tam = tlen;
   }
   RegRuby reg = {rf, rc, largo, modo, extra, txt, txt_tam};
   m->sal.ruby(m->sal.u, &reg);
-  siguiente_op(m, t);
-  return R_SEGUIR;
+    return true;
 }
+int op44_ruby(Motor *m, Tarea *t) { if (!ruby_poner(m)) return R_ERROR; pagina_anotar(m); siguiente_op(m, t); return R_SEGUIR; }
 
-int op46_hipervinculo(Motor *m, Tarea *t) { /* 0x477460 -> 0x492f00 */
+static bool enlace_poner(Motor *m) { /* 0x477460 -> 0x492f00 */
   const uint8_t *p = pool_leer(m, op_actual(m)->b, 18);
   if (!p)
-    return R_ERROR;
+    return false;
   uint16_t fila = LE16(p), col = LE16(p + 2), largo = LE16(p + 4);
   uint32_t var_id = LE32(p + 6);
   int32_t ind = (int32_t)LE32(p + 10);
   uint32_t extra = LE32(p + 14);
   if (ind < 0 || (uint32_t)ind > 0xffffu) {
     aviso("0x46: indice de tabla %d fuera de rango", ind);
-    return R_ERROR;
+    return false;
   }
   uint32_t esc = 0, off = 0;
   if (!destino(m, (uint16_t)ind, &esc, &off))
-    return R_ERROR;
+    return false;
   uint16_t rf = (uint16_t)(m->est.texto.cursor_fila + fila);
   uint16_t rc = (uint16_t)((fila < 2u ? m->est.texto.cursor_col : 0u) + col);
   Hipervinculo h = {(uint16_t)(rf - 1u),
@@ -300,9 +308,9 @@ int op46_hipervinculo(Motor *m, Tarea *t) { /* 0x477460 -> 0x492f00 */
   if (m->est.texto.n_enlaces < MAX_ENLACES)
     m->est.texto.enlaces[m->est.texto.n_enlaces++] = h;
   m->sal.hipervinculo(m->sal.u, &h);
-  siguiente_op(m, t);
-  return R_SEGUIR;
+    return true;
 }
+int op46_hipervinculo(Motor *m, Tarea *t) { if (!enlace_poner(m)) return R_ERROR; pagina_anotar(m); siguiente_op(m, t); return R_SEGUIR; }
 
 /* ---- subescenas (0x519568 / 0x519588): pila de copias enteras de Estado ----
  */
@@ -328,17 +336,48 @@ bool subescena_abrir(Motor *m, Tarea *t, uint16_t indice_tabla,
   m->est.linea = i ? i->linea : 0u;
   m->sub_pila[m->sub_prof++] =
       m->est; /* 0x4674e0 -> 0x463660: copia entera de Estado */
+  uint32_t id = m->esc.tabla[indice_tabla].etiqueta; /* antes de que saltar cambie la escena */
   if (!saltar(m, esc, off)) {
     m->est = m->sub_pila[--m->sub_prof];
     return false;
   }
+  const Etiqueta *e = etiqueta_buscar(&m->etiquetas, esc, id);
+  nombre_de(m->est.titulo, sizeof m->est.titulo, e && m->etiquetas.nombres ? m->etiquetas.nombres + e->nom_off : NULL, false); /* 0x492e20 */
   poner_op(m, t);
   return true;
 }
 
+static bool ruby_poner(Motor *m), enlace_poner(Motor *m), fuente_poner(Motor *m), sangria_poner(Motor *m);
+/* 0x46e6f0: vuelve a armar la pagina del estado recuperado, sin voz ni esperas. Si la instruccion a la que se vuelve
+ * es la que muestra el texto (modo 0), esa no se repite aca: la ejecuta el guion */
+static bool pagina_rehacer(Motor *m) {
+    uint32_t pc = m->pc, n = m->est.texto.n_pag, enl = m->est.texto.n_enlaces; uint16_t fila = m->est.texto.cursor_fila, col = m->est.texto.cursor_col, op = op_actual(m) ? op_actual(m)->op : 0;
+    if (!n) return true;
+    bool repite = (op == 0x40 || op == 0x41) && m->est.texto.pag[n - 1] == pc, bien = m->est.texto.pag_escena == m->est.escena;
+    m->est.texto.cursor_fila = m->est.texto.cursor_col = m->est.texto.lineas_fijas = m->est.texto.col_fija = 0; m->est.texto.n_enlaces = 0;
+    for (uint32_t i = 0; bien && i < n - repite; i++) {
+        m->pc = m->est.texto.pag[i]; const Instr *q = op_actual(m); RegTexto r; if (!q) { bien = false; break; }
+        switch (q->op) {
+        case 0x40: case 0x41:
+            if (!(bien = leer_texto(m, &r))) break;
+            if (!admite_nombre(m)) r.flags &= (uint16_t)~1u;
+            m->sal.ventana(m->sal.u, true); m->sal.texto(m->sal.u, &r); m->sal.texto_completar(m->sal.u); texto_cursor_agregar(m, &r); break;
+        case 0x44: bien = ruby_poner(m); break;
+        case 0x46: bien = enlace_poner(m); break;
+        case 0x49: bien = fuente_poner(m); break;
+        case 0x4e: sangria_poner(m); break;
+        case 0x52: linea_nueva(m); break;
+        default: bien = false; break;
+        }
+    }
+    m->pc = pc; m->texto_ya = repite;
+    if (!bien || enl != m->est.texto.n_enlaces || (!repite && (fila != m->est.texto.cursor_fila || col != m->est.texto.cursor_col))) { aviso("escena %d, instr %u: la pagina no se pudo rehacer igual", m->est.escena, pc); m->paginas_mal++; return false; }
+    return true;
+}
 static int op47_restaurar(Motor *m, Tarea *t) {          /* 0x46eda0 / 0x46f010 -> 0x46e6f0 + 0x47d2b0 */
     if (!saltar(m, (uint32_t)m->est.escena, m->est.offset)) return R_ERROR;
     m->dt = 0; m->skip = m->autom = m->trans_saltada = false;
+    pagina_rehacer(m);                                   /* si algo no cierra ya aviso; se sigue con lo que haya */
     motor_sonido_restaurar(m);                           /* 0x47d2b0 -> 0x47f220: reanuda BGM/SE en bucle del Estado padre */
     poner_op(m, t);
     return R_SEGUIR;
@@ -346,6 +385,7 @@ static int op47_restaurar(Motor *m, Tarea *t) {          /* 0x46eda0 / 0x46f010 
 static int op47_esperar(Motor *m, Tarea *t) { /* 0x477680 */
   m->sub_espera_ms -= (int32_t)m->dt;
   if (m->sub_espera_ms < 1) {
+    m->dt = 0; /* lo que queda del cuadro no avanza (0x519098); tareas_cuadro lo repone */
     t->accion = t->accion_sig;
     t->accion_sig = NULL;
   }
@@ -383,8 +423,8 @@ int op48_fijar_raiz(Motor *m, Tarea *t) { /* 0x477900 -> 0x467670 -> 0x463d50 */
   return R_SEGUIR;
 }
 
-int op49_fuente(Motor *m, Tarea *t) {                    /* 0x477990: {u16 fila, columna, largo, tamano; u32 color, color2} */
-    const uint8_t *r = pool_leer(m, op_actual(m)->b, 16); if (!r) return R_ERROR;
+static bool fuente_poner(Motor *m) {                    /* 0x477990: {u16 fila, columna, largo, tamano; u32 color, color2} */
+    const uint8_t *r = pool_leer(m, op_actual(m)->b, 16); if (!r) return false;
     uint16_t fila = LE16(r), col = LE16(r + 2);
     uint16_t rf = (uint16_t)(m->est.texto.cursor_fila + fila - 1u);
     uint16_t rc = (uint16_t)((fila < 2u ? m->est.texto.cursor_col : 0u) + col - 1u);
@@ -392,8 +432,10 @@ int op49_fuente(Motor *m, Tarea *t) {                    /* 0x477990: {u16 fila,
     memcpy(reg, r, 16);
     reg[0] = (uint8_t)rf; reg[1] = (uint8_t)(rf >> 8);
     reg[2] = (uint8_t)rc; reg[3] = (uint8_t)(rc >> 8);
-    m->sal.fuente(m->sal.u, reg); siguiente_op(m, t); return R_SEGUIR;
+    m->sal.fuente(m->sal.u, reg);
+    return true;
 }
+int op49_fuente(Motor *m, Tarea *t) { if (!fuente_poner(m)) return R_ERROR; pagina_anotar(m); siguiente_op(m, t); return R_SEGUIR; }
 
 /* 0x491d80 -> 0x491cb0 / 0x491d00: decodifica tamano de fuente relativo a
  * base=100 */
@@ -481,17 +523,16 @@ int op4d_estilo(
   return R_SEGUIR;
 }
 
-int op4e_sangria(Motor *m,
-                 Tarea *t) { /* 0x494750 -> 0x494700: b = {u16 fila, u16 col} */
+static bool sangria_poner(Motor *m) { /* 0x494750 -> 0x494700: b = {u16 fila, u16 col} */
   uint32_t b = (uint32_t)op_actual(m)->b;
   uint16_t fila = (uint16_t)(b & 0xffffu), col = (uint16_t)(b >> 16);
   uint16_t rf = (uint16_t)(m->est.texto.cursor_fila + fila - 1u);
   uint16_t rc =
       (uint16_t)((fila < 2u ? m->est.texto.cursor_col : 0u) + col - 1u);
   m->sal.sangria(m->sal.u, rf, rc);
-  siguiente_op(m, t);
-  return R_SEGUIR;
+    return true;
 }
+int op4e_sangria(Motor *m, Tarea *t) { if (!sangria_poner(m)) return R_ERROR; pagina_anotar(m); siguiente_op(m, t); return R_SEGUIR; }
 
 int op4f_aspecto(Motor *m, Tarea *t) { /* 0x477be0 -> 0x467b40 */
   int32_t v = op_actual(m)->b;

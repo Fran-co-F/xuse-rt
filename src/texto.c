@@ -427,17 +427,17 @@ static void ruby_distribuir(int ancho_ruby, int n_ruby, int ancho_base, int modo
     switch (modo & 3) {
     case 0: break;
     case 1:
-        *pos0 = ((int64_t)(ancho_base - ancho_ruby) << 31);
+        *pos0 = ((int64_t)(ancho_base - ancho_ruby) * (INT64_C(1) << 31));
         break;
     case 2:
-        *pos0 = ((int64_t)(ancho_base - ancho_ruby) << 32);
+        *pos0 = ((int64_t)(ancho_base - ancho_ruby) * (INT64_C(1) << 32));
         break;
     case 3:
         if (ancho_ruby <= ancho_base && n_ruby > 0) {
-            *paso = ((int64_t)(ancho_base - ancho_ruby) << 32) / n_ruby;
+            *paso = ((int64_t)(ancho_base - ancho_ruby) * (INT64_C(1) << 32)) / n_ruby;
             *pos0 = *paso >> 1;
         } else {
-            *pos0 = ((int64_t)(ancho_base - ancho_ruby) << 31);
+            *pos0 = ((int64_t)(ancho_base - ancho_ruby) * (INT64_C(1) << 31));
         }
         break;
     }
@@ -496,7 +496,7 @@ static void armar_rubys(TextoCampo *tc) {
                     construir_char(tc->fuente, rc);
                 }
             }
-            pos_fp += ((int64_t)rc->cell_inc << 32) + paso_fp; /* 0x48cb50 */
+            pos_fp += ((int64_t)rc->cell_inc * (INT64_C(1) << 32)) + paso_fp; /* 0x48cb50 */
         }
     }
 }
@@ -629,12 +629,12 @@ static bool armar_lineas(TextoCampo *tc) {
                 ubicar_char_en_linea(c, lv->sangria_px, lv->alto);
                 c->pos_x = ((c->celda_w - lv->ancho) + tc->ancho) >> 1;
             } else if (lv->n > 1) {
-                int64_t paso = ((int64_t)(tc->ancho - lv->ancho) << 10) / (int64_t)(lv->n - 1);
-                int64_t xfp = (int64_t)lv->sangria_px << 10;
+                int64_t paso = ((int64_t)(tc->ancho - lv->ancho) * 1024) / (int64_t)(lv->n - 1);
+                int64_t xfp = (int64_t)lv->sangria_px * 1024;
                 for (size_t k = 0; k < lv->n; k++) {
                     TextoChar *c = &tc->chars[lv->ini + k];
                     ubicar_char_en_linea(c, (int)(xfp >> 10), lv->alto);
-                    xfp += ((int64_t)(c->ancho_vis + tc->esp_x) << 10) + paso;
+                    xfp += ((int64_t)(c->ancho_vis + tc->esp_x) * 1024) + paso;
                 }
             }
             break;
