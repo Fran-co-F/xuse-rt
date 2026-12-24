@@ -153,17 +153,17 @@ int paso_titulo(Programa *p, uint32_t dt) {
         return R_CUADRO;
     }
     if (act == PT_CARGAR) {
-        titulo_dibujar(p);
+        pant_titulo_dibujar(&p->p_titulo, &p->ui, &p->pant.cuadro);
         abrir_guardar(p, false); mezcla_paso(&p->z, dt);
         return R_CUADRO;
     }
     if (act == PT_OPCIONES) {
-        titulo_dibujar(p);
+        pant_titulo_dibujar(&p->p_titulo, &p->ui, &p->pant.cuadro);
         abrir_opciones(p);
         return fin_modal(p, dt);
     }
     if (act == PT_MENU) {
-        titulo_dibujar(p);
+        pant_titulo_dibujar(&p->p_titulo, &p->ui, &p->pant.cuadro);
         abrir_menu(p);
         return fin_modal(p, dt);
     }
@@ -177,6 +177,6 @@ int paso_titulo(Programa *p, uint32_t dt) {
         return R_CUADRO;
     }
     mezcla_paso(&p->z, dt);
-    titulo_dibujar(p);
+    pant_titulo_dibujar(&p->p_titulo, &p->ui, &p->pant.cuadro);
     return R_CUADRO;
 }

@@ -5,8 +5,7 @@
  *     no entra en ninguna ranura queda en fusionados/. */
 #include "programa.h"
 #include "cartel.h"
-
-#define JP_CONTINUAR "\221\261\202\253\202\251\202\347"    /* 続きから */
+#include <zlib.h>
 
 /* ---------- fechas ---------- */
 static uint64_t empacar(int a, int me, int d, int h, int mi, int s) { return ((((((uint64_t)a * 13 + (uint64_t)me) * 32 + (uint64_t)d) * 24 + (uint64_t)h) * 60 + (uint64_t)mi) * 61) + (uint64_t)s; }
@@ -19,41 +18,93 @@ static uint64_t cuando(const char *r, PartidaMeta *m) {
 }
 
 /* ---------- el boton ---------- */
-enum { BX = 620, BY = 414, BW = 160, BH = 48 };
-static struct { char ruta[600], fecha[24]; int ranura; bool armado, encima; TextoCampo t, tf; } con; static bool buscado;
-static bool en_botones(const Programa *p) { return p->en_titulo && p->inicio == INI_NADA && !p->p_extra.activo && p->p_titulo.activo && !p->p_titulo.en_extra && p->p_titulo.estado >= PT_EN_MENU - 2 && p->p_titulo.estado <= PT_EN_MENU; }
+enum { BX = 626, BY = 193, BW = 104, BH = 32, BTOQUE = 28 };    /* encima del primero, con el renglon de los otros (28); el primero empieza en 221 */
+static struct { char ruta[600]; int ranura; bool armado, encima, foco; Superficie img; } con; static bool buscado;
+
+/* La letra del menu son dibujos, no una fuente. «continue» se arma con las letras de otros dos botones, que ya estan cargados: c y e de uno; o, n, t, i
+ * del otro; y la u, que no esta en ninguno, es la mitad de abajo de la o con los lados rectos. Si un mod cambio esos dibujos, va con la fuente del juego. */
+enum { CEL_O = 7, CEL_C = 8 };
+static void letra(uint8_t *g, int *x, const Superficie *c, int x0, int x1, int baja, bool u) {
+    for (int y = 0; y + baja < BH; y++) for (int i = x0; i < x1; i++) g[(y + baja) * BW + *x + i - x0] = u && y < 10 ? 0 : c->alfa[(u && y < 15 ? 15 : y) * c->w + i];
+    *x += x1 - x0 + 2;
+}
+static bool con_letras(uint8_t *g, const Superficie *cel) {
+    const Superficie *o = &cel[CEL_O], *c = &cel[CEL_C]; if (!o->alfa || !c->alfa || o->w != 78 || o->h != 128 || c->w != 90 || c->h != 132) return false;
+    if (crc32(crc32(0, o->alfa, 78 * 32), c->alfa, 90 * 32) != 0xdd84cbb2u) return false;
+    int x = 3; letra(g, &x, c, 3, 14, 2, false); letra(g, &x, o, 3, 16, 4, false); letra(g, &x, o, 61, 71, 4, false); letra(g, &x, o, 30, 38, 4, false); x--;
+    letra(g, &x, o, 39, 43, 4, false); letra(g, &x, o, 61, 71, 4, false); letra(g, &x, o, 3, 16, 4, true); letra(g, &x, c, 65, 74, 2, false); return true;
+}
+static void con_fuente(uint8_t *g, Fuente *f) {
+    Superficie s = { 0 }; TextoCampo t; memset(&t, 0, sizeof t); if (!sup_crear(&s, BW, BH, false)) return;
+    memset(s.px, 0, BW * BH * 4); ui_texto_crear(&t, f, 1, "continue", 22, 600, 0xffffffu, false, 6, BW - 4, BH - 4); texto_dibujar(&t, &s, 4, 5, 256, NULL);
+    for (int i = 0; i < BW * BH; i++) g[i] = (uint8_t)(s.px[i] & 255);
+    texto_soltar(&t); sup_soltar(&s);
+}
+/* promedio de n x n */
+static void suavizar(uint8_t *a, int n) {
+    uint8_t b[BW * BH]; memcpy(b, a, sizeof b);
+    for (int y = 0; y < BH; y++) for (int x = 0; x < BW; x++) {
+        int t = 0; for (int j = -(n / 2); j <= n / 2; j++) for (int i = -(n / 2); i <= n / 2; i++) if (y + j >= 0 && y + j < BH && x + i >= 0 && x + i < BW) t += b[(y + j) * BW + x + i];
+        a[y * BW + x] = (uint8_t)(t / (n * n));
+    }
+}
+/* como los otros: normal, con el puntero encima, apretado y apagado. El halo de los originales es la letra un punto mas gorda, suavizada dos veces */
+static bool armar_boton(Programa *p) {
+    static const uint32_t HALO[4] = { 0xffffffu, 0xffbc7bu, 0xffffbeu, 0xffffffu }; uint8_t g[BW * BH] = { 0 }, h[BW * BH];
+    if (con.img.px) return true;
+    if (!sup_crear(&con.img, BW, BH * 4, true)) return false;
+    if (!con_letras(g, p->p_titulo.cel)) con_fuente(g, p->ui.fuente);
+    for (int k = 0; k < 4; k++) {
+        memset(h, 0, sizeof h);
+        if (k == 1 || k == 2) {
+            for (int y = 1; y < BH - 1; y++) for (int x = 1; x < BW - 1; x++) for (int j = -1; j < 2; j++) for (int i = -1; i < 2; i++) { uint8_t v = g[(y + j) * BW + x + i]; if (v > h[y * BW + x]) h[y * BW + x] = v; }
+            suavizar(h, 3); suavizar(h, k == 1 ? 3 : 5);
+        }
+        for (int i = 0; i < BW * BH; i++) {                      /* la letra, blanca, encima del halo */
+            int q = k * BW * BH + i, a = g[i], b = h[i] * (255 - a) / 255, t = a + b; uint32_t c = 0;
+            for (int s = 0; t && s < 24; s += 8) c |= (uint32_t)((255 * a + (int)(HALO[k] >> s & 255) * b) / t) << s;
+            con.img.px[q] = c; con.img.alfa[q] = (uint8_t)(k == 3 ? t / 2 : t);
+        }
+    }
+    return true;
+}
 static void buscar(Programa *p) {
-    uint64_t mejor = 0; char r[600]; PartidaMeta m; con.ruta[0] = 0; con.armado = con.encima = false; texto_soltar(&con.t); texto_soltar(&con.tf);
+    uint64_t mejor = 0; char r[600]; PartidaMeta m; con.ruta[0] = 0; con.armado = con.encima = con.foco = false;
     for (int i = -2; i < GUARDAR_RANURAS; i++) {
         if (i < 0) ruta_de(p, r, i == -2 ? "al_salir.xrt" : "rapida.xrt"); else pant_guardar_ruta(p->datos, i, r, sizeof r);
         uint64_t f = cuando(r, &m); if (f <= mejor) continue;
-        mejor = f; con.ranura = i; snprintf(con.ruta, sizeof con.ruta, "%s", r); snprintf(con.fecha, sizeof con.fecha, "%d/%02d/%02d %02d:%02d", m.anio, m.mes, m.dia, m.hora, m.min);
+        mejor = f; con.ranura = i; snprintf(con.ruta, sizeof con.ruta, "%s", r);
     }
 }
-void continuar_apagar(void) { texto_soltar(&con.t); texto_soltar(&con.tf); memset(&con, 0, sizeof con); buscado = false; }
-bool continuar_sobre(int x, int y) { return con.ruta[0] && x >= BX && x < BX + BW && y >= BY && y < BY + BH; }
+void continuar_apagar(void) { P.p_titulo.mas = NULL; sup_soltar(&con.img); memset(&con, 0, sizeof con); buscado = false; }
+bool continuar_sobre(int x, int y) { return con.ruta[0] && x >= BX && x < BX + BW && y >= BY && y < BY + BTOQUE; }
+/* con las flechas: esta entre el ultimo y el primero, que en el original son vecinos */
+static bool flechas(Programa *p) {
+    PantTitulo *t = &p->p_titulo; uint32_t f = p->flanco & (E_ARRIBA | E_ABAJO); if (p->input & E_CLIC) return false;
+    if (!con.foco) {
+        if (!((f == E_ARRIBA && t->foco == 0) || (f == E_ABAJO && t->foco == TITULO_N_BTNS - 1))) return false;
+        con.foco = true; t->foco = -1;
+    } else if (t->foco >= 0) { con.foco = false; return false; }  /* el raton paso a otro */
+    else if (f) { con.foco = false; t->foco = f == E_ARRIBA ? TITULO_N_BTNS - 1 : 0; }
+    else return (p->flanco & E_ENTER) != 0;
+    p->flanco &= ~f; ui_sonar(&p->ui, UI_SE_PASAR); return false;
+}
 /* antes de los botones del titulo; true si empezo a cargar */
 bool continuar_paso(Programa *p) {
-    bool ya = p->continuar && en_botones(p); if (ya && !buscado) buscar(p); buscado = ya;
-    if (!ya) { con.ruta[0] = 0; return false; }
-    if (!con.ruta[0] || p->p_titulo.estado != PT_EN_MENU) return false;
-    con.encima = continuar_sobre((int)p->mx, (int)p->my); bool va = (p->flanco & 0x480000u) != 0;                      /* C, o el boton de arriba del mando (y D, Backspace) */
+    PantTitulo *t = &p->p_titulo; if (!p->continuar) { t->mas = NULL; con.ruta[0] = 0; buscado = false; return false; }
+    if (t->en_extra || t->estado < PT_EN_MENU - 2 || t->estado > PT_EN_MENU) { buscado = false; return false; }      /* lo que habia se sigue viendo mientras se funde */
+    if (!buscado) { buscar(p); buscado = true; t->mas = con.ruta[0] && armar_boton(p) ? &con.img : NULL; t->mas_x = BX; t->mas_y = BY; t->mas_st = 0; }
+    if (!con.ruta[0] || t->estado != PT_EN_MENU) return false;
+    bool antes = con.encima, va = (p->flanco & 0x480000u) != 0;  /* C, o el boton de arriba del mando (y D, Backspace) */
+    con.encima = continuar_sobre((int)p->mx, (int)p->my); if (con.encima && !antes && !con.foco && !(p->input & E_CLIC)) ui_sonar(&p->ui, UI_SE_PASAR);
+    va |= flechas(p); if (con.encima != antes) con.foco = false;
     if (p->flanco & E_CLIC) con.armado = con.encima; else if (con.armado && !(p->input & E_CLIC)) { con.armado = false; va |= con.encima; }
+    t->mas_st = con.armado && con.encima ? 2 : con.foco || (con.encima && t->foco < 0) ? 1 : 0;
     if (!va) return false;
     ui_sonar(&p->ui, UI_SE_ACEPTAR);
-    if (!bloque_leer(&p->carga, con.ruta) || !partida_sirve(&p->m, &p->carga)) { bloque_soltar(&p->carga); con.ruta[0] = 0; cartel(p, JP_CART_DANADA); return false; }
+    if (!bloque_leer(&p->carga, con.ruta) || !partida_sirve(&p->m, &p->carga)) { bloque_soltar(&p->carga); con.ruta[0] = 0; t->mas = NULL; cartel(p, JP_CART_DANADA); return false; }
     if (con.ranura >= 0) p->ultima_ranura = con.ranura;
-    p->gc_carga = CARGA_PARTIDA; pant_titulo_volver(&p->p_titulo, true); return true;               /* sigue como al elegir una ranura en la pantalla de cargar */
-}
-void titulo_dibujar(Programa *p) {
-    Superficie *d = &p->pant.cuadro; pant_titulo_dibujar(&p->p_titulo, &p->ui, d); if (!con.ruta[0] || !p->continuar || !en_botones(p)) return;
-    int w = p->p_titulo.peso_btn[3]; if (w <= 0) return;
-    if (!con.t.fuente) {
-        ui_texto_crear(&con.t, p->ui.fuente, 1, JP_CONTINUAR, 20, 600, 0xffffffu, true, 6, BW, 28);
-        ui_texto_crear(&con.tf, p->ui.fuente, 1, con.fecha, 14, 400, 0xc8d8e4u, true, 6, BW, 20);
-    }
-    ui_rect(d, BX, BY, BW, BH, con.encima ? 0x2c5878u : 0x1a2430u, w * (con.encima ? 220 : 150) / 256); ui_rect(d, BX, BY, 3, BH, 0x80a8c0u, w);
-    texto_dibujar(&con.t, d, BX + 14, BY + 5, w, NULL); texto_dibujar(&con.tf, d, BX + 14, BY + 29, w, NULL);
+    p->gc_carga = CARGA_PARTIDA; pant_titulo_volver(t, true); return true;               /* sigue como al elegir una ranura en la pantalla de cargar */
 }
 
 /* ---------- unir ---------- */

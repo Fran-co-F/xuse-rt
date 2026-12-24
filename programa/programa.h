@@ -87,7 +87,6 @@ bool guardar_sistema(Programa *p);
 bool continuar_paso(Programa *p);                         /* continuar.c: el boton del titulo, y unir las partidas de dos aparatos */
 bool continuar_sobre(int x, int y);
 void continuar_apagar(void);
-void titulo_dibujar(Programa *p);                         /* el titulo, con ese boton */
 void progreso_visto(const Programa *p);
 void progreso_unir(Programa *p);
 int partidas_unir(Programa *p);                           /* cuantos archivos */

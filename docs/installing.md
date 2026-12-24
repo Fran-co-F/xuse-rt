@@ -133,8 +133,8 @@ unlocked extras).
 
 Other options: `--seguir` starts from the save made when quitting, and `--fuente FILE` sets the font.
 
-**Continue.** When there is a save, the title shows a 続きから button with its date. It loads the newest one, whether it is a slot, the quick save or the one made when quitting. With
-the keyboard it is C, and with a gamepad the top button.
+**Continue.** When there is a save, the title shows *continue* above *first start*. It loads the newest one, whether it is a slot, the quick save or the one made when quitting. It
+works like the other buttons, and there are two shortcuts: C on the keyboard and the top button of a gamepad. It can be hidden in the options.
 
 **Image filters.** The game is drawn at 800x600 and enlarged to the window, so they are noticeable with a window larger than that. Besides linear, nearest and bicubic there are four
 versions of [Anime4K](https://github.com/bloc97/Anime4K), from `S` (light) to `VL` (best). Bicubic and Anime4K need Vulkan; without it only the first two appear.

@@ -291,6 +291,8 @@ static void dibujar_titulo(PantTitulo *pt, UiComun *u, Superficie *dst) {
         rellenar(dst, 40, 171, 520, 180, 0xff1e2d44u);
     }
 
+    if (pt->mas && pt->mas->px && !pt->en_extra && pt->peso_btn[0])
+        blitear_recorte(dst, pt->mas, pt->mas_x, pt->mas_y, 0, pt->mas_st * pt->mas->h / 4, pt->mas->w, pt->mas->h / 4, pt->peso_btn[0]);
     int n = pt->en_extra ? TITULO_N_EXTRA : TITULO_N_BTNS;
     const UiBoton *btns = pt->en_extra ? pt->extra_btn : pt->btn;
     for (int i = 0; i < n; i++) {

@@ -138,21 +138,24 @@ static void mover(Programa *p, const char *a, const char *b) { char r[600], s[60
 static void vaciar(Programa *p) { int n = 0; char **v = SDL_GlobDirectory(p->datos, "*.xrt", 0, &n), r[900]; for (int i = 0; v && i < n; i++) { snprintf(r, sizeof r, "%s%s", p->datos, v[i]); SDL_RemovePath(r); } SDL_free(v); }
 static uint32_t avanzar(Programa *p, int n) { while (n-- > 0) { tocar(p, 400, 300); hasta_esperar(p); } return p->m.pc; }
 static uint32_t en_archivo(Programa *p, const char *n) { char r[600]; ruta_de(p, r, n); Bloque b = { 0 }; uint32_t pc = 0; if (bloque_leer(&b, r) && partida_poner(&p->m, &p->z, &b)) pc = p->m.pc; bloque_soltar(&b); return pc; }
-static uint32_t seguir_desde_titulo(Programa *p, int como) {       /* 0: con el dedo, 1: con C */
-    p->continuar = true; entrar_titulo(p); hasta_titulo(p, PT_EN_MENU); cuadros(p, 2); VER(continuar_sobre(700, 440)); if (!continuar_sobre(700, 440)) return 0;
-    if (como) tecla_de(p, SDLK_C); else tocar(p, 700, 440);
+static uint32_t seguir_desde_titulo(Programa *p, int como) {       /* 0: con el dedo, 1: con C, 2: con las flechas */
+    p->continuar = true; entrar_titulo(p); hasta_titulo(p, PT_EN_MENU); cuadros(p, 2); VER(continuar_sobre(670, 206)); if (!continuar_sobre(670, 206)) return 0;
+    if (como == 2) {                 /* primero -> este -> ultimo -> este -> primero -> este, y Enter */
+        PantTitulo *t = &p->p_titulo; t->foco = 0; tecla_de(p, SDLK_UP); VER(t->mas_st == 1 && t->foco == -1); tecla_de(p, SDLK_UP); VER(t->mas_st == 0 && t->foco == TITULO_N_BTNS - 1); tecla_de(p, SDLK_DOWN); VER(t->mas_st == 1);
+        tecla_de(p, SDLK_DOWN); VER(t->mas_st == 0 && t->foco == 0); tecla_de(p, SDLK_UP); VER(t->mas_st == 1); tecla_de(p, SDLK_RETURN);
+    } else if (como) tecla_de(p, SDLK_C); else tocar(p, 670, 206);
     for (int i = 0; i < 900 && (p->en_titulo || p->gc); i++) cuadros(p, 1);
     VER(!p->en_titulo && !p->gc); return p->m.pc;
 }
 static void continuar_(Programa *p) {
-    vaciar(p); p->continuar = true; entrar_titulo(p); hasta_titulo(p, PT_EN_MENU); cuadros(p, 2); VER(!continuar_sobre(700, 440)); tecla_de(p, SDLK_C); cuadros(p, 5); VER(p->en_titulo && p->p_titulo.estado == PT_EN_MENU);      /* sin partidas no esta */
+    vaciar(p); p->continuar = true; entrar_titulo(p); hasta_titulo(p, PT_EN_MENU); cuadros(p, 2); VER(!continuar_sobre(670, 206)); tecla_de(p, SDLK_C); cuadros(p, 5); VER(p->en_titulo && p->p_titulo.estado == PT_EN_MENU);      /* sin partidas no esta */
     partida(p, 600); while (!en_juego_guardable(p) || !esperando(p)) tocar(p, 400, 300);
     uint32_t a, b; VER(guardar(p, "rapida.xrt")); a = en_archivo(p, "rapida.xrt"); fechar(p, "rapida.xrt", 100); VER(cargar(p, "rapida.xrt")); hasta_esperar(p);
     for (int i = 0; i < 6; i++) { tocar(p, 400, 300); cuadros(p, 30); } while (!en_juego_guardable(p) || !esperando(p)) tocar(p, 400, 300);
     VER(guardar(p, "al_salir.xrt")); b = en_archivo(p, "al_salir.xrt"); fechar(p, "al_salir.xrt", 200); VER(a != b);
-    VER(seguir_desde_titulo(p, 0) == b); fechar(p, "rapida.xrt", 300); VER(seguir_desde_titulo(p, 1) == a); hasta_esperar(p); VER(guardar_ranura(p, 4)); VER(p->ultima_ranura == 4); p->ultima_ranura = 0;      /* la ranura lleva la fecha de hoy */
+    VER(seguir_desde_titulo(p, 0) == b); fechar(p, "rapida.xrt", 300); VER(seguir_desde_titulo(p, 1) == a); VER(seguir_desde_titulo(p, 2) == a); hasta_esperar(p); VER(guardar_ranura(p, 4)); VER(p->ultima_ranura == 4); p->ultima_ranura = 0;      /* la ranura lleva la fecha de hoy */
     seguir_desde_titulo(p, 0); VER(p->ultima_ranura == 4); char r[600]; pant_guardar_ruta(p->datos, 4, r, sizeof r); SDL_SaveFile(r, "danada", 6); VER(seguir_desde_titulo(p, 0) == a);      /* una danada no cuenta */
-    p->continuar = false; entrar_titulo(p); hasta_titulo(p, PT_EN_MENU); cuadros(p, 2); VER(!continuar_sobre(700, 440));
+    p->continuar = false; entrar_titulo(p); hasta_titulo(p, PT_EN_MENU); cuadros(p, 2); VER(!continuar_sobre(670, 206));
     /* unir: rapida (la suya es mas nueva), ranura 5 (la nuestra), una ranura que aca no hay, y el progreso */
     vaciar(p);
 }

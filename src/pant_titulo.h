@@ -30,6 +30,7 @@ typedef struct {
     uint32_t banderas_extra;             /* 0x51eb3c: determina que entradas de Extra se habilitan (0x457970) */
     Superficie cel[15];                  /* gd.arc/Title.004 celdas 0..14 (0x459320) */
     Superficie tapa, onda, masc;         /* titulo borroso al empezar (0x45af50), y la aparicion del logo (0x4599a0) */
+    const Superficie *mas; int mas_x, mas_y, mas_st;          /* un boton que el original no tiene (continuar.c), con sus cuatro estados; NULL: no esta */
     UiBoton btn[TITULO_N_BTNS];          /* 0=Empezar, 1=Cargar, 2=Extra, 3=Salir */
     UiBoton extra_btn[TITULO_N_EXTRA];   /* 0=CG, 1=BGM, 2=Escenas, 3=Voz, 4=Volver */
     int foco;                            /* -1 o indice activo */
