@@ -50,7 +50,7 @@ int cuadro(Programa *p, uint32_t dt) {
     if (p->en_titulo && p->p_extra.activo) return paso_extra(p, dt);
     if (p->en_titulo && !p->pausa.pausado) return paso_titulo(p, dt);
     /* Si hay una pantalla modal o cartel si/no abierto, el guion queda detenido */
-    if (p->pausa.pausado) {
+    if (p->pausa.pausado && !(p->pausa.pantalla == PANT_HISTORIAL && historial_vuelve(p))) {
         if (p->pausa.sino.activo) {
             int sr = ui_sino_paso(&p->pausa.sino, p->input, p->flanco, (int)p->mx, (int)p->my);
             if (sr == SINO_SI) {

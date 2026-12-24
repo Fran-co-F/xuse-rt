@@ -42,6 +42,7 @@ typedef struct {
     OpcionesJuego opc;
     int ultima_ranura, ultima_guardada;
     char cartel[64]; uint32_t cartel_ms;
+    bool sin_repetir; int lineas_rueda;  /* sin repeticion de teclas (--entrada); 0x518a08: renglones por paso de la rueda */
     bool prueba, sin_titulo; long textos, voces_mal;
 } Programa;
 extern Programa P;
@@ -84,6 +85,9 @@ int paso_guardar(Programa *p, uint32_t dt);
 /* ---------- lectura.c ---------- */
 void abrir_historial(Programa *p);
 int paso_historial(Programa *p, uint32_t dt);
+void componer_historial(Programa *p);
+int renglones_rueda(void);                                 /* 0x518a08: lo que diga el sistema */
+bool historial_vuelve(Programa *p);                       /* se cerro en el cuadro anterior: este ya es del guion */
 void abrir_capitulos(Programa *p, bool forzado);
 int paso_capitulos(Programa *p, uint32_t dt);
 /* ---------- menu.c ---------- */

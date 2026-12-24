@@ -69,8 +69,9 @@ int probar(Programa *p, long n, uint32_t semilla) {
                 p->flanco = p->input = E_ESC; cuadro(p, MS_CUADRO);
             } else {
                 abrir_historial(p);
-                for (int f = 0; f < 20 && p->fundido.activo; f++) { p->flanco = p->input = 0; cuadro(p, MS_CUADRO); }
+                for (int f = 0; f < 60 && p->p_hist.est != HE_ACTIVO; f++) { p->flanco = p->input = 0; cuadro(p, MS_CUADRO); }
                 p->flanco = p->input = E_ESC; cuadro(p, MS_CUADRO);
+                p->flanco = p->input = 0; cuadro(p, MS_CUADRO);
             }
             for (int f = 0; f < 25 && p->fundido.activo; f++) { p->flanco = p->input = 0; cuadro(p, MS_CUADRO); }
             p->flanco = p->input = 0;
@@ -112,6 +113,7 @@ static void desbloquear(Programa *p) {
 }
 int guion_entrada(Programa *p, const char *ruta) {
     FILE *f = fopen(ruta, "r"); char l[200]; if (!f) return 1;
+    p->sin_repetir = true; p->lineas_rueda = 1;                  /* como el gancho del original: sin repeticion ni mensajes de la rueda */
     uint32_t antes = 0; int r = R_CUADRO; bool primera = true; char rs[700]; snprintf(rs, sizeof rs, "%.500ssonidos.txt", p->datos);
     espia.f = fopen(rs, "w"); espia.cuadro = 1; p->z.espia = anotar_sonido;
     while (r == R_CUADRO && fgets(l, sizeof l, f)) {
