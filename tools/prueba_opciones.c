@@ -353,7 +353,7 @@ static void pagina6(Programa *p) {
 static void cuadro_(Programa *p) {
     int x, y; OpcionesJuego def; opciones_defecto(&def); g_textos(p, 3, 0); hasta_esperar(p);
     abrir_opciones(p); fundido(p); PantOpciones *po = &p->p_opciones;
-    VER(po->foco == PO_ARBOL && po->pagina == 0); for (int i = 1; i < 6; i++) { recordar(p); tecla_(p, E_ABAJO); VER(po->pagina == i && cambio(p) > 1000); } tecla_(p, E_ABAJO); VER(po->pagina == 5); tecla_(p, 0x400); VER(po->pagina == 0);
+    VER(po->foco == PO_ARBOL && po->pagina == 0); for (int i = 1; i < 6; i++) { recordar(p); tecla_(p, E_ABAJO); VER(po->pagina == i && cambio(p) > 1000); } tecla_(p, E_ABAJO); VER(po->pagina == PO_PROPIA && po->n == po->n_prop && po->n > 2); tecla_(p, E_ABAJO); VER(po->pagina == PO_PROPIA); tecla_(p, 0x400); VER(po->pagina == 0);
     for (int pag = 0; pag < 6; pag++) {                          /* Tab pasa por todos los que se pueden tocar y vuelve */
         ir_a(p, pag); int n = 0, tab = 0; for (int i = 0; i < po->n; i++) { PoControl *k = &po->c[i]; int era = pant_opciones_valor(po, k); if (k->gris && k->def >= 0) { pant_opciones_punto(po, k, 100, &x, &y); clic(p, x, y); VER(pant_opciones_valor(po, k) == era); } VER(k->x >= 0 && k->y >= 0 && k->x + k->w <= PANT_W && k->y + k->h <= PANT_H); }
         ir_a(p, pag); do { tecla_(p, 0x1000); tab++; if (po->foco >= 0 && po->foco < PO_BTN_OK) n++; } while (po->foco != PO_ARBOL && tab < 80); VER(tab < 80 && n > 0);

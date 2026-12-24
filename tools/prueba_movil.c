@@ -61,7 +61,10 @@ static void juego(Programa *p) {
     tocar(p, 740, 575); hasta_esperar(p); VER(!p->pausa.pausado && p->m.pc == pc);
     /* esconder la ventana */
     deslizar(p, 400, 200, 400, 320); VER(en(p, PANT_OCULTAR) && !p->pant.ven.visible); tocar(p, 400, 300); cuadros(p, 5); VER(!p->pausa.pausado && p->pant.ven.visible && p->m.pc == pc);
-    tecla_de(p, SDLK_AC_BACK); VER(en(p, PANT_OCULTAR)); tecla_de(p, SDLK_AC_BACK); cuadros(p, 5); VER(!p->pausa.pausado);       /* Atras es Esc */
+    /* Atras: con algo abierto lo cierra; si no, pregunta si salir, aunque este apagado en las opciones */
+    deslizar(p, 400, 200, 400, 320); VER(en(p, PANT_OCULTAR)); tecla_de(p, SDLK_AC_BACK); cuadros(p, 5); VER(!p->pausa.pausado && !p->salir.activo);
+    for (int s = 0; s < 2; s++) { p->opc.confirmar_salir = (uint8_t)s; tecla_de(p, SDLK_AC_BACK); VER(p->salir.activo && !p->pausa.pausado); cuadros(p, 30); VER(p->salir.activo && p->m.pc == pc); tecla_de(p, SDLK_AC_BACK); cuadros(p, 5); VER(!p->salir.activo && p->m.pc == pc); }
+    tecla_de(p, SDLK_AC_BACK); tocar(p, p->salir.btn[1].x + 10, p->salir.btn[1].y + 10); hasta_esperar(p); VER(!p->salir.activo && p->m.pc == pc);
     /* saltar con dos dedos */
     t = p->textos; BAJA(1, 300, 300); BAJA(2, 500, 300); cuadros(p, 2); VER(!(p->input & E_CTRL)); SDL_Delay(GES_MS_SALTO + 40); cuadros(p, 12); VER(p->input & E_CTRL); printf("salto: %ld textos en 12 cuadros\n", p->textos - t); VER(p->textos > t + 1);
     SUBE(1, 300, 300); cuadros(p, 1); VER(!(p->input & E_CTRL)); SUBE(2, 500, 300); cuadros(p, 5); hasta_esperar(p); VER(!p->pausa.pausado);
@@ -83,6 +86,35 @@ static void menu(Programa *p) {
     int f = 0; char antes[96]; snprintf(antes, sizeof antes, "%s", ampliar_nombre(-1)); for (int i = 1; i <= 3; i++) BAJA(i, 200 * i, 300);
     cuadros(p, 1); for (int i = 1; i <= 3; i++) SUBE(i, 200 * i, 300);
     cuadros(p, 3); f = strcmp(antes, ampliar_nombre(-1)); VER(f && p->cartel_ms && !p->pausa.pausado && p->m.pc == pc && existe(p, "xuse-rt.ini"));
+}
+static void hasta_titulo(Programa *p, int est) { int i = 0; for (; i < 2000 && !(p->en_titulo && p->p_titulo.estado == est && !p->fundido.activo && !p->pausa.pausado); i++) cuadros(p, 1); VER(i < 2000); }
+static void titulo(Programa *p) {
+    entrar_titulo(p); hasta_titulo(p, PT_EN_MENU); mantener(p, 400, 60); VER(en(p, PANT_MENU) && p->en_titulo); tecla_de(p, SDLK_AC_BACK); cuadros(p, 5); VER(!p->pausa.pausado && p->en_titulo);
+    BAJA(1, 400, 60); cuadros(p, 1); MUEVE(1, 440, 60); SDL_Delay(GES_MS_MENU + 40); cuadros(p, 3); VER(!p->pausa.pausado); dedo(SDL_EVENT_FINGER_CANCELED, 1, 440, 60); cuadros(p, 3);     /* apuntando, no */
+    hasta_titulo(p, PT_EN_MENU); tecla_de(p, SDLK_AC_BACK); VER(p->salir.activo); tecla_de(p, SDLK_AC_BACK); cuadros(p, 3); VER(!p->salir.activo && p->en_titulo);
+    pant_titulo_cerrar(&p->p_titulo); pant_titulo_abrir_extra(&p->p_titulo, &p->ui, &p->m.azar, ~0u); hasta_titulo(p, PT_EN_EXTRA); tecla_de(p, SDLK_AC_BACK); VER(!p->salir.activo); hasta_titulo(p, PT_EN_MENU);
+}
+/* la pagina propia de las opciones */
+static int valor_ini(Programa *p, const char *k, int no_esta) { char r[600], s[64]; ruta_de(p, r, "xuse-rt.ini"); return ajuste(r, k, s, sizeof s) ? atoi(s) : no_esta; }
+static void abrir_propia(Programa *p) { int x, y; hasta_esperar(p); abrir_opciones(p); cuadros(p, 40); pant_opciones_boton(&p->p_opciones, PO_ARBOL - PO_PROPIA, &x, &y); tocar(p, x, y); VER(p->p_opciones.pagina == PO_PROPIA); }
+static void tocar_propia(Programa *p, int i, bool antes) {
+    PantOpciones *po = &p->p_opciones; PoControl *k = pant_opciones_control(po, PO_ID_PROPIA + (uint32_t)i); int x, y, v = pant_opciones_valor(po, k), n = po->prop[i].n ? po->prop[i].n : 2;
+    pant_opciones_punto(po, k, 0, &x, &y); if (antes) x -= 200;
+    tocar(p, x, y); VER(pant_opciones_valor(po, k) == (v + (antes ? n - 1 : 1)) % n);
+}
+static void cerrar_propia(Programa *p, int b) {
+    int x, y; pant_opciones_boton(&p->p_opciones, b, &x, &y); p->prueba = false; tocar(p, x, y); if (p->p_opciones.sino.activo) tocar(p, p->p_opciones.sino.btn[0].x + 10, p->p_opciones.sino.btn[0].y + 10);
+    p->prueba = true; hasta_esperar(p);
+}
+static void propias(Programa *p) {
+    char r[600], f[96]; ruta_de(p, r, "xuse-rt.ini"); SDL_RemovePath(r); propias_iniciar(46713, 16); textos(p, 150); PantOpciones *po = &p->p_opciones; snprintf(f, sizeof f, "%s", ampliar_nombre(-1));
+    abrir_propia(p); VER(po->n_prop == 4 && ampliar_cuantos() >= 2); tocar_propia(p, 0, false); VER(strcmp(f, ampliar_nombre(-1))); tocar_propia(p, 0, true); VER(!strcmp(f, ampliar_nombre(-1)));          /* se ve al elegirlo */
+    tocar_propia(p, 0, false); tocar_propia(p, 1, false); tocar_propia(p, 3, false); cerrar_propia(p, PO_BTN_CANCELAR); VER(!strcmp(f, ampliar_nombre(-1)) && !texthooker_activo() && !existe(p, "xuse-rt.ini"));
+    abrir_propia(p); tocar_propia(p, 0, false); snprintf(f, sizeof f, "%s", ampliar_nombre(-1)); tocar_propia(p, 1, false); tocar_propia(p, 2, false); tocar_propia(p, 3, false); cerrar_propia(p, PO_BTN_OK);
+    VER(texthooker_activo()); VER(valor_ini(p, "texthooker", -1) == 46713 && valor_ini(p, "capturas_historial", -1) == 32 && valor_ini(p, "usar_mods", -1) == 0); char s[96]; VER(ajuste(r, "filtro", s, sizeof s) && !strcmp(s, f));
+    abrir_propia(p); VER(po->prop[1].valor == 1 && po->prop[3].valor == 0); int x, y; pant_opciones_boton(po, PO_BTN_DEFECTO, &x, &y); tocar(p, x, y); VER(!strcmp(ampliar_nombre(-1), "lineal") && po->prop[2].valor == 3 && po->prop[3].valor == 1);
+    tocar_propia(p, 1, false); cerrar_propia(p, PO_BTN_OK); VER(!texthooker_activo() && valor_ini(p, "texthooker", -1) == 0 && valor_ini(p, "capturas_historial", -1) == 16 && valor_ini(p, "usar_mods", -1) == 1);
+    abrir_propia(p); cuadros(p, 1); long claros = 0; for (int k = 0; k < PANT_W * PANT_H; k++) claros += (p->pant.cuadro.px[k] & 0xff) > 240; VER(claros > 500); cerrar_propia(p, PO_BTN_CANCELAR); opciones_defecto(&p->opc);
 }
 static void barras(Programa *p) {
     textos(p, 150); hasta_esperar(p); uint32_t pc = p->m.pc; Ventana *v = &p->pant.ven; const int AUTO_X = 304 + 80, Y = 590;
@@ -152,7 +184,7 @@ static void partida(Programa *p, int n) {
 
 int correr(Programa *p) {
     VER(SDL_SetWindowSize(p->ven, TEL_W, TEL_H) && SDL_SyncWindow(p->ven)); cuadros(p, 2); p->sin_titulo = false; p->pant.ven.vel_ms = 0;
-    juego(p); menu(p); barras(p); fondo(p); guardar_con_dedos(p); elegir_(p); enlace(p); partida(p, 2500); return 0;
+    juego(p); menu(p); titulo(p); propias(p); barras(p); fondo(p); guardar_con_dedos(p); elegir_(p); enlace(p); partida(p, 2500); return 0;
 }
 int main(int argc, char **argv) {
     if (argc < 3) return 2;

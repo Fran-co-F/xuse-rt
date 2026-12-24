@@ -2,7 +2,7 @@
 
 APK for arm64-v8a and x86_64, Android 7 (API 24) or newer. It carries nothing of the game: you need your own copy.
 
-**Status**: it builds for both processors and the engine passes its tests with Android's libc (see [Tests](#tests)), but **it has not been opened on a phone yet**. At the end is the list of what to look at.
+**Status**: it builds for both processors and the engine passes its tests with Android's libc (see [Tests](#tests)), and it runs on one phone so far. At the end is the list of what to look at.
 
 ## Building
 
@@ -50,8 +50,8 @@ and a notice appears at the start: each letter takes the same space as in the or
 | swipe up | history; inside, the text follows the finger |
 | swipe down | hide the window; a tap brings it back |
 | two fingers resting | skip text while they are there (Ctrl) |
-| three fingers | next image filter |
-| Back | Esc |
+| three fingers | next image filter; some phones keep this gesture for screenshots |
+| Back | closes what is open, like Esc; with nothing open, in the game or in the title, asks whether to quit, even if that question is off in the options |
 
 In the options and in Extra, dragging moves the sliders. With the bars that hide themselves, the first tap in their place shows them for a few seconds and the second one presses. The
 bars' buttons accept a tap slightly outside, and the menu's rows are taller than with a mouse. A connected mouse, keyboard or gamepad also works.
@@ -60,8 +60,8 @@ bars' buttons accept a tap slightly outside, and the menu's rows are taller than
 
 - Always landscape and full screen, with black bars at the sides: the picture is 4:3. Tapping on the bars counts.
 - On going to the background the game and the sound stop and `al_salir.xrt` is saved. If Android closes the application meanwhile, next time it goes on from there instead of going to the title.
-- The texthooker is off by default; `texthooker=6677` in `xuse-rt.ini` turns it on.
-- It draws with OpenGL ES, with the linear and nearest filters. `render=gpu` in `xuse-rt.ini` uses Vulkan and adds bicubic and Anime4K: it was not tried on any phone, which is why it is not the default.
+- The texthooker is off by default; the `xuse-rt` page of the options turns it on.
+- It draws with OpenGL ES, with the linear and nearest filters. The Vulkan box on the `xuse-rt` page of the options (`render=gpu` in `xuse-rt.ini`) adds bicubic and Anime4K. It is not the default because not every phone runs it well.
 
 ## Tests
 
@@ -79,4 +79,4 @@ What no test touches is `programa/android.c` (permission, choosing the folder, c
 6. Going home and coming back in the game, in a video and with the comment open: sound stopped, picture right on return. Then force the application to stop from the background and open it again.
 7. Quitting from the menu and opening again right away. Turning the phone 180 degrees. A call or pulling down the notifications.
 8. With and without `msgothic.ttc`: the notice and the text. There should be no messages in `xuse-rt.log`.
-9. `render=gpu`: whether it opens, the filters with three fingers and at how many frames it runs.
+9. `render=gpu`: whether it opens, the filters from the options and at how many frames it runs.

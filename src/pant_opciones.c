@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { POC_ROTULO, POC_MARCO, POC_LINEA, POC_CASILLA, POC_RADIO, POC_DESLIZ, POC_LISTA, POC_PREVIA };
+enum { POC_ROTULO, POC_MARCO, POC_LINEA, POC_CASILLA, POC_RADIO, POC_DESLIZ, POC_LISTA, POC_PREVIA, POC_ELEGIR };
 
 /* ---- que valor cambia cada control ---- */
 enum { V_CASILLA, V_BIT, V_RADIO, V_DESLIZ, V_RUEDA, V_NADA };
@@ -136,9 +136,14 @@ static void rect_arbol(const PantOpciones *po, int *x, int *y, int *w, int *h) {
 }
 static bool en(int mx, int my, int x, int y, int w, int h) { return mx >= x && mx < x + w && my >= y && my < y + h; }
 
+enum { ELEGIR_W = 236 };                                         /* POC_ELEGIR: el recuadro de la derecha, con una flecha en cada punta */
+static int paginas(const PantOpciones *po) { return PO_PAGINAS + (po->n_prop > 0); }
+static int valor_de(const PantOpciones *po, const PoControl *k) { return k->prop >= 0 ? po->prop[k->prop].valor : k->def >= 0 ? valor(&po->actual, &DEF[k->def]) : 0; }
+
 /* cuanto lugar tiene un rotulo hasta el control de al lado: la letra de los cuadros de Windows es mas angosta que esta */
 static int lugar(const PantOpciones *po, const PoControl *k) {
     if (k->clase == POC_MARCO) return k->w - 32;
+    if (k->clase == POC_ELEGIR) return k->w - ELEGIR_W - 6;
     int x = k->x + (k->clase == POC_ROTULO || k->clase == POC_PREVIA ? 0 : 20), fin = mx_de(FMARCO_X) + 454;
     for (int i = 0; i < po->n; i++) { const PoControl *q = &po->c[i]; if (q != k && q->clase != POC_MARCO && q->clase != POC_LINEA && q->x > k->x + 20 && q->y < k->y + 14 && q->y + q->h > k->y + 4 && q->x - 3 < fin) fin = q->x - 3; }
     return fin - x;
@@ -168,22 +173,40 @@ static void actualizar_grises(PantOpciones *po) {
     }
 }
 
+static void nombrar(PantOpciones *po, PoControl *k) {
+    const PoPropia *q = &po->prop[k->prop]; const char *s = q->nombre(q->valor); int tam = TAM;
+    while (tam > 10 && ui_texto_ancho(po->u->fuente, 1, s, tam, 400, 6) > ELEGIR_W - 52) tam--;
+    k->tam_e = tam; ui_texto_crear(&k->elegido, po->u->fuente, 1, s, tam, 400, 0xffffffu, false, 6, 700, 24);
+}
+/* sin cuadro del exe: un renglon por cosa, altos para el dedo */
+static void pagina_propia(PantOpciones *po) {
+    enum { ALTO = 36 };
+    for (int i = 0; i < po->n_prop; i++) {
+        const PoPropia *q = &po->prop[i]; PoControl *k = &po->c[po->n++];
+        k->id = PO_ID_PROPIA + (uint32_t)i; k->def = -1; k->prop = i; k->clase = q->n ? POC_ELEGIR : POC_CASILLA; k->ayuda = q->ayuda;
+        k->x = mx_de(FMARCO_X) + 6; k->y = my_de(FMARCO_Y) + 8 + i * (ALTO + 6); k->w = 436; k->h = ALTO;
+        snprintf(k->txt, sizeof k->txt, "%s", q->rotulo); if (q->n) nombrar(po, k);
+    }
+    actualizar_grises(po);
+}
+
 static const uint32_t TABLA = 0x4fb188;                          /* 7 u32 por pagina: numero, padre, nombre, cuadro, funcion, ?, ayuda */
 static const uint16_t CUADRO[PO_PAGINAS] = { 0x8a, 0xa0, 0x8d, 0xae, 0xac, 0x97 };
 
 void pant_opciones_pagina(PantOpciones *po, int pag) {
     static RecDialogo d;
     const ExeDatos *x = po->u->exe;
-    for (int i = 0; i < po->n; i++) texto_soltar(&po->c[i].lbl);
+    for (int i = 0; i < po->n; i++) { texto_soltar(&po->c[i].lbl); texto_soltar(&po->c[i].elegido); }
     texto_soltar(&po->t_ayuda);
     memset(po->c, 0, sizeof po->c); po->n = 0;
     po->pagina = pag; po->cap = -2; po->arrastra = false; po->encima = -2; po->ayuda_de = -2; po->previa_n = 0; po->previa_ms = 0;
     ui_texto_crear(&po->t_pagina, po->u->fuente, 1, po->nombre[pag], TAM, 600, 0xffffffu, false, 6, 448, 24);
+    if (pag == PO_PROPIA) { pagina_propia(po); return; }
     if (!rec_dialogo(x, CUADRO[pag], &d)) return;
     int ox = mx_de(FMARCO_X), oy = my_de(FMARCO_Y);
     for (int i = 0; i < d.n; i++) {
         const RecControl *r = &d.c[i]; PoControl *k = &po->c[po->n];
-        k->id = r->id; k->def = -1;
+        k->id = r->id; k->def = k->prop = -1;
         k->x = ox + r->x * 2; k->y = oy + r->y * 2; k->w = r->w * 2; k->h = r->h * 2;
         for (int j = 0; j < N_DEF; j++) if (DEF[j].pag == pag && DEF[j].id == r->id) k->def = j;
         uint32_t t = r->estilo & 0x1f;
@@ -223,11 +246,18 @@ bool pant_opciones_abrir(PantOpciones *po, UiComun *u, const OpcionesJuego *actu
     po->activo = true;
     return true;
 }
+void pant_opciones_propias(PantOpciones *po, const char *nombre, const PoPropia *v, int n) {
+    if (!po->activo || n <= 0) return;
+    po->n_prop = n > PO_PROPIAS ? PO_PROPIAS : n;
+    for (int i = 0; i < po->n_prop; i++) { po->prop[i] = v[i]; po->prop_antes[i] = v[i].valor; }
+    snprintf(po->nombre[PO_PROPIA], sizeof po->nombre[PO_PROPIA], "%s", nombre);
+    ui_texto_crear(&po->t_nombre[PO_PROPIA], po->u->fuente, 1, nombre, TAM, 400, 0xffffffu, false, 6, 178, 24);
+}
 void pant_opciones_cerrar(PantOpciones *po) {
     if (!po) return;
-    for (int i = 0; i < po->n; i++) texto_soltar(&po->c[i].lbl);
+    for (int i = 0; i < po->n; i++) { texto_soltar(&po->c[i].lbl); texto_soltar(&po->c[i].elegido); }
     texto_soltar(&po->t_titulo); texto_soltar(&po->t_pagina); texto_soltar(&po->t_ayuda);
-    for (int i = 0; i < PO_PAGINAS; i++) texto_soltar(&po->t_nombre[i]);
+    for (int i = 0; i <= PO_PAGINAS; i++) texto_soltar(&po->t_nombre[i]);
     for (int i = 0; i < 3; i++) texto_soltar(&po->t_btn[i]);
     ui_sino_cerrar(&po->sino);
     memset(po, 0, sizeof *po);
@@ -249,7 +279,7 @@ PoControl *pant_opciones_control(PantOpciones *po, uint32_t id) {
     for (int i = 0; i < po->n; i++) if (po->c[i].id == id) return &po->c[i];
     return NULL;
 }
-int pant_opciones_valor(const PantOpciones *po, const PoControl *k) { return k->def < 0 ? 0 : valor(&po->actual, &DEF[k->def]); }
+int pant_opciones_valor(const PantOpciones *po, const PoControl *k) { return valor_de(po, k); }
 bool pant_opciones_boton(const PantOpciones *po, int b, int *x, int *y) {
     int w, h;
     if (b >= PO_BTN_OK) { if (!rect_btn(po, b - PO_BTN_OK, x, y, &w, &h)) return false; *x += w / 2; *y += h / 2; return true; }
@@ -257,15 +287,19 @@ bool pant_opciones_boton(const PantOpciones *po, int b, int *x, int *y) {
 }
 void pant_opciones_punto(const PantOpciones *po, const PoControl *k, int pos, int *x, int *y) {
     (void)po;
-    if (k->clase == POC_DESLIZ) { *x = desliz_x(k, pos); *y = k->y + 26; } else { *x = k->x + 7; *y = k->y + k->h / 2; }
+    if (k->clase == POC_DESLIZ) { *x = desliz_x(k, pos); *y = k->y + 26; }
+    else if (k->clase == POC_ELEGIR) { *x = k->x + k->w - 13; *y = k->y + k->h / 2; }        /* la flecha del siguiente */
+    else { *x = k->x + 7; *y = k->y + k->h / 2; }
 }
 
 /* ---- manejo ---- */
-static bool tocable(const PoControl *k) { return !k->gris && (k->clase == POC_CASILLA || k->clase == POC_RADIO || k->clase == POC_DESLIZ); }
+static bool tocable(const PoControl *k) { return !k->gris && (k->clase == POC_CASILLA || k->clase == POC_RADIO || k->clase == POC_DESLIZ || k->clase == POC_ELEGIR); }
 
-/* cambia el valor del control i; true si hay que escuchar un volumen */
+/* cambia el valor del control i; true si hay que escuchar un volumen, o es algo de la pagina propia */
 static bool mover_valor(PantOpciones *po, int i, int v) {
-    PoControl *k = &po->c[i]; const Def *d = &DEF[k->def]; OpcionesJuego antes = po->actual;
+    PoControl *k = &po->c[i];
+    if (k->prop >= 0) { PoPropia *q = &po->prop[k->prop]; q->valor = q->n ? (v % q->n + q->n) % q->n : v != 0; if (q->n) nombrar(po, k); return true; }
+    const Def *d = &DEF[k->def]; OpcionesJuego antes = po->actual;
     cambiar(&po->actual, d, v);
     if (po->pagina == 2 && (antes.vel_texto != po->actual.vel_texto || antes.auto_base != po->actual.auto_base)) { po->previa_n = 0; po->previa_ms = 0; }
     actualizar_grises(po);
@@ -274,7 +308,7 @@ static bool mover_valor(PantOpciones *po, int i, int v) {
 static bool tocar(PantOpciones *po, int i) {
     PoControl *k = &po->c[i];
     if (!tocable(k) || k->clase == POC_DESLIZ) return false;
-    return mover_valor(po, i, k->clase == POC_RADIO ? 1 : !valor(&po->actual, &DEF[k->def]));
+    return mover_valor(po, i, k->clase == POC_RADIO ? 1 : k->clase == POC_ELEGIR ? valor_de(po, k) + 1 : !valor_de(po, k));
 }
 /* los radios comparten el lugar del valor */
 static bool mismo_grupo(const PoControl *a, const PoControl *b) { return a->clase == POC_RADIO && b->clase == POC_RADIO && DEF[a->def].donde == DEF[b->def].donde; }
@@ -301,6 +335,7 @@ static bool boton(PantOpciones *po, int b, int *res) {           /* true si camb
     else if (b == PO_BTN_CANCELAR) pedir_cierre(po, PO_CANCELAR, res);
     else {                                                       /* 0x46d000; en el original el boton esta escondido y sin codigo */
         OpcionesJuego d; opciones_defecto(&d); d.barras_fijas = po->actual.barras_fijas; d.sysvoz_carpeta = po->actual.sysvoz_carpeta;
+        for (int i = 0; i < po->n_prop; i++) { po->prop[i].valor = po->prop[i].def; if (po->pagina == PO_PROPIA && po->prop[i].n) nombrar(po, &po->c[i]); }
         po->actual = d; po->previa_n = 0; po->previa_ms = 0; actualizar_grises(po);
         return true;
     }
@@ -331,6 +366,8 @@ static void globo(PantOpciones *po, int i, int mx, int my) {
     po->ayuda_y = my + 22 + po->ayuda_h > PANT_H - 4 ? my - po->ayuda_h - 6 : my + 22;
 }
 
+static void deshacer(PantOpciones *po) { po->actual = po->respaldo; for (int i = 0; i < po->n_prop; i++) po->prop[i].valor = po->prop_antes[i]; }
+
 int pant_opciones_paso(PantOpciones *po, uint32_t dt, uint32_t input, uint32_t flanco, int rueda, char letra, int mx, int my) {
     if (!po || !po->activo) return PO_SIGUE;
     int res = PO_SIGUE; bool vol = false;
@@ -339,7 +376,7 @@ int pant_opciones_paso(PantOpciones *po, uint32_t dt, uint32_t input, uint32_t f
         if (r == SINO_ESPERANDO) return PO_SIGUE;
         ui_sino_cerrar(&po->sino);
         if (r != SINO_SI) return PO_SIGUE;
-        if (de == PO_CANCELAR) po->actual = po->respaldo;
+        if (de == PO_CANCELAR) deshacer(po);
         return de;
     }
     /* vista previa (0x481d10, cada 16 ms): 30 cuadrados, uno por `velocidad`, y al completar la espera de cambio de pagina */
@@ -373,7 +410,7 @@ int pant_opciones_paso(PantOpciones *po, uint32_t dt, uint32_t input, uint32_t f
         if (sobre == PO_ARBOL) {
             int x, y, w, h; rect_arbol(po, &x, &y, &w, &h); int f = (my - y - 6) / FILA;
             po->foco = PO_ARBOL;
-            if (my >= y + 6 && f < PO_PAGINAS && f != po->pagina) { pant_opciones_pagina(po, f); po->cap = -2; }
+            if (my >= y + 6 && f < paginas(po) && f != po->pagina) { pant_opciones_pagina(po, f); po->cap = -2; }
         } else if (sobre >= PO_BTN_OK) po->foco = sobre;
         else if (sobre >= 0 && tocable(&po->c[sobre])) {
             PoControl *k = &po->c[sobre]; po->foco = sobre;
@@ -390,7 +427,8 @@ int pant_opciones_paso(PantOpciones *po, uint32_t dt, uint32_t input, uint32_t f
         if (!(input & E_CLIC)) { po->cap = -2; po->arrastra = false; }
     } else if (po->cap != -2 && !(input & E_CLIC)) {
         int c = po->cap; po->cap = -2;
-        if (c == sobre) { if (c >= PO_BTN_OK) vol |= boton(po, c, &res); else if (c >= 0) vol |= tocar(po, c); }
+        if (c == sobre) { if (c >= PO_BTN_OK) vol |= boton(po, c, &res); else if (c >= 0 && po->c[c].clase == POC_ELEGIR && mx < po->c[c].x + po->c[c].w - ELEGIR_W / 2) vol |= mover_valor(po, c, valor_de(po, &po->c[c]) - 1);       /* la mitad izquierda: el anterior */
+            else if (c >= 0) vol |= tocar(po, c); }
     }
 
     /* ---- teclado ---- */
@@ -401,13 +439,14 @@ int pant_opciones_paso(PantOpciones *po, uint32_t dt, uint32_t input, uint32_t f
         else if (flanco & E_ESC) vol |= boton(po, PO_BTN_CANCELAR, &res);
         else if (flanco & E_ENTER) vol |= boton(po, f >= PO_BTN_OK ? f : PO_BTN_OK, &res);
         else if (f == PO_ARBOL && tec & (E_ARRIBA | E_ABAJO | 0xc00u)) {
-            int n = tec & E_ARRIBA ? po->pagina - 1 : tec & E_ABAJO ? po->pagina + 1 : tec & 0x400u ? 0 : PO_PAGINAS - 1;
-            if (n >= 0 && n < PO_PAGINAS && n != po->pagina) pant_opciones_pagina(po, n);
+            int n = tec & E_ARRIBA ? po->pagina - 1 : tec & E_ABAJO ? po->pagina + 1 : tec & 0x400u ? 0 : paginas(po) - 1;
+            if (n >= 0 && n < paginas(po) && n != po->pagina) pant_opciones_pagina(po, n);
         } else if (k && k->clase == POC_DESLIZ && (tec & (E_ARRIBA | E_ABAJO | E_IZQ | E_DER | 0xd80u) || rueda)) {
             const Def *d = &DEF[k->def]; int v = valor(&po->actual, d);
             v = tec & (E_IZQ | E_ARRIBA) ? v - 1 : tec & (E_DER | E_ABAJO) ? v + 1 : tec & 0x80u ? v - d->salto : tec & 0x100u ? v + d->salto : tec & 0x400u ? d->min : tec & 0x800u ? d->max : v + rueda * (d->max > 100 ? 8 : 1);
             vol |= mover_valor(po, f, v);
-        } else if (k && flanco & 0x2000u) vol |= tocar(po, f);                                       /* Espacio */
+        } else if (k && k->clase == POC_ELEGIR && tec & (E_IZQ | E_DER)) vol |= mover_valor(po, f, valor_de(po, k) + (tec & E_IZQ ? -1 : 1));
+        else if (k && flanco & 0x2000u) vol |= tocar(po, f);                                       /* Espacio */
         else if (f >= PO_BTN_OK && flanco & 0x2000u) vol |= boton(po, f, &res);
         else if (tec & (E_ARRIBA | E_ABAJO | E_IZQ | E_DER)) {
             int dir = tec & (E_ARRIBA | E_IZQ) ? -1 : 1;
@@ -423,7 +462,7 @@ int pant_opciones_paso(PantOpciones *po, uint32_t dt, uint32_t input, uint32_t f
             }
         }
     }
-    if (res == PO_CANCELAR) po->actual = po->respaldo;
+    if (res == PO_CANCELAR) deshacer(po);
     return res != PO_SIGUE ? res : vol ? PO_CAMBIO : PO_SIGUE;
 }
 
@@ -445,7 +484,7 @@ void pant_opciones_dibujar(PantOpciones *po, UiComun *u, Superficie *dst) {
     ui_rect(dst, MX, MY, w, h, FONDO, 0xf4); ui_rect(dst, MX, MY, w, M_TIT, ELEGIDO, 256); contorno(dst, MX, MY, w, h, BORDE);
     texto_dibujar(&po->t_titulo, dst, MX + 10, MY + 5, 256, NULL);
     rect_arbol(po, &x, &y, &a, &b); ui_rect(dst, x, y, a, b, CAJA, 256); contorno(dst, x, y, a, b, RAYA);
-    for (int i = 0; i < PO_PAGINAS; i++) {
+    for (int i = 0; i < paginas(po); i++) {
         int fy = y + 6 + i * FILA;
         if (i == po->pagina) { ui_rect(dst, x + 4, fy, a - 8, FILA, ELEGIDO, 256); if (po->foco == PO_ARBOL) contorno(dst, x + 4, fy, a - 8, FILA, BORDE); }
         texto_dibujar(&po->t_nombre[i], dst, x + 12, fy + 3, 256, NULL);
@@ -464,7 +503,7 @@ void pant_opciones_dibujar(PantOpciones *po, UiComun *u, Superficie *dst) {
     for (int paso = 0; paso < 2; paso++) for (int i = 0; i < po->n; i++) {       /* los marcos primero */
         PoControl *k = &po->c[i]; if ((k->clase == POC_MARCO) != (paso == 0)) continue;
         uint32_t col = k->gris ? 0x808890u : 0xffffffu; const Def *d = k->def >= 0 ? &DEF[k->def] : NULL;
-        int v = d ? valor(&po->actual, d) : 0, cy = k->y + k->h / 2;
+        int v = valor_de(po, k), cy = k->y + k->h / 2;
         switch (k->clase) {
         case POC_MARCO: contorno(dst, k->x, k->y + 7, k->w, k->h - 7, RAYA); ui_rect(dst, k->x + 12, k->y + 7, ui_texto_ancho(po->u->fuente, 1, k->txt, k->tam, 400, 6) + 8, 1, FONDO, 256); texto_dibujar(&k->lbl, dst, k->x + 16, k->y, 256, NULL); break;
         case POC_LINEA: ui_rect(dst, k->x, k->y, k->w, 1, RAYA, 256); break;
@@ -481,6 +520,13 @@ void pant_opciones_dibujar(PantOpciones *po, UiComun *u, Superficie *dst) {
             for (int j = 0; j <= marcas; j++) ui_rect(dst, k->x + D_MARGEN + j * (k->w - 2 * D_MARGEN) / marcas, k->y + 8, 1, 5, k->gris ? RAYA : BORDE, 256);
             ui_rect(dst, k->x + 6, k->y + 24, k->w - 12, 4, CAJA, 256); contorno(dst, k->x + 6, k->y + 24, k->w - 12, 4, RAYA);
             int bx = desliz_x(k, v) - D_BOTON / 2; ui_rect(dst, bx, k->y + 16, D_BOTON, 20, k->gris ? RAYA : po->cap == i ? 0xffffffu : 0xa8c8dcu, 256);
+            break;
+        }
+        case POC_ELEGIR: {
+            const PoPropia *q = &po->prop[k->prop]; int bx = k->x + k->w - ELEGIR_W, by = k->y + 3, bh = k->h - 6;
+            texto_dibujar(&k->lbl, dst, k->x, cy - 8, 256, NULL); ui_rect(dst, bx, by, ELEGIR_W, bh, CAJA, 256); contorno(dst, bx, by, ELEGIR_W, bh, BORDE);
+            for (int j = 0; j < 7; j++) { ui_rect(dst, bx + 9 + j, cy - j, 1, 2 * j + 1, col, 256); ui_rect(dst, bx + ELEGIR_W - 10 - j, cy - j, 1, 2 * j + 1, col, 256); }
+            texto_dibujar(&k->elegido, dst, bx + (ELEGIR_W - ui_texto_ancho(po->u->fuente, 1, q->nombre(q->valor), k->tam_e, 400, 6)) / 2, cy - k->tam_e / 2, 256, NULL);
             break;
         }
         case POC_LISTA: ui_rect(dst, k->x, k->y, k->w, 24, FONDO, 256); contorno(dst, k->x, k->y, k->w, 24, RAYA); break;                   /* el dispositivo: lo maneja el sistema */

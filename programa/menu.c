@@ -10,13 +10,14 @@ static void componer_juego(Programa *p) { p->m.dt = 0; pantalla_componer(&p->pan
 void abrir_opciones(Programa *p) {
     fundir_pant(p, 300);
     pausar(p, PANT_OPCIONES);
-    if (pant_opciones_abrir(&p->p_opciones, &p->ui, &p->opc, p->m.voz_vista)) return;
+    if (pant_opciones_abrir(&p->p_opciones, &p->ui, &p->opc, p->m.voz_vista)) { propias_abrir(p); return; }
     cartel(p, JP_CART_SIN_EXE); cerrar_modales(p); p->fundido.activo = false;
 }
 int paso_opciones(Programa *p, uint32_t dt) {
     int acc = pant_opciones_paso(&p->p_opciones, dt, p->input, p->flanco, p->rueda, p->letra, (int)p->mx, (int)p->my);
     if (acc == PO_CAMBIO) opciones_volumen(&p->p_opciones.actual, &p->z);        /* 0x482f40: solo los volumenes se escuchan antes de aceptar */
-    else if (acc == PO_ACEPTAR || acc == PO_CANCELAR) {
+    if (acc != PO_SIGUE) { PropiasValores v = propias_valores(&p->p_opciones); propias_ver(&v); if (acc == PO_ACEPTAR && !p->prueba) propias_guardar(p, &v); }
+    if (acc == PO_ACEPTAR || acc == PO_CANCELAR) {
         p->opc = p->p_opciones.actual;
         opciones_aplicar(&p->opc, &p->m, &p->pant.ven, &p->z);
         if (acc == PO_ACEPTAR) guardar_opciones(p);
@@ -110,15 +111,23 @@ void abrir_pendiente(Programa *p, uint32_t dt) {
 
 /* ---------- cerrar la ventana (WM_CLOSE, 0x405760) ----------
  * La pregunta puede caer en cualquier momento (un video, los creditos, otra pantalla): va aparte de pausa y congela todo lo demas. */
-bool pedir_salir(Programa *p) {
-    if (!p->opc.confirmar_salir || p->salir.activo) return false;                /* cerrar otra vez con la pregunta abierta: salir */
+static void preguntar_salir(Programa *p) {
     if ((p->salir_video = p->en_video)) {
         p->en_video = false;
         if (p->vid.px) for (int y = 0; y < PANT_H; y++) for (int x = 0; x < PANT_W; x++) p->pant.cuadro.px[y * PANT_W + x] = p->vid.px[y * p->vid.h / PANT_H * p->vid.w + x * p->vid.w / PANT_W];
     }
     ui_comun_sincronizar(&p->ui, &p->pant.ven);
     ui_sino_abrir(&p->salir, &p->ui, del_exe(p, 0x502c58, JP_TERMINAR), JP_SI, JP_NO, true);
-    return true;
+}
+bool pedir_salir(Programa *p) {
+    if (!p->opc.confirmar_salir || p->salir.activo) return false;                /* cerrar otra vez con la pregunta abierta: salir */
+    preguntar_salir(p); return true;
+}
+/* Atras: con algo abierto lo cierra, como Esc; si no, pregunta si salir, aunque la opcion de confirmar este apagada: se toca sin querer */
+bool atras(Programa *p) {
+    if (p->salir.activo || p->pausa.pausado || p->gc || p->cap.fase || p->fundido.activo || (p->en_titulo && p->p_extra.activo) || (!p->en_titulo && p->pant.ven.blog_abierto)) return false;
+    if (p->en_titulo && p->p_titulo.estado == PT_EN_EXTRA) { p->flanco |= E_CLIC_DER; return true; }           /* el submenu Extra: 0x45aad0 */
+    preguntar_salir(p); return true;
 }
 int paso_salir(Programa *p, uint32_t dt) {
     int r = ui_sino_paso(&p->salir, p->input, p->flanco, (int)p->mx, (int)p->my);

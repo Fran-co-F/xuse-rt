@@ -116,6 +116,7 @@ int main(int argc, char **argv) {
     }
     if (puerto < 0) puerto = prueba ? 0 : ajuste_entero(ini, "texthooker", 0, 65535, 6677);        /* las pruebas no ocupan el puerto de quien esta jugando */
     if (capturas < 0) capturas = ajuste_entero(ini, "capturas_historial", 0, MIN_CAPTURAS, 16);
+    propias_iniciar(puerto, capturas);
     if (puerto && texthooker_abrir(puerto, capturas, &p->z, p->datos) && prueba) prueba_texthooker_empezar(p);
     int res = 0, c = R_CUADRO;
     if (fw) res = probar_filtros(p);

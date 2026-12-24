@@ -15,6 +15,7 @@ static int buscar(const Gestos *g, uint64_t id) { for (int i = 0; i < g->n; i++)
 static void sacar(Gestos *g, int i) { memmove(&g->d[i], &g->d[i + 1], (size_t)(g->n - i - 1) * sizeof *g->d); g->n--; }
 static float puesto_x(const Gestos *g) { return g->d[0].x + g->corr_x; }
 static float puesto_y(const Gestos *g) { return g->d[0].y + g->corr_y; }
+static bool quieto(const Gestos *g) { return fabsf(g->d[0].x - g->d[0].x0) <= GES_PX_ARRASTRE && fabsf(g->d[0].y - g->d[0].y0) <= GES_PX_ARRASTRE; }
 static void arrastrar(Gestos *g) { g->est = ARRASTRE; encolar(g, g->d[0].x0 + g->corr_x, g->d[0].y0 + g->corr_y, E_CLIC, false); }
 
 void gestos_olvidar(Gestos *g) {
@@ -25,7 +26,7 @@ void gestos_apoyar(Gestos *g, uint64_t id, float x, float y, uint64_t ms, const 
     int i = buscar(g, id); if (i >= 0) sacar(g, i);              /* no se supo que se habia ido */
     if (g->n == GES_DEDOS) return;
     if (!g->n) {
-        g->est = PENDIENTE; g->modo = l->modo; g->corr_x = l->corr_x; g->corr_y = l->corr_y; g->paso = l->paso; g->solo_apunta = l->solo_apunta; g->queda_ms = l->queda_ms;
+        g->est = PENDIENTE; g->modo = l->modo; g->corr_x = l->corr_x; g->corr_y = l->corr_y; g->paso = l->paso; g->solo_apunta = l->solo_apunta; g->menu = l->menu; g->queda_ms = l->queda_ms;
         g->t0 = ms; g->maximo = 0; g->corrido = false; g->base_y = y;
     } else if (g->n == 1 && g->est == PENDIENTE) { g->est = VARIOS; g->t_varios = ms; }
     g->d[g->n++] = (GesDedo){ id, x, y, x, y }; if (g->n > g->maximo) g->maximo = g->n;
@@ -72,7 +73,7 @@ void gestos_cancelar(Gestos *g, uint64_t id) {
 }
 GesCuadro gestos_cuadro(Gestos *g, uint64_t ms) {
     GesCuadro c = { .rueda = g->rueda, .filtro = g->filtro }; bool doble = false, ctrl; g->rueda = 0; g->filtro = false;
-    if (g->est == PENDIENTE && g->modo == GES_JUEGO && !g->solo_apunta && ms - g->t0 >= GES_MS_MENU) { g->est = ANULADO; g->irse = 0; pulsar(g, puesto_x(g), puesto_y(g), E_CLIC_DER, false); }
+    if (g->est == PENDIENTE && (g->modo == GES_JUEGO || (g->menu && quieto(g))) && !g->solo_apunta && ms - g->t0 >= GES_MS_MENU) { g->est = ANULADO; g->irse = 0; pulsar(g, puesto_x(g), puesto_y(g), E_CLIC_DER, false); }
     if (g->est == PENDIENTE && g->modo == GES_ARRASTRE && ms - g->t0 >= GES_MS_APRETAR) arrastrar(g);
     if (g->est == VARIOS && g->maximo == 2 && !g->corrido && ms - g->t_varios >= GES_MS_SALTO) g->est = SALTO;
     ctrl = g->est == SALTO; uint32_t b = 0;

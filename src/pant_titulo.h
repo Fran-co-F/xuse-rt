@@ -22,6 +22,7 @@ enum {
     PT_MENU          = 9,  /* clic derecho o Espacio; en el submenu Extra, solo Espacio (0x45b5d0) */
 };
 
+enum { PT_EN_MENU = 14, PT_EN_EXTRA = 20 };
 typedef struct {
     bool activo;
     bool graf_ok;
@@ -34,7 +35,7 @@ typedef struct {
     int foco;                            /* -1 o indice activo */
     int apagado;                         /* 1 + el boton que sigue elegido pero se ve normal al volver de otra pantalla (0x45a530) */
     int ult_mx, ult_my;
-    int estado;                          /* +0x1a8, indice de la tabla 0x561ee0 */
+    int estado;                          /* +0x1a8, indice de la tabla 0x561ee0: PT_EN_MENU y PT_EN_EXTRA son los que esperan que se elija */
     int extra_eleccion;                  /* +0x1a4: boton elegido en Extra (0..4) */
     bool cargado;                        /* +0x1b0 */
     uint32_t t;                          /* +0x374 */

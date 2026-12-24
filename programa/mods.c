@@ -30,6 +30,7 @@ void mods_cargar(const Programa *p, const char *suelta, bool registro) {
         registro |= ajuste_entero(ini, "mods_registro", 0, 1, 0) != 0; ajuste(ini, "fuente_respaldo", respaldo, sizeof respaldo);
     }
     mods_registrar(registro);
+    if (!p->prueba && !ajuste_entero(ini, "usar_mods", 0, 1, 1)) return;        /* la casilla de las opciones */
     if (suelta) { if (es(suelta, SDL_PATHTYPE_DIRECTORY)) raiz(suelta); else aviso("no existe la carpeta de mods %s", suelta); return; }
     if (p->prueba) return;
     snprintf(r, sizeof r, "%s/mods", p->juego); raiz(r); ruta_de(p, r, "mods"); raiz(r);

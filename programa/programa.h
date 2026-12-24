@@ -125,6 +125,13 @@ void abrir_menu(Programa *p);
 int paso_menu(Programa *p, uint32_t dt);
 int paso_sino(Programa *p, uint32_t dt);                  /* el cartel de pausa.sino, segun pausa.sino_accion */
 void abrir_pendiente(Programa *p, uint32_t dt);           /* al final del cuadro: el cartel que pidio el guion */
+typedef struct { int v[PO_PROPIAS], antes[PO_PROPIAS]; } PropiasValores;
+void propias_iniciar(int puerto, int capturas);           /* propias.c: la pagina de opciones de xuse-rt.ini */
+void propias_abrir(Programa *p);
+PropiasValores propias_valores(const PantOpciones *po);
+void propias_ver(const PropiasValores *v);
+void propias_guardar(Programa *p, const PropiasValores *v);
+bool atras(Programa *p);                                  /* el boton Atras del telefono; false: que haga lo de Esc */
 bool pedir_salir(Programa *p);                            /* false: salir ya */
 int paso_salir(Programa *p, uint32_t dt);
 void tecla_rapida(Programa *p, bool cargar);              /* F5 y F9 */
