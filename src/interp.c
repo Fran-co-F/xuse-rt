@@ -63,10 +63,40 @@ bool saltar(Motor *m, uint32_t escena, uint32_t offset) {
 
 bool motor_abrir(Motor *m, const char *dir, const Salida *s) {
     memset(m, 0, sizeof *m); m->esc.id = -1; m->est.escena = -1; m->cap_id = -1; m->cap_etiq = m->cap_offset = ~0u; m->sal = *s;
-    m->cfg.partes = m->cfg.efectos = m->cfg.input_corta_skip = m->cfg.input_corta_auto = true;
+    m->cfg.partes = m->cfg.efectos = m->cfg.sel_corta_skip = m->cfg.sel_corta_auto = m->cfg.input_corta_skip = m->cfg.input_corta_auto = true;
     m->azar = 1; for (int i = 0; i < N_CAPAS; i++) m->est.capas[i].preset = -1;
     if ((size_t)snprintf(m->dir, sizeof m->dir, "%s", dir) >= sizeof m->dir) return false;
     return etiquetas_cargar(&m->etiquetas, dir);
+}
+void motor_sonar(Motor *m, int canal, uint32_t n, uint32_t ms, bool repetir) {  /* 0x47aab0 -> 0x47fe30 */
+    m->sal.sonar(m->sal.u, canal, n, ms, repetir);
+    if (!n) return;
+    /* 0x47f220 solo reanuda sonidos con bit 0 (repetir) y bit 2 (sonando) */
+    for (uint32_t i = 0; i < m->est.n_sonidos; i++) {
+        if (m->est.sonidos[i].canal == (uint8_t)canal && m->est.sonidos[i].n == n) {
+            m->est.sonidos[i].repetir = repetir;
+            return;
+        }
+    }
+    if (repetir && m->est.n_sonidos < MAX_SONIDOS) {
+        m->est.sonidos[m->est.n_sonidos++] = (SonidoEst){ (uint8_t)canal, true, n };
+    }
+}
+void motor_callar(Motor *m, int canal, uint32_t n, uint32_t ms) {               /* 0x47aab0 */
+    m->sal.callar(m->sal.u, canal, n, ms);
+    uint32_t dst = 0;
+    for (uint32_t i = 0; i < m->est.n_sonidos; i++) {
+        SonidoEst s = m->est.sonidos[i];
+        if (s.canal == (uint8_t)canal && (n == 0u || s.n == n)) continue;
+        m->est.sonidos[dst++] = s;
+    }
+    m->est.n_sonidos = dst;
+}
+void motor_sonido_restaurar(Motor *m) {                  /* 0x47d2b0 -> 0x47f220 -> 0x47e0e0 */
+    for (uint32_t i = 0; i < m->est.n_sonidos; i++) {
+        SonidoEst s = m->est.sonidos[i];
+        if (s.repetir && s.n) m->sal.sonar(m->sal.u, s.canal, s.n, 0, true);
+    }
 }
 int azar(Motor *m) { m->azar = m->azar * 214013u + 2531011u; return (int)(m->azar >> 16 & 0x7fff); }
 static int capas_cuadro(Motor *m, Tarea *t) { (void)t; mods_paso(m); return R_CUADRO; }          /* 0x40f730; en el original, una tarea por capa */

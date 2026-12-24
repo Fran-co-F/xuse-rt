@@ -85,7 +85,8 @@ static int op62_esperar(Motor *m, Tarea *t) {            /* 0x472bd0 */
     /* PENDIENTE: 0x477d90 atiende menu/historial/guardar/cargar durante la seleccion */
     int elegida = m->sal.seleccion_elegida(m->sal.u);    /* 0x4793b0 */
     if (elegida != 0) {
-        /* PENDIENTE: opciones 0x51ed42 / 0x51ed43 para apagar skip/auto al elegir */
+        if (m->cfg.sel_corta_skip) m->skip = false;      /* 0x51ed42 */
+        if (m->cfg.sel_corta_auto) m->autom = false;     /* 0x51ed43 */
         m->vars_local[0] = elegida;                      /* variable "rv" (0x8000 en 1.cd) */
         siguiente_op(m, t);
     }
@@ -107,7 +108,8 @@ int op62_seleccion(Motor *m, Tarea *t) {                 /* 0x472d10 */
     }
     const uint8_t *datos = pool_leer(m, i->b, tam); if (!datos) return R_ERROR;
     m->sal.ventana(m->sal.u, false);                     /* 0x470200 */
-    /* PENDIENTE: opciones 0x51ed42 / 0x51ed43 para apagar skip/auto al abrir 0x62 */
+    if (m->cfg.sel_corta_skip) m->skip = false;          /* 0x51ed42 */
+    if (m->cfg.sel_corta_auto) m->autom = false;         /* 0x51ed43 */
     m->trans_saltada = false;
     m->sal.seleccion_abrir(m->sal.u, n, datos, tam);     /* 0x47a960 */
     t->accion = op62_cuadro0;
@@ -162,7 +164,7 @@ static int op69_esperar(Motor *m, Tarea *t) {            /* 0x473810 */
         siguiente_op(m, t);
         return R_CUADRO;
     }
-    if (m->skip || c) m->sal.callar(m->sal.u, CANAL_SE, 0, 0);   /* 0x46e3f0 */
+    if (m->skip || c) motor_callar(m, CANAL_SE, 0, 0);   /* 0x46e3f0 */
     return R_CUADRO;                                     /* 0x473934: 0 */
 }
 int op69_esperar_se(Motor *m, Tarea *t) {                /* 0x473940 */
@@ -174,10 +176,10 @@ int op69_esperar_se(Motor *m, Tarea *t) {                /* 0x473940 */
 
 /* ---- pantallas externas: creditos (0x91), modo extra (0x94), titulo (0x96), video (0x97) ---- */
 
-/* 0x46f570(1, 1): ademas de las ventanas se van todas las capas y se corta todo el sonido */
+/* 0x46f570(1, 1): ademas de las ventanas se van todas las capas, el texto y se corta todo el sonido */
 static void limpiar_todo(Motor *m) {
-    m->sal.ventana(m->sal.u, false); m->est.texto.n_enlaces = 0; capas_vaciar(m);
-    m->sal.callar(m->sal.u, CANAL_BGM, 0, 0); m->sal.callar(m->sal.u, CANAL_SE, 0, 0); m->sal.callar(m->sal.u, CANAL_VOZ, 0, 0);
+    m->sal.ventana(m->sal.u, false); texto_cursor_limpiar(m); capas_vaciar(m);
+    motor_callar(m, CANAL_BGM, 0, 0); motor_callar(m, CANAL_SE, 0, 0); motor_callar(m, CANAL_VOZ, 0, 0);
 }
 static int op91_esperar(Motor *m, Tarea *t) {            /* 0x454a10 -> 0x4788a0 */
     if (m->sal.pantalla_activa(m->sal.u)) return R_CUADRO;

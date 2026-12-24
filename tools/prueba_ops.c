@@ -65,7 +65,7 @@ static Motor *crear_motor(EstadoSal *es, const Instr *cod, uint32_t n_cod,
     Motor *m = calloc(1, sizeof *m);
     if (!m) abort();
     m->sal = s; m->esc.id = 0; m->est.escena = 0; m->cap_id = -1; m->cap_etiq = m->cap_offset = ~0u;
-    m->dt = 16; m->cfg.efectos = m->cfg.input_corta_skip = m->cfg.input_corta_auto = true;
+    m->dt = 16; m->cfg.efectos = m->cfg.sel_corta_skip = m->cfg.sel_corta_auto = m->cfg.input_corta_skip = m->cfg.input_corta_auto = true;
     for (int i = 0; i < N_CAPAS; i++) m->est.capas[i].preset = -1;
     m->esc.n_instr = n_cod; m->esc.codigo = calloc(n_cod ? n_cod : 1, sizeof(Instr));
     if (n_cod) memcpy(m->esc.codigo, cod, n_cod * sizeof(Instr));
@@ -273,6 +273,20 @@ static void probar_grupo_c(void) {
     /* Al volver a la raiz, otro 0x47 falla */
     m->pc = 8; poner_op(m, m->guion);
     VER(paso(m) == R_ERROR, "0x47 tras vaciar la pila falla");
+
+    /* Probar 0x47: restaura BGM en bucle del padre (0x47d2b0) y corta skip/auto (0x51ed42/43), con dt=0 en el primer cuadro */
+    motor_sonar(m, CANAL_BGM, 7, 0, true);
+    motor_sonar(m, CANAL_SE, 3, 0, false); /* one-shot: no debe reanudarse */
+    VER(subescena_abrir(m, m->guion, 1, 0), "abrir subescena con BGM 7");
+    motor_callar(m, CANAL_BGM, 7, 0);
+    motor_sonar(m, CANAL_BGM, 9, 0, true);
+    m->skip = true; m->autom = true;
+    int bgm_antes = es.bgm_sonar;
+    m->pc = 8; poner_op(m, m->guion);
+    VER(paso(m) == R_SEGUIR && !m->skip && !m->autom && m->dt == 0, "0x47 corta skip/auto y pone dt=0");
+    m->dt = 16;
+    for (int v = 0; v < 20; v++) { int r = paso(m); if (r == R_SEGUIR) break; }
+    VER(es.bgm_sonar == bgm_antes + 1 && es.ult_bgm_n == 7u && !es.se_suena, "0x47 reanuda BGM 7 del padre y no el SE puntual");
 
     /* Probar 0x48: abrir 2 niveles y fijar raiz */
     VER(subescena_abrir(m, m->guion, 1, 0) && subescena_abrir(m, m->guion, 1, 0) && m->sub_prof == 2u, "abrir 2 subescenas para 0x48");
