@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Corre un guion de entrada en el original y guarda las fotos que pide: guion.py ENTRADA.txt CARPETA
 Cada linea: CUADROS ENTRADA(hex) X Y RUEDA [FOTO]. Un boton se activa al soltarlo: apretar 4 cuadros y soltar 4 sin mover. La primera: 'escena N [INSTRUCCION]', 'titulo',
-'entrada' o 'logo' (desde el primer cuadro del programa). 'desbloquear' prende todos los extras,
+'entrada' o 'logo' (desde el primer cuadro del programa). 'desbloquear' prende todos los extras, 'bloquear' borra las escenas vistas,
 'al_titulo' vuelve al titulo desde el juego (600 cuadros) y la entrada 40000001 es un doble clic; 'var N V' pone una variable (N hexa, 8000 = local). xuse-rt --entrada corre el mismo archivo.
 En CARPETA quedan las fotos (.xrgb, 800x600x4: tienen imagenes del juego, no van al repo) y sonidos.txt (cuadro y pedido, ver Original._sonido)."""
 import os, sys, time
@@ -21,6 +21,7 @@ with o as g:
     try:
         for k, l in enumerate(ls[1:]):
             if l[0] == 'desbloquear': g.wr(0x51ea18, b'\xff' * 0x88); g.wr(0x51eaa0, b'\xff' * 0x4c); g.wr(0x51eb38, b'\xff' * 8); continue   # imagenes, escenas, voces y banderas
+            if l[0] == 'bloquear': g.wr(0x51eaa0, b'\0' * 0x4c); continue   # ninguna escena vista, como en una instalacion nueva; xuse-rt ya arranca asi
             if l[0] == 'var': i = int(l[1], 16); g.w32(g.u32(0x51955c if i & 0x8000 else 0x51954c) + 4 * (i & 0x7fff), int(l[2])); continue   # variable del guion (8000 = local) y valor
             if l[0] == 'voz_sistema': continue                                 # solo para xuse-rt: aca hace falta la clave de AppEvents en el prefijo
             if l[0] == 'tapar': continue                                       # rectangulo que par.py no compara: X0 Y0 X1 Y1
