@@ -1,5 +1,7 @@
 /* conexion.c - lo que el interprete le pide al programa: sonido, texto, videos y pantallas (Salida). */
 #include "programa.h"
+#include "ampliar.h"
+#include "mineria.h"
 
 void SDLCALL pedir_audio(void *u, SDL_AudioStream *s, int falta, int total) {
     (void)total; float b[2048]; Programa *p = u;
@@ -16,7 +18,7 @@ void s_texto(void *u, const RegTexto *t) {
     Programa *p = u;
     const Ventana *v = &p->pant.ven;                     /* 0x475f40: primero el historial, con la voz aunque ahora no suene y los rubis que esperan a este texto */
     historial_agregar(&p->hist, t, (int32_t)p->m.est.texto.voz, p->m.est.texto.cursor_fila, p->m.est.texto.cursor_col, v->pend_ruby, v->n_pend_ruby);
-    ventana_cb_texto(&p->pant.ven, t);
+    ventana_cb_texto(&p->pant.ven, t); mineria_texto(p, t);
     p->textos++; p->texto_bytes += (uint32_t)(t->tam > 4 * (size_t)t->n ? t->tam - 4 * (size_t)t->n : 0); p->auto_armado = false;
 }
 void s_completar(void *u) { Programa *p = u; ventana_cb_texto_completar(&p->pant.ven); p->auto_armado = true; p->auto_falta = 0; }
@@ -48,7 +50,7 @@ void s_titulo(void *u) { ((Programa *)u)->volver_titulo = true; } /* 0x459320 (o
 void s_video(void *u, uint16_t id, bool cortable) {        /* 0x408ed0 */
     Programa *p = u; char r[600]; snprintf(r, sizeof r, "%s/mv%04u.bin", p->hd, id); video_cerrar(&p->vid);
     if (!video_abrir(&p->vid, r, !p->prueba)) { aviso("video %u: no se pudo abrir", id); return; }
-    p->en_video = true; p->video_cortable = cortable; p->video_visto = false; if (p->tex_vid) SDL_DestroyTexture(p->tex_vid);
+    p->en_video = true; p->video_cortable = cortable; p->video_visto = false; if (p->tex_vid) { ampliar_olvidar(); SDL_DestroyTexture(p->tex_vid); }
     p->tex_vid = SDL_CreateTexture(p->ren, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, p->vid.w, p->vid.h);
 }
 bool s_activa(void *u) { Programa *p = u; return p->en_video || p->p_creditos.activo; }

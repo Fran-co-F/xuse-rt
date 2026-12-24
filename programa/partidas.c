@@ -1,6 +1,7 @@
 /* partidas.c - guardar y cargar: ranuras, F5/F9, autoguardado, al salir, y la pantalla de guardar. */
 #include "programa.h"
 #include "cartel.h"
+#include "mineria.h"
 
 void ruta_de(const Programa *p, char r[600], const char *nombre) { snprintf(r, 600, "%.499s%.90s", p->datos, nombre); }
 bool guardar_sistema(Programa *p) {
@@ -57,6 +58,7 @@ static bool instalar(Programa *p, const Bloque *b) {
 }
 /* 0x46ea80 -> 0x46e6f0: la pagina entera, y la op guardada queda lista para correr */
 static void retomar(Programa *p) {
+    mineria_olvidar();
     motor_retomar(&p->m);
     historial_limpiar(&p->hist);                                 /* 0x420ec0 */
     autopila_limpiar(&p->autopila);
@@ -214,7 +216,7 @@ static void paso_guardar(Programa *p, uint32_t dt) {
     } else if (acc == PG_NUEVA) {
         p->gc_carga = CARGA_NUEVA; p->ultima_ranura = ranura;
     } else if (acc == PG_BORRAR) {                               /* 0x466ef0 */
-        bool ok = bloque_borrar(r); if (!ok) cartel(p, "No se pudo borrar");
+        bool ok = bloque_borrar(r); if (!ok) cartel(p, JP_CART_NO_BORRA);
         if (ok && p->ultima_guardada == ranura) p->ultima_guardada = -1;
         pant_guardar_hecho(g, acc, ranura, ok);
     }

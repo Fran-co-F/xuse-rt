@@ -269,3 +269,17 @@ size_t mezcla_bucles(Mezcla *z, Bucle *b, size_t tope) {
     for (int i = 0; i < MEZCLA_VOCES && n < tope; i++) { const Voz *v = &z->voz[i]; if (v->suena && v->repite && !(v->fun.activo && v->fun.corta)) b[n++] = (Bucle){ v->canal, v->n }; }
     traba(z, false); return n;
 }
+bool mezcla_extraer(const Mezcla *z, int canal, uint32_t n, int16_t **pcm, size_t *cuadros, int *canales, int *hz) {
+    *pcm = NULL; *cuadros = 0; if (canal < 0 || canal >= N_CANALES || !n) return false;
+    Voz v = { 0 }; if (!abrir_voz(z, &v, canal, n)) return false;
+    ogg_int64_t tot = ov_pcm_total(&v.vf, -1); *canales = v.canales; *hz = (int)ov_info(&v.vf, -1)->rate;
+    size_t cap = tot > 0 && tot < (ogg_int64_t)48000 * 600 ? (size_t)tot : 0, k = 0, c = (size_t)v.canales; int16_t *o = cap ? malloc(cap * c * sizeof *o) : NULL; int malas = 0;
+    while (o && k < cap) {
+        float **p; int sec; long r = ov_read_float(&v.vf, &p, (int)(cap - k > 4096 ? 4096 : cap - k), &sec);
+        if (r == OV_HOLE && malas++ < 8) continue;
+        if (r <= 0) break;
+        for (long j = 0; j < r; j++, k++) for (size_t q = 0; q < c; q++) { float x = p[q][j] * 32767.0f; o[k * c + q] = (int16_t)lrintf(x > 32767 ? 32767 : x < -32768 ? -32768 : x); }
+    }
+    soltar(&v); if (!k) { free(o); return false; }
+    *pcm = o; *cuadros = k; return true;
+}

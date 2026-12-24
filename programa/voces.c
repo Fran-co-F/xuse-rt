@@ -1,6 +1,7 @@
 /* voces.c - lo que la pantalla de voces hace fuera del juego: guardar una voz en un WAV (0x45e520) y ponerla como sonido de Windows (0x45e420).
  * El original deja elegir una carpeta y arma el nombre; aca se elige el archivo, con ese nombre ya puesto. */
 #include "programa.h"
+#include "cartel.h"
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -50,7 +51,7 @@ void voz_guardar(Programa *p, uint32_t idx0) {
 void voces_paso(Programa *p) {
     int e = SDL_GetAtomicInt(&dlg.est); if (e < DLG_ELEGIDO) return;
     bool ok = e == DLG_ELEGIDO && voz_escribir(p, dlg.idx, dlg.ruta);
-    cartel(p, ok ? "Voz guardada" : "No se pudo guardar la voz"); SDL_SetAtomicInt(&dlg.est, DLG_NADA);
+    cartel(p, ok ? JP_CART_VOZ_OK : JP_CART_VOZ_MAL); SDL_SetAtomicInt(&dlg.est, DLG_NADA);
 }
 
 /* ---------- sonidos de Windows ---------- */
@@ -85,7 +86,7 @@ bool voz_sistema_paso(Programa *p, uint32_t dt) {                /* 0x45d6f0 */
     if (cap_cartel_paso(c, &p->ui, dt, p->input, p->flanco, p->rueda, p->m.cfg.rueda_avanza, (int)p->mx, (int)p->my)) return true;
     p->p_extra.tit_una = 1;                                      /* se pinto todo de nuevo: como en 0x44c350 */
     if (c->aviso || !c->si) return false;
-    if (!(p->prueba ? p->voz_simula : poner_sonido(p, p->voz_idx))) { cartel(p, "No se pudo poner el sonido"); return false; }
+    if (!(p->prueba ? p->voz_simula : poner_sonido(p, p->voz_idx))) { cartel(p, JP_CART_SONIDO_MAL); return false; }
     UiBoton *b = &p->p_extra.vm_ctrl[3]; b->st = b->habilitado ? 0 : 3;
     cap_cartel_aviso(c, JP_VOZ_LISTO); return true;
 }

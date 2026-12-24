@@ -1,6 +1,8 @@
 /* ventana_sdl.c - la ventana de verdad: eventos, imagen y fuente. */
 #include "programa.h"
 #include "cartel.h"
+#include "ajustes.h"
+#include "ampliar.h"
 
 /* ---------- entrada (0x4adb90) ---------- */
 static uint32_t tecla(SDL_Keycode k) {
@@ -51,6 +53,10 @@ bool eventos(Programa *p) {
             if (e.key.key == SDLK_F11 || (e.key.key == SDLK_RETURN && e.key.mod & SDL_KMOD_ALT)) { conmutar_pantalla(p); break; }
             if (e.key.key == SDLK_F5) { tecla_rapida(p, false); break; }
             if (e.key.key == SDLK_F9) { tecla_rapida(p, true); break; }
+            if (e.key.key == SDLK_F8) {                                                    /* el original no usa ninguna tecla de funcion (0x406550) */
+                char r[600], s[128]; const char *f = ampliar_ciclar(e.key.mod & SDL_KMOD_SHIFT ? -1 : 1); ruta_de(p, r, "xuse-rt.ini"); ajuste_poner(r, "filtro", f);
+                snprintf(s, sizeof s, JP_CART_FILTRO, f, f); cartel(p, s); break;
+            }
             if (e.key.key > 32 && e.key.key < 127 && !(e.key.mod & SDL_KMOD_CTRL)) p->letra = (char)e.key.key;
             b = tecla(e.key.key); p->input |= b; p->flanco |= b; break;
         default: mando_evento(p, &e); break;
@@ -59,10 +65,13 @@ bool eventos(Programa *p) {
     return true;
 }
 void mostrar(Programa *p) {
-    SDL_SetRenderDrawColor(p->ren, 0, 0, 0, 255); SDL_RenderClear(p->ren);
+    SDL_Texture *t = p->tex;
     if (p->en_video) {
         if (p->vid.nuevo && p->tex_vid) { SDL_UpdateTexture(p->tex_vid, NULL, p->vid.px, p->vid.w * 4); p->video_visto = true; }
-        if (p->video_visto) SDL_RenderTexture(p->ren, p->tex_vid, NULL, NULL);
-    } else { SDL_UpdateTexture(p->tex, NULL, p->pant.cuadro.px, PANT_W * 4); SDL_RenderTexture(p->ren, p->tex, NULL, NULL); }
+        t = p->video_visto ? p->tex_vid : NULL;
+    } else SDL_UpdateTexture(p->tex, NULL, p->pant.cuadro.px, PANT_W * 4);
+    if (t) t = ampliar_pases(p->ren, t);
+    SDL_SetRenderDrawColor(p->ren, 0, 0, 0, 255); SDL_RenderClear(p->ren);
+    if (t) ampliar_dibujar(p->ren, t);
     cartel_mostrar(p);
 }

@@ -1,5 +1,6 @@
 /* pruebas.c - --prueba, --entrada y --probar-f4: el programa entero sin ventana. */
 #include "programa.h"
+#include "mineria.h"
 
 uint32_t suma(const Superficie *s) { uint32_t h = 2166136261u; for (int i = 0; i < s->w * s->h; i++) h = (h ^ (s->px[i] & 0xffffff)) * 16777619u; return h; }
 static int por_bucle(const void *a, const void *b) { return memcmp(a, b, sizeof(Bucle)); }
@@ -37,7 +38,7 @@ int probar(Programa *p, long n, uint32_t semilla) {
         }
         p->input = p->flanco; uint32_t antes_prof = m->sub_prof; bool antes_sel = v->sel.activa;
         if ((long)m->sub_prof > prof) prof = m->sub_prof;
-        bool antes_vid = p->en_video; long cv = p->vid.cuadros; r = cuadro(p, MS_CUADRO); enlaces += en_enlace && m->sub_prof == antes_prof + 1; vueltas += m->sub_prof < antes_prof; p->elegidas += antes_sel && !v->sel.activa; if (antes_vid && !p->en_video) { vistos++; cuadros_vid += cv; }
+        bool antes_vid = p->en_video; long cv = p->vid.cuadros; r = cuadro(p, MS_CUADRO); mineria_paso(p); enlaces += en_enlace && m->sub_prof == antes_prof + 1; vueltas += m->sub_prof < antes_prof; p->elegidas += antes_sel && !v->sel.activa; if (antes_vid && !p->en_video) { vistos++; cuadros_vid += cv; }
         if (r != R_CUADRO) break;
         mostrar(p);
         if (i % 50 == 0 && !p->en_video && !p->cartel_ms) {      /* lo que sale en la ventana es lo compuesto */
@@ -143,7 +144,7 @@ int guion_entrada(Programa *p, const char *ruta) {
     espia.f = fopen(rs, "w"); espia.cuadro = 1; p->z.espia = anotar_sonido;
     while (r == R_CUADRO && fgets(l, sizeof l, f)) {
         long n; unsigned e; int x, y, rueda, esc; char nom[60] = "", c[700]; char *q = strchr(l, '#'); if (q) *q = 0;
-        if (primera) { int ins = 0; if (sscanf(l, " escena %d %d", &esc, &ins) >= 1) { if (!motor_empezar(&p->m, esc)) { r = R_ERROR; break; } if (ins) { saltar(&p->m, (uint32_t)esc, (uint32_t)ins * 12u); poner_op(&p->m, p->m.guion); } primera = false; } else if (strstr(l, "titulo")) { entrar_titulo(p); primera = false; } else if (strstr(l, "logo")) { entrar_inicio_logo(p); primera = false; } else if (strstr(l, "entrada")) { entrar_inicio(p); primera = false; } continue; }
+        if (primera) { int ins = 0, modo; if (sscanf(l, " escena %d %d", &esc, &ins) >= 1) { if (!motor_empezar(&p->m, esc)) { r = R_ERROR; break; } if (ins) { saltar(&p->m, (uint32_t)esc, (uint32_t)ins * 12u); poner_op(&p->m, p->m.guion); } if (sscanf(l, " escena %*d modo %d", &modo) == 1) p->m.est.texto.modo = (uint32_t)modo;     /* solo para probar el modo 1 (0x4c) donde el guion no lo usa */ primera = false; } else if (strstr(l, "titulo")) { entrar_titulo(p); primera = false; } else if (strstr(l, "logo")) { entrar_inicio_logo(p); primera = false; } else if (strstr(l, "entrada")) { entrar_inicio(p); primera = false; } continue; }
         if (strstr(l, "voz_sistema")) { p->voz_simula = true; continue; }
         if (strstr(l, "desbloquear")) { desbloquear(p); continue; }
         unsigned vi; int vv; if (sscanf(l, "var %x %d", &vi, &vv) == 2) { if ((vi & 0x7fffu) < (vi & 0x8000u ? N_VAR_LOCAL : N_VAR_GLOBAL)) (vi & 0x8000u ? p->m.vars_local : p->m.vars_global)[vi & 0x7fffu] = vv; continue; }
@@ -155,7 +156,7 @@ int guion_entrada(Programa *p, const char *ruta) {
         if (sscanf(l, "%ld %x %d %d %d %59s", &n, &e, &x, &y, &rueda, nom) < 5) continue;
         for (long i = 0; i < n && r == R_CUADRO; i++) {
             static float a[MS_CUADRO * 45 * 2]; p->input = e; p->flanco = e & ~antes; antes = e; p->mx = (float)x; p->my = (float)y; p->rueda = i ? 0 : rueda;
-            r = cuadro(p, MS_CUADRO); mezcla_sacar(&p->z, a, sizeof a / 8); espia.cuadro++;
+            r = cuadro(p, MS_CUADRO); mineria_paso(p); mezcla_sacar(&p->z, a, sizeof a / 8); espia.cuadro++;
         }
         if (nom[0]) { snprintf(c, sizeof c, "%.500s%s.xrgb", p->datos, nom); SDL_SaveFile(c, p->pant.cuadro.px, (size_t)PANT_W * PANT_H * 4); }
         const Ventana *v = &p->pant.ven;

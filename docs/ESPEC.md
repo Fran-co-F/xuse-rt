@@ -398,4 +398,5 @@ Durante las esperas del jugador (`0x476780` `esperar_brn`, `0x476d20` `esperar_p
   - **Logo**: fundido de `1000 ms` a la imagen `10000002` (`bg0000.004` celda 2), `3000 ms` quieta (`0x450a10`, en `Farthest2015.exe` no reproduce ninguna voz en canal 2; `0x4508d0` igualmente detiene canal 2 en `1000 ms` si estuviera sonando) y fundido de `1000 ms` a negro. Cada fase se corta independientemente con clic (`flanco & 0x20ee007`), rueda o Ctrl (`0x449c40`). Con Ctrl apretado al terminar el logo salta directo al título (`0x450870`).
   - **Entrada** (`0x44f7b0` → `0x44f770` → `0x44f720` → `0x44f6e0` → `0x44f6b0`): durante el fundido de entrada (`1000 ms`) el botón no responde y un clic corta solo el fundido; al soltar el botón arranca `1000 ms` a negro donde un clic corta solo ese fundido y pasa al video (`mv0000.bin`) sin cortarlo.
 - **Falta**: elegir dónde se guarda la voz de sistema (`0x41b` en [OPCIONES.md](OPCIONES.md)).
+- **Texto para minar vocabulario y filtros de imagen** (no están en el original): `docs/mineria.md`.
 - `make probar_programa JUEGO=...` lo corre sin ventana ni placa de sonido, con clics, enlaces y elecciones al azar.
