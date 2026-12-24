@@ -23,6 +23,8 @@ static void correr(Programa *p, uint32_t entrada, int tope, bool (*fin)(const Pr
 static bool pantalla_lista(const Programa *p) { return p->gc == GC_ABIERTA && p->p_guardar.estado == PGE_NORMAL; }
 static bool en_juego(const Programa *p) { return !p->gc && !p->pausa.pausado; }
 static bool espera_jugador(const Programa *p) { return en_espera_guion(&p->m) && !p->m.trans; }
+/* lo mismo, con la eleccion ya abierta: aparece de a poco, y recien entonces se puede elegir; sin nada apretado ni resaltado, que no se guarda */
+static bool espera_quieta(const Programa *p) { const SelEstado *q = &p->pant.ven.sel; return espera_jugador(p) && (!q->activa || ((q->banderas & 5u) == 1u && q->foco < 0 && q->capturado < 0)); }
 static uint32_t dado(uint32_t *s, uint32_t n) { *s = *s * 1103515245u + 12345u; return n ? (*s >> 16 & 0x7fff) % n : 0; }
 /* XUSE_COBERTURA=archivo: salta con Ctrl casi todo el tiempo, corta los videos y anota que instrucciones se ejecutaron (tools/cobertura.py) */
 static Bits cob;
@@ -115,9 +117,9 @@ int probar(Programa *p, long n, uint32_t semilla) {
             mal_pausa += p->pausa.pausado || p->fundido.activo || !igual_est || !igual_img;
         }
         Bloque mom = { 0 };
-        if (i >= otro_momento && !p->en_video && !p->pausa.pausado && !p->gc && p->foto.n && tomar_momento(p, &mom)) {                    /* mientras espera al jugador se guarda ese momento: al cargar se reescribe la pagina y queda todo igual */
-            static Espejo e0, e1, e2; otro_momento = i + 40; bloque_soltar(&mom); espejar(p, &e0); bool sonido = op_actual(m)->op == 0x69; uint32_t h0 = suma_sin_icono(p); bool ok = guardar(p, "prueba.xrt"); momentos++;
-            ok = ok && cargar(p, "prueba.xrt"); espejar(p, &e1); if (ok) correr(p, 0, 1500, espera_jugador);
+        if (i >= otro_momento && espera_quieta(p) && !p->en_video && !p->pausa.pausado && !p->gc && p->foto.n && tomar_momento(p, &mom)) {                    /* mientras espera al jugador se guarda ese momento: al cargar se reescribe la pagina y queda todo igual */
+            static Espejo e0, e1, e2; otro_momento = i + (v->sel.activa ? 400 : 40); bloque_soltar(&mom); espejar(p, &e0); bool sonido = op_actual(m)->op == 0x69; uint32_t h0 = suma_sin_icono(p); bool ok = guardar(p, "prueba.xrt"); momentos++;
+            ok = ok && cargar(p, "prueba.xrt"); espejar(p, &e1); if (ok) correr(p, 0, 1500, espera_quieta);
             /* el texto, cuando termina de escribirse; lo demas, apenas se cargo (los efectos en bucle siguen andando), y la imagen si nada se movio */
             espejar(p, &e2); if (!sonido) e1.est.texto = e2.est.texto;          /* 0x69 espera que termine un sonido: cargada ya no suena y sigue de largo a la pagina que viene */
             e0.azar = e1.azar = 0; bool igual = !memcmp(&e0, &e1, sizeof e0), quieta = !memcmp(&e0.est, &e2.est, sizeof e0.est), ve = !quieta || h0 == suma_sin_icono(p); vistas += quieta;
