@@ -6,7 +6,7 @@
  *
  *                     GES_JUEGO              GES_LISTA            GES_BOTONES           GES_ARRASTRE
  *   tocar             clic                   clic                 clic donde se suelta  clic
- *   mantener          clic derecho (menu)    -                    -                     apretar y mantener
+ *   mantener          clic derecho (menu)    -                    - (o menu)             apretar y mantener
  *   deslizar          arriba: rueda arriba   rueda, siguiendo     solo apunta           arrastrar desde donde se apoyo
  *                     (historial); abajo:    al dedo
  *                     clic del medio (esconde la ventana)
@@ -29,7 +29,7 @@ typedef struct {
     GesDedo d[GES_DEDOS];
     uint64_t t0, t_varios;                       /* cuando se apoyo el primero, y el segundo */
     float corr_x, corr_y, base_y, paso;          /* corrimiento hacia un boton chico; GES_LISTA: de donde se cuenta y cuantos pixeles son un paso */
-    bool solo_apunta, corrido;                   /* corrido: con varios dedos, alguno se movio lejos */
+    bool menu, solo_apunta, corrido;                   /* corrido: con varios dedos, alguno se movio lejos */
     uint32_t queda_ms;
     GesPaso cola[GES_COLA]; int n_cola;
     uint32_t botones;                            /* los del cuadro anterior */
@@ -51,6 +51,7 @@ typedef struct {
     int modo;                                    /* GES_JUEGO, ... */
     float corr_x, corr_y;                        /* cuanto correr el puntero */
     float paso;                                  /* GES_LISTA */
+    bool menu;                                   /* GES_BOTONES: mantener quieto tambien es el clic derecho */
     bool solo_apunta;                            /* una barra escondida: el primer toque la muestra y no aprieta */
     uint32_t queda_ms;                           /* cuanto se queda el puntero ahi despues de soltar */
 } GesLugar;

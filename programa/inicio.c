@@ -139,6 +139,7 @@ int paso_extra(Programa *p, uint32_t dt) {
 /* pantalla de titulo (0x459320) */
 int paso_titulo(Programa *p, uint32_t dt) {
     Motor *m = &p->m;
+    if (continuar_paso(p)) p->flanco = 0;
     int act = pant_titulo_paso(&p->p_titulo, dt, p->input, p->flanco, p->rueda, (int)p->mx, (int)p->my);
     if (p->p_titulo.callar_ms) { mezcla_callar(&p->z, CANAL_BGM, 0, p->p_titulo.callar_ms); p->p_titulo.callar_ms = 0; }
     if (p->p_titulo.bgm_volver) {                            /* 0x456870 */

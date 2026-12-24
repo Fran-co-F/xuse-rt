@@ -51,6 +51,7 @@ typedef struct {
     bool sin_foco; SDL_Gamepad *mando; uint32_t mando_ejes;
     UiSiNo salir; bool salir_video;      /* la pregunta de cerrar la ventana (0x405760), encima de lo que haya */
     enum { PEND_NADA, PEND_NO_LEIDO } pendiente; int pend_falta;     /* cartel que pidio el guion, y cuantos cuadros faltan */
+    bool continuar;                      /* mostrar el boton de continuar */
     bool prueba, sin_titulo; long textos, voces_mal;
     int gc, gc_falta, gc_carga; bool gc_guardar; Bloque carga;    /* partidas.c: por donde va la pantalla de guardar y cargar, y lo leido */
 } Programa;
@@ -83,6 +84,12 @@ bool s_activa(void *u);
 /* ---------- partidas.c ---------- */
 void ruta_de(const Programa *p, char r[600], const char *nombre);
 bool guardar_sistema(Programa *p);
+bool continuar_paso(Programa *p);                         /* continuar.c: el boton del titulo, y unir las partidas de dos aparatos */
+bool continuar_sobre(int x, int y);
+void continuar_apagar(void);
+void progreso_visto(const Programa *p);
+void progreso_unir(Programa *p);
+int partidas_unir(Programa *p);                           /* cuantos archivos */
 bool guardar(Programa *p, const char *nombre);
 bool en_espera_guion(const Motor *m);
 bool tomar_momento(Programa *p, Bloque *b);
@@ -125,6 +132,13 @@ void abrir_menu(Programa *p);
 int paso_menu(Programa *p, uint32_t dt);
 int paso_sino(Programa *p, uint32_t dt);                  /* el cartel de pausa.sino, segun pausa.sino_accion */
 void abrir_pendiente(Programa *p, uint32_t dt);           /* al final del cuadro: el cartel que pidio el guion */
+typedef struct { int v[PO_PROPIAS], antes[PO_PROPIAS]; } PropiasValores;
+void propias_iniciar(int puerto, int capturas);           /* propias.c: la pagina de opciones de xuse-rt.ini */
+void propias_abrir(Programa *p);
+PropiasValores propias_valores(const PantOpciones *po);
+void propias_ver(const PropiasValores *v);
+void propias_guardar(Programa *p, const PropiasValores *v);
+bool atras(Programa *p);                                  /* el boton Atras del telefono; false: que haga lo de Esc */
 bool pedir_salir(Programa *p);                            /* false: salir ya */
 int paso_salir(Programa *p, uint32_t dt);
 void tecla_rapida(Programa *p, bool cargar);              /* F5 y F9 */

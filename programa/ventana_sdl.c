@@ -37,6 +37,7 @@ static bool elegir_fuente(Programa *p, const char *f) {
 bool poner_fuente(Programa *p, const char *f) { bool ok = elegir_fuente(p, f); letras_olvidar(); mods_fuentes(p->pant.ven.fuente); return ok || fuente_tiene_freetype(p->pant.ven.fuente); }
 void conmutar_pantalla(Programa *p) { SDL_SetWindowFullscreen(p->ven, !(SDL_GetWindowFlags(p->ven) & SDL_WINDOW_FULLSCREEN)); }
 void filtro_cambiar(Programa *p, int dir) {
+    if (p->p_opciones.activo) return;                             /* ahi se elige en su pagina, y Cancelar vuelve al de antes */
     char r[600], s[128]; const char *f = ampliar_ciclar(dir); ruta_de(p, r, "xuse-rt.ini"); ajuste_poner(r, "filtro", f);
     snprintf(s, sizeof s, JP_CART_FILTRO, f, f); cartel(p, s);
 }
@@ -69,6 +70,7 @@ bool eventos(Programa *p) {
             }
             if (e.key.repeat) break;
             if (e.key.key == SDLK_F11 || (e.key.key == SDLK_RETURN && e.key.mod & SDL_KMOD_ALT)) { conmutar_pantalla(p); break; }
+            if (e.key.key == SDLK_AC_BACK && atras(p)) break;
             if (e.key.key == SDLK_F5) { tecla_rapida(p, false); break; }
             if (e.key.key == SDLK_F9) { tecla_rapida(p, true); break; }
             if (e.key.key == SDLK_F8) { filtro_cambiar(p, e.key.mod & SDL_KMOD_SHIFT ? -1 : 1); break; }       /* el original no usa ninguna tecla de funcion (0x406550) */

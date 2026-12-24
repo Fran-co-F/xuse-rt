@@ -24,6 +24,7 @@ static GesLugar lugar(const Programa *p, float x, float y) {
         return l;
     }
     if ((pausado && pant == PANT_OPCIONES) || (p->en_titulo && p->p_extra.activo && !pausado)) { l.modo = GES_ARRASTRE; return l; }
+    if (p->en_titulo && !p->p_extra.activo && !pausado && !p->gc && p->p_titulo.estado == PT_EN_MENU) l.menu = true;       /* 0x459320: ahi el clic derecho abre el menu */
     if (p->en_titulo || p->gc || p->cap.fase || (pausado && pant != PANT_OCULTAR)) return l;
     l.modo = GES_JUEGO; if (pausado || (!v->visible && !v->barras_solas)) return l;
     float yo = y; bool barra = true;                             /* las tres barras: 19 pixeles son 2 mm en un telefono */
@@ -46,7 +47,7 @@ static void al_fondo(Programa *p) {
     if (p->en_titulo) guardar_sistema(p); else if (guardar(p, "al_salir.xrt")) SDL_SaveFile(r, "1", 1);
 }
 static void al_frente(Programa *p) {
-    char r[600]; marca(p, r); SDL_RemovePath(r); p->sin_foco = false;
+    char r[600]; marca(p, r); SDL_RemovePath(r); p->sin_foco = false; continuar_apagar();      /* mientras tanto pudo llegar una partida mas nueva: se busca otra vez */
     if (p->audio) SDL_ResumeAudioStreamDevice(p->audio);
     if (p->vid.audio) SDL_ResumeAudioStreamDevice(p->vid.audio);
 }

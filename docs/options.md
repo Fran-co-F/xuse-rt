@@ -98,6 +98,22 @@ On reaching new text a click cuts skip even with `0x418` off: the original does 
 `0x446` is enabled with `0x414`. The gamepad is looked for at startup: if the option is turned on, it works from the next time.
 `0x41b` is read only by the button that sets a voice as a Windows sound (`programa/voces.c`): on, it asks for the folder instead of asking whether to go on; off, it uses `Documents`.
 
+## The `xuse-rt` page
+
+The seventh page is not in the original. It holds what goes in `xuse-rt.ini` (`programa/propias.c`), and accepting only writes what changed:
+
+| Row | Key | When it applies |
+|---|---|---|
+| Image filter | `filtro` | when chosen; cancelling goes back to the previous one |
+| Sharp text | `texto_nitido` | when chosen; cancelling goes back. Only noticeable with the window larger than 800×600 ([sharp text](sharp-text.md)) |
+| Draw with Vulkan (only on Android) | `render` | next time the program is opened |
+| Texthooker | `texthooker` | on accepting. The port is the one in the file, or 6677 |
+| Pictures in the texthooker's history | `capturas_historial` | on accepting |
+| Continue button in the title | `continuar` | on accepting |
+| Use mods | `usar_mods` | next time the program is opened |
+
+Each row with arrows goes to the previous value on its left half and to the next one on its right half; with the keyboard, left and right.
+
 ## The dialog
 
 - Tree on the left, with the focus on opening; Tab and Shift+Tab go around; arrows, Page Up, Page Down, Home and End; Space ticks; the underlined letter goes to the control; Enter accepts and Esc cancels.

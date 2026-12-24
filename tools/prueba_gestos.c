@@ -50,6 +50,12 @@ static void juego(void) {
     nuevo(); baja(1, 1, 1, GES_JUEGO); baja(2, 50, 1, GES_JUEGO); baja(3, 90, 1, GES_JUEGO); cu(); sube(2, 50, 1); cu(); VER(c.filtro && !c.botones); sube(1, 1, 1); sube(3, 90, 1); nada(20);
     nuevo(); baja(1, 1, 1, GES_JUEGO); baja(2, 50, 1, GES_JUEGO); mueve(1, 1, 200); mueve(2, 50, 200); sube(1, 1, 200); sube(2, 50, 200); nada(20);        /* dos dedos que se deslizan: nada */
 }
+static void botones_con_menu(void) {                             /* el titulo: mantener quieto es el clic derecho; moviendose, sigue apuntando */
+    GesLugar l = { .modo = GES_BOTONES, .menu = true };
+    nuevo(); gestos_apoyar(&g, 1, 300, 300, t, &l); cu(); VER(!c.botones); t += GES_MS_MENU; clic_en(300, 300, E_CLIC_DER); sube(1, 300, 300); nada(20);
+    nuevo(); gestos_apoyar(&g, 1, 300, 300, t, &l); mueve(1, 330, 300); t += GES_MS_MENU; cu(); VER(!c.botones && c.x == 330); sube(1, 330, 300); clic_en(330, 300, E_CLIC); nada(20);
+    nuevo(); baja(1, 300, 300, GES_BOTONES); t += GES_MS_MENU; cu(); VER(!c.botones); sube(1, 300, 300); clic_en(300, 300, E_CLIC); nada(20);
+}
 static void lista(void) {
     nuevo(); int suma = 0; baja(1, 300, 300, GES_LISTA); for (int y = 300; y <= 480; y += 9) { mueve(1, 300, (float)y); cu(); suma += c.rueda; VER(!c.botones); }
     VER(suma == 5); for (int y = 480; y >= 300; y -= 9) { mueve(1, 300, (float)y); cu(); suma += c.rueda; }
@@ -106,6 +112,6 @@ static void rutas(const char *base) {
     VER(!ruta_fuente_ja("<family><font>A.ttf</font></family>", o, sizeof o)); VER(!ruta_fuente_ja("<family lang=\"ja\"><font", o, sizeof o)); VER(!ruta_fuente_ja("", o, sizeof o));
 }
 int main(int argc, char **argv) {
-    tocar(); juego(); lista(); arrastre(); barras(); al_azar(); if (argc > 1) rutas(argv[1]);
+    tocar(); juego(); botones_con_menu(); lista(); arrastre(); barras(); al_azar(); if (argc > 1) rutas(argv[1]);
     printf("gestos y rutas: %d controles, %d mal\n", hechas, malas); return malas != 0;
 }

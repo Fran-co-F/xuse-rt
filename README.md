@@ -23,8 +23,8 @@ The documentation is in English. The code, its comments and the commit messages 
 Playable from start to finish: automatic games go from the title to the end and back to the title.
 
 - **Everything in the original**: all 82 opcodes the script uses, text with ruby and links, transitions, filters, sound, videos, saves, options, history, chapter jumps, the Extra menu and the credits.
-- **Added here**: mods, scripts in UTF-8, quick save, image filters (Anime4K), a texthooker for Yomitan and touch controls.
-- **Not tested yet**: a real Windows machine, a phone and a real gamepad.
+- **Added here**: mods, scripts in UTF-8, quick save, continuing from the title with one tap, joining the saves of two synced devices, image filters (Anime4K), a texthooker for Yomitan and touch controls.
+- **Not tested yet**: a real Windows machine and a real gamepad.
 
 It is compared with the original running under Wine:
 

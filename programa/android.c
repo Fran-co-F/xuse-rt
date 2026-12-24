@@ -155,7 +155,7 @@ static int preparar_y_correr(void) {
     /* lo que se cambia desde xuse-rt.ini; aca otros valores de fabrica: el texthooker apagado, y el dibujo por OpenGL ES (docs/android.md) */
     snprintf(ini, sizeof ini, "%sxuse-rt.ini", datos);
     if (!SDL_GetPathInfo(ini, NULL)) {
-        static const char NUEVO[] = "# xuse-rt: lo que el juego original no tiene\n# render=gpu: dibuja con Vulkan y suma los filtros bicubico y Anime4K (tres dedos: el siguiente)\n"
+        static const char NUEVO[] = "# xuse-rt: lo que el juego original no tiene\n# casi todo se cambia desde las opciones del juego, en la pagina xuse-rt\n# render=gpu: dibuja con Vulkan y suma los filtros bicubico y Anime4K. Si asi no abre, borrar esa linea\n"
                                     "# texthooker=6677: manda el texto por ws://127.0.0.1:6677\n";
         SDL_SaveFile(ini, NUEVO, sizeof NUEVO - 1);
     }

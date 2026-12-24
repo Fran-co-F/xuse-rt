@@ -27,7 +27,7 @@ Each mod is a folder inside a `mods` folder:
 - `<data>/mods/NAME/`, where the saves and `xuse-rt.ini` are (see [installing.md](installing.md#saves-and-settings)).
 
 They are applied in alphabetical order, first those of the game and then those of the data folder. If two have the same file, the last one
-wins, so it helps to number them: `10-translation`, `20-voices`. A folder whose name starts with `-` is not loaded. At startup the program lists
+wins, so it helps to number them: `10-translation`, `20-voices`. A folder whose name starts with `-` is not loaded, and the `xuse-rt` page of the options turns all of them off. At startup the program lists
 the mods it found and how many files each has. Changes are seen the next time the program starts.
 
 | To | Command line | `xuse-rt.ini` |

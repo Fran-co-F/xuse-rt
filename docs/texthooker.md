@@ -66,7 +66,7 @@ client up to 1 MB unread is kept, and after that it is cut off; so is one that d
 
 ## Filters
 
-F8 goes to the next one and Shift+F8 to the previous one (the original uses no function key, `0x406550`). They are applied when taking the 800x600 frame, or the video's, to the window.
+F8 goes to the next one and Shift+F8 to the previous one; they can also be chosen on the `xuse-rt` page of the options (the original uses no function key, `0x406550`). They are applied when taking the 800x600 frame, or the video's, to the window.
 
 - `lineal`: the usual one, the same drawing call as before. `cercano`: sharp pixels. `bicubico`: Catmull-Rom.
 - The mpv `.glsl` files of fragment type (`//!HOOK MAIN`; without `COMPUTE`, `TEXTURE` or `BUFFER`, up to 16 textures per pass) in the `shaders` folder of the data or the one next to the program. Those of

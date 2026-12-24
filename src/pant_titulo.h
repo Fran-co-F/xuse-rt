@@ -22,6 +22,7 @@ enum {
     PT_MENU          = 9,  /* clic derecho o Espacio; en el submenu Extra, solo Espacio (0x45b5d0) */
 };
 
+enum { PT_EN_MENU = 14, PT_EN_EXTRA = 20 };
 typedef struct {
     bool activo;
     bool graf_ok;
@@ -29,12 +30,13 @@ typedef struct {
     uint32_t banderas_extra;             /* 0x51eb3c: determina que entradas de Extra se habilitan (0x457970) */
     Superficie cel[15];                  /* gd.arc/Title.004 celdas 0..14 (0x459320) */
     Superficie tapa, onda, masc;         /* titulo borroso al empezar (0x45af50), y la aparicion del logo (0x4599a0) */
+    const Superficie *mas; int mas_x, mas_y, mas_st;          /* un boton que el original no tiene (continuar.c), con sus cuatro estados; NULL: no esta */
     UiBoton btn[TITULO_N_BTNS];          /* 0=Empezar, 1=Cargar, 2=Extra, 3=Salir */
     UiBoton extra_btn[TITULO_N_EXTRA];   /* 0=CG, 1=BGM, 2=Escenas, 3=Voz, 4=Volver */
     int foco;                            /* -1 o indice activo */
     int apagado;                         /* 1 + el boton que sigue elegido pero se ve normal al volver de otra pantalla (0x45a530) */
     int ult_mx, ult_my;
-    int estado;                          /* +0x1a8, indice de la tabla 0x561ee0 */
+    int estado;                          /* +0x1a8, indice de la tabla 0x561ee0: PT_EN_MENU y PT_EN_EXTRA son los que esperan que se elija */
     int extra_eleccion;                  /* +0x1a4: boton elegido en Extra (0..4) */
     bool cargado;                        /* +0x1b0 */
     uint32_t t;                          /* +0x374 */

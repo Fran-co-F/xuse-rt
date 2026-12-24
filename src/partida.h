@@ -13,6 +13,7 @@ bool partida_poner(Motor *m, Mezcla *z, const Bloque *b);        /* false con av
 bool partida_sirve(Motor *m, const Bloque *b);                   /* se podria poner: la lee entera y prueba su escena, sin cambiar nada */
 bool sistema_tomar(const Motor *m, const Mezcla *z, Bloque *b);  /* leido, CG vistas, variables globales, volumenes */
 bool sistema_poner(Motor *m, Mezcla *z, const Bloque *b);
+bool sistema_unir(Motor *m, const Bloque *b, uint64_t *visitas);           /* suma lo leido y desbloqueado en otro sistema.xrt; volumenes y opciones quedan como estan */
 bool bloque_escribir(const Bloque *b, const char *ruta);         /* a un archivo de paso y despues lo renombra */
 bool bloque_borrar(const char *ruta);                            /* true si ya no esta */
 bool bloque_leer(Bloque *b, const char *ruta);                   /* false sin aviso si no existe; con aviso si esta danado */
