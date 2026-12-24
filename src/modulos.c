@@ -2,6 +2,7 @@
 #include "xuse.h"
 #include "curva.h"
 #include "xarc.h"
+#include "mods.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -137,6 +138,7 @@ const Partes *partes_ver(Motor *m, const char *nombre) {
     uint8_t *b = xarc_sacar(ruta, nom, &t, e, sizeof e); bool ok = b && partes_leer(d, b, b + t); free(b);
     uint32_t tot = 0; for (uint32_t i = 0; ok && i < d->n; i++) tot += d->k[i].dura;
     if (ok && tot) return d;                             /* con todas las duraciones en 0 el original no saldria nunca del paso */
+    if (mods_malo(nom, e)) { free(d->k); m->n_partes--; return partes_ver(m, nombre); }
     aviso("partes: %s", e); free(d->k); d->k = NULL; d->n = 0; return NULL;
 }
 void partes_soltar(Motor *m) { for (uint32_t i = 0; i < m->n_partes; i++) free(m->partes[i].k); free(m->partes); m->partes = NULL; m->n_partes = 0; }

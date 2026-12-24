@@ -35,7 +35,8 @@ int xarc_abrir(Xarc *a, const uint8_t *datos, size_t tam, char *err, size_t err_
 // Cantidad de entradas en el contenedor.
 size_t xarc_cantidad(const Xarc *a);
 
-// Copia de la entrada `nombre` (bytes CP932) del archivo `ruta`; NULL con err si no está. Se libera con free.
+// Copia de la entrada `nombre` (bytes CP932) del archivo `ruta`; NULL con err si no está. Se libera con free. Puede venir
+// de un mod: si después no sirve, mods_malo(nombre) y leer de nuevo (mods.h).
 uint8_t *xarc_sacar(const char *ruta, const char *nombre, size_t *tam, char *err, size_t err_tam);
 
 // Obtiene la entrada en el índice idx (0 <= idx < xarc_cantidad(a)).

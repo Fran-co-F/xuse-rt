@@ -10,7 +10,8 @@ enum {
     HIST_MAX_LINEAS = 499,               /* 0x4213d0 pone 500 en +0x24, pero 0x420f10 saca la mas vieja al llegar a 500: quedan 499 */
     HIST_MAX_BYTES  = 0x48,              /* 72 bytes CP932 por linea (0x41f0f0 +0x28 = 0x48) */
     HIST_VISIBLES   = 15,                /* 15 filas visibles (0x0f, 0x41f4b0 / 0x420070) */
-    HIST_RUBIS      = 4, HIST_RUBI_BYTES = 24,   /* por linea; el guion llega a 1 y a 10 bytes */
+    HIST_BYTES      = 400,               /* un renglon en UTF-8: tambien de 72 medias letras, cortado por palabras */
+    HIST_RUBIS      = 4, HIST_RUBI_BYTES = 96,   /* por linea; el guion llega a 1 y a 10 bytes */
 };
 
 /* lo que devuelve pant_historial_paso: lo que tiene que hacer quien llama en este cuadro */
@@ -26,7 +27,7 @@ enum {
 
 typedef struct { uint16_t col, largo, modo; uint8_t tam, texto[HIST_RUBI_BYTES]; } HistRubi;
 typedef struct {
-    uint8_t texto[HIST_MAX_BYTES + 4];   /* CP932 decodificado (sin XOR 0x53), terminado en 0 */
+    uint8_t texto[HIST_BYTES];           /* sin XOR 0x53, terminado en 0 (cadena.h) */
     uint16_t len;
     int32_t voz;                         /* numero de voz del guion (+4); 0 si no tiene */
     uint16_t bloque;                     /* +10: las lineas de un mismo texto; 0 en las vacias */

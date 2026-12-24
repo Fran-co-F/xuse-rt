@@ -66,25 +66,10 @@ static uint32_t toma(Cursor *c, size_t n) {
 }
 static void alinear(Cursor *c) { c->o = (c->o + 3) & ~(size_t)3; }
 
-/* el inverso de letra_cp932_unicode, armado una sola vez */
-static uint16_t a_cp932(uint32_t uni) {
-    static uint16_t *tabla;
-    if (!tabla) {
-        if (!(tabla = calloc(65536, sizeof *tabla))) return '?';
-        for (uint32_t c = 0xffff; c >= 0x20; c--) {              /* de atras para adelante: si hay dos, queda el codigo mas bajo */
-            if (c > 0xff ? !letra_es_doble((uint8_t)(c >> 8)) || (c & 255) < 0x40 : letra_es_doble((uint8_t)c)) continue;
-            uint32_t u = letra_cp932_unicode((uint16_t)c);
-            if (u && u < 65536 && u != 0xfffd) tabla[u] = (uint16_t)c;
-        }
-        for (uint16_t c = 0x20; c < 0x7f; c++) tabla[c] = c;
-        tabla['\n'] = '\n'; tabla['\t'] = '\t';
-    }
-    return uni < 65536 && tabla[uni] ? tabla[uni] : '?';
-}
 static void texto(Cursor *c, char *dst, size_t cap) {            /* UTF-16 terminado en 0 */
     size_t n = 0; uint32_t u;
     while ((u = toma(c, 2)) && !c->mal) {
-        uint16_t k = a_cp932(u); size_t t = k > 0xff ? 2 : 1;
+        uint16_t k = cp932_de(u); if (!k) k = '?'; size_t t = k > 0xff ? 2 : 1;
         if (!dst || n + t >= cap) continue;
         if (t == 2) dst[n++] = (char)(k >> 8);
         dst[n++] = (char)k;

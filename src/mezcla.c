@@ -1,5 +1,6 @@
 /* mezcla.c - ver mezcla.h. Cada sonido es un Ogg entero en memoria que se decodifica a medida que suena. */
 #include "mezcla.h"
+#include "mods.h"
 #include "wav.h"
 #include <math.h>
 #include <stdio.h>
@@ -54,20 +55,40 @@ void mezcla_cerrar(Mezcla *z) {
 }
 
 static uint32_t le32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+static bool abrir_ogg(Voz *v) {                                  /* v->ogg y v->tam ya puestos; si no sirve los suelta */
+    v->pos = 0;
+    if (ov_open_callbacks(v, &v->vf, NULL, 0, (ov_callbacks){ leer, buscar, NULL, donde }) < 0) { free(v->ogg); v->ogg = NULL; return false; }
+    v->usada = true; v->canales = ov_info(&v->vf, -1)->channels;
+    if (v->bucle < 0 || v->bucle >= ov_pcm_total(&v->vf, -1)) v->bucle = 0;
+    if (v->canales < 1 || v->canales > 2) { soltar(v); return false; }
+    return true;
+}
+/* la entrada k de "bm0000.bin", "k0003.bin", "bv0012.xsa", "cgv.bin" o "wss.bin", suelta en un mod: "bm/N", "k/N"... con N desde 1 y de corrido */
+static bool abrir_suelto(const char *ruta, uint32_t k, Voz *v) {
+    const char *b = mods_nombre(ruta); size_t l = strcspn(b, "0123456789."); char nom[32];
+    snprintf(nom, sizeof nom, "%.*s/%lu", l > 8 ? 8 : (int)l, b, (strtoul(b + l, NULL, 10) << 8) + k + 1);
+    while ((v->ogg = mods_leer(nom, &v->tam))) {
+        v->bucle = 0;
+        if (abrir_ogg(v)) {
+            const vorbis_comment *c = ov_comment(&v->vf, -1);    /* donde vuelve al repetirse: LOOPSTART=muestra */
+            for (int i = 0; c && i < c->comments; i++) if (!strncmp(c->user_comments[i], "LOOPSTART=", 10)) { long long q = strtoll(c->user_comments[i] + 10, NULL, 10); if (q > 0 && q < ov_pcm_total(&v->vf, -1)) v->bucle = q; }
+            if (ov_info(&v->vf, -1)->rate == MEZCLA_HZ) return true;
+            soltar(v); mods_malo(nom, "tiene que ser de 44100 Hz");
+        } else mods_malo(nom, "no es un Ogg Vorbis de 1 o 2 canales");
+    }
+    return false;
+}
 /* 0x4ae0d0: una entrada de un BIN sin leer el resto del archivo. Tabla: {tam, offset, inicio del bucle, muestras}; el ultimo siempre es 0 */
 static bool abrir_archivo_bin(const char *ruta, uint32_t k, Voz *v) {
     uint8_t c[20];
-    FILE *f = fopen(ruta, "rb"); if (!f) return false;
+    if (abrir_suelto(ruta, k, v)) return true;
+    FILE *f = mods_abrir(ruta); if (!f) return false;
     bool ok = fread(c, 1, 20, f) == 20 && le32(c) == 1 && le32(c + 8) >= 4 && k < (le32(c + 8) - 4) >> 4 && !fseek(f, (long)k * 16 + 4, SEEK_SET) && fread(c, 1, 16, f) == 16;
     size_t tam = ok ? le32(c) : 0; long ini = ok ? (long)le32(c + 4) : 0; v->bucle = ok ? le32(c + 8) : 0;
     ok = tam && tam < (size_t)256 << 20 && (v->ogg = malloc(tam)) && !fseek(f, ini, SEEK_SET) && fread(v->ogg, 1, tam, f) == tam; fclose(f);
-    v->tam = tam; v->pos = 0;
-    if (ok && ov_open_callbacks(v, &v->vf, NULL, 0, (ov_callbacks){ leer, buscar, NULL, donde }) < 0) ok = false;
-    if (!ok) { free(v->ogg); v->ogg = NULL; return false; }
-    v->usada = true; v->canales = ov_info(&v->vf, -1)->channels;
-    if (v->bucle >= ov_pcm_total(&v->vf, -1)) v->bucle = 0;
-    if (v->canales < 1 || v->canales > 2) { soltar(v); return false; }
-    return true;
+    v->tam = tam;
+    if (ok) ok = abrir_ogg(v); else { free(v->ogg); v->ogg = NULL; }
+    return ok || (mods_malo(mods_nombre(ruta), "esta danado o le falta un sonido") && abrir_archivo_bin(ruta, k, v));
 }
 
 static bool abrir_voz(const Mezcla *z, Voz *v, int canal, uint32_t n) {

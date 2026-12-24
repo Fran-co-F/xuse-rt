@@ -1,15 +1,16 @@
 /* guion.c - escenas (NNNN.cd, con el lector cd.[ch]) y base de etiquetas (0.cd). */
 #include "xuse.h"
 #include "cd.h"
+#include "mods.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 static uint32_t u32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
 
-static uint8_t *leer(const char *dir, const char *nom, size_t *n) {
+static uint8_t *leer(const char *dir, const char *nom, size_t *n, bool con_mods) {
     char r[600]; snprintf(r, sizeof r, "%s/%s", dir, nom);
-    FILE *f = fopen(r, "rb"); if (!f) { aviso("no se pudo abrir %s", nom); return NULL; }
+    FILE *f = con_mods ? mods_abrir(r) : fopen(r, "rb"); if (!f) { aviso("no se pudo abrir %s", nom); return NULL; }
     uint8_t *d = NULL; long t;
     if (!fseek(f, 0, SEEK_END) && (t = ftell(f)) > 0 && !fseek(f, 0, SEEK_SET) && (d = malloc((size_t)t))) {
         *n = (size_t)t;
@@ -34,8 +35,8 @@ static int cmp_etiq_tmp(const void *pa, const void *pb) {
     return (a->l > b->l) - (a->l < b->l);
 }
 
-bool etiquetas_cargar(BaseEtiquetas *b, const char *dir) {
-    size_t t; uint8_t *d = leer(dir, "0.cd", &t); if (!d) return false;
+static bool etiquetas_leer(BaseEtiquetas *b, const char *dir, bool con_mods) {
+    size_t t; uint8_t *d = leer(dir, "0.cd", &t, con_mods); if (!d) return false;
     uint8_t k = 0x1b;                                    /* 0x4bcb20 */
     for (size_t i = 0; i < t; i++) { d[i] ^= k; k = (uint8_t)(((k ^ 0xa1) >> 1) + i); }
     memset(b, 0, sizeof *b);
@@ -87,6 +88,8 @@ bool etiquetas_cargar(BaseEtiquetas *b, const char *dir) {
 mal:
     aviso("0.cd danado"); free(d); free(b->e); free(b->nombres); memset(b, 0, sizeof *b); return false;
 }
+bool etiquetas_cargar(BaseEtiquetas *b, const char *dir) { return etiquetas_leer(b, dir, true) || (mods_malo("0.cd", "esta danado") && etiquetas_cargar(b, dir)); }
+bool etiquetas_originales(BaseEtiquetas *b, const char *dir) { return etiquetas_leer(b, dir, false); }
 
 const Etiqueta *etiqueta_buscar(const BaseEtiquetas *b, uint32_t escena, uint32_t id) {
     for (size_t i = 0; i < b->n; i++) if (b->e[i].escena == escena && b->e[i].id == id) return &b->e[i];
@@ -102,9 +105,12 @@ void escena_soltar(Escena *e) { free(e->tabla); free(e->codigo); free(e->pool); 
 bool escena_cargar(Motor *m, int id) {
     if (m->esc.id == id && m->esc.codigo) return true;
     char nom[32]; size_t t; snprintf(nom, sizeof nom, "%04d.cd", id);
-    uint8_t *d = leer(m->dir, nom, &t); if (!d) return false;
+    uint8_t *d = leer(m->dir, nom, &t, true); if (!d) return mods_malo(nom, "no se pudo leer") && escena_cargar(m, id);
     Cd c; char err[160] = "";
-    if (cd_abrir(&c, d, t, err, sizeof err) != CD_OK || !c.cantidad) { aviso("escena %d: %s", id, err[0] ? err : "sin codigo"); free(d); return false; }
+    if (cd_abrir(&c, d, t, err, sizeof err) != CD_OK || !c.cantidad) {
+        free(d); if (mods_malo(nom, err[0] ? err : "sin codigo")) return escena_cargar(m, id);
+        aviso("escena %d: %s", id, err[0] ? err : "sin codigo"); return false;
+    }
     Escena e = { id, c.tabla_n, (uint32_t)c.cantidad, (uint32_t)c.pool_tam,
                  calloc((size_t)c.tabla_n + 1, sizeof(Destino)), calloc(c.cantidad, sizeof(Instr)), malloc(c.pool_tam + 1) };
     if (!e.tabla || !e.codigo || !e.pool) { escena_soltar(&e); free(d); aviso("sin memoria"); return false; }

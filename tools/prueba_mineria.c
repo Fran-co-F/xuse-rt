@@ -30,7 +30,7 @@ static void textos(void) {
     VER(min_utf8(o, sizeof o, (const uint8_t *)"\x82\xa0\xb1" "A", 4, false) == 7 && !strcmp(o, "\xe3\x81\x82\xef\xbd\xb1" "A"));
     VER(min_utf8(o, sizeof o, (const uint8_t *)"\x81\x40 \x82\xa0\x81\x40\x82\xa0\x81\x40", 9, true) == 9 && !strcmp(o, "\xe3\x81\x82\xe3\x80\x80\xe3\x81\x82"));       /* el espacio de adentro queda */
     VER(min_utf8(o, sizeof o, (const uint8_t *)"\n\x01\x82\xa0\r\x7f", 6, true) == 3);
-    VER(min_utf8(o, sizeof o, (const uint8_t *)"\x82\xa0\x82", 3, true) == 3);           /* media letra al final */
+    VER(min_utf8(o, sizeof o, (const uint8_t *)"\x82\xa0\x82", 3, true) == 6 && !strcmp(o + 3, "\xef\xbf\xbd"));       /* media letra al final */
     VER(min_utf8(o, 6, (const uint8_t *)"\x82\xa0\x82\xa0", 4, true) == 3 && o[3] == 0);  /* no entra la segunda */
     VER(min_utf8(o, 1, (const uint8_t *)"A", 1, true) == 0 && !o[0]); VER(min_utf8(o, 4, (const uint8_t *)"\x81\x40", 2, true) == 0 && !o[0]);
     n += meter_cadena(b + n, "\x82\xa2"); n += meter_cadena(b + n, "\x81\x40\x82\xa0"); n += meter_cadena(b + n, "\x81\x40\x82\xa4");

@@ -72,6 +72,8 @@ typedef struct {
     TextoSangria *sangrias;
     size_t n_sangrias, cap_sangrias;
 
+    int escala;              /* por ciento que dejo texto_ajustar; 0 = no hizo falta */
+    bool cortar;             /* no dibujar fuera del campo */
     bool sucio_armado;       /* bit 0 de +0xb8 */
     bool sucio_enlaces;      /* bit 1 de +0xb8 */
     bool sucio_caja;         /* bit 2 de +0xb8 */
@@ -83,8 +85,8 @@ void texto_iniciar(TextoCampo *tc, Fuente *f, int ancho, int alto, int esp_x, in
 void texto_limpiar(TextoCampo *tc);
 void texto_soltar(TextoCampo *tc);
 
-/* 0x48a870: agrega una cadena CP932 (terminada en NUL o de largo bytes) con fuente, tamano, peso y estilo. */
-bool texto_agregar(TextoCampo *tc, const uint8_t *cp932, size_t len, int fuente_id, int tam, int peso, const LetraEstilo *est, uint32_t alin);
+/* 0x48a870: agrega un texto (cadena.h; terminado en NUL o de len bytes) con fuente, tamano, peso y estilo. */
+bool texto_agregar(TextoCampo *tc, const uint8_t *s, size_t len, int fuente_id, int tam, int peso, const LetraEstilo *est, uint32_t alin);
 
 /* 0x491d80 + 0x491e30: decodifica tamano y color de op 0x49/0x4a. */
 int texto_decodificar_tam(uint16_t cod, int tam_actual, int tam_base);
@@ -99,12 +101,16 @@ bool texto_aplicar_formato(TextoCampo *tc, uint16_t fila, uint16_t col, uint16_t
 /* 0x48ae50 con solo calidad y sombra: vuelve a dibujar todas las letras y los rubys */
 void texto_reestilar(TextoCampo *tc, uint8_t calidad, bool sombra);
 
+/* Solo si hay letras en UTF-8 (cadena.h) y no entran en el alto del campo: achica todas hasta `minimo` por ciento de su tamano. false si ni asi entran;
+ * lo que sobra no se dibuja fuera del campo. Los textos del juego no se tocan. */
+bool texto_ajustar(TextoCampo *tc, int minimo);
+
 /* 0x493d30 + 0x48e730: sangria de la fila logica fila a la columna col (0-based). */
 bool texto_poner_sangria(TextoCampo *tc, uint16_t fila, uint16_t col);
 
 /* 0x494e20 + 0x48b3f0: agrega ruby sobre (fila, col, largo), modo 0..3 (mas bit 0x10 = hereda estilo). */
 bool texto_agregar_ruby(TextoCampo *tc, uint16_t fila, uint16_t col, uint16_t largo, uint16_t modo,
-                        const uint8_t *ruby_cp932, size_t len, int fuente_id, int tam, int peso, const LetraEstilo *est);
+                        const uint8_t *ruby, size_t len, int fuente_id, int tam, int peso, const LetraEstilo *est);
 
 /* 0x493140 + 0x48e500: registra hipervinculo sobre (fila, col, largo). */
 bool texto_agregar_enlace(TextoCampo *tc, uint16_t fila, uint16_t col, uint16_t largo,

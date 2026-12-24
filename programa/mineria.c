@@ -37,7 +37,8 @@ void mineria_texto(Programa *p, const RegTexto *t) {
     size_t n = strlen(texto); if (!rehecho && pend.n + n >= sizeof pend.texto) mandar();       /* no entra: va lo que hay */
     if (notas) fprintf(notas, "T %d %u %d %d %d\n", (int)m->est.escena, (unsigned)m->pc, rehecho, (int)voz, t->flags & 1);
     texthooker_trozo(nueva, texto, voz, m->est.escena); if (rehecho || !n) return;
-    memcpy(pend.texto + pend.n, texto, n + 1); pend.n += n; pend.escena = m->est.escena; pend.completa = false;
+    const char *va = texto; if (!pend.n && *va == ' ') { va++; n--; }        /* el que separa del texto de antes */
+    memcpy(pend.texto + pend.n, va, n + 1); pend.n += n; pend.escena = m->est.escena; pend.completa = false;
     if (*hablante && !*pend.hablante) memcpy(pend.hablante, hablante, sizeof hablante);
     if (voz > 0 && pend.n_voz < VOCES_LINEA) pend.voz[pend.n_voz++] = voz;
 }

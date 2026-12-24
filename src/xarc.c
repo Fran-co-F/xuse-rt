@@ -1,5 +1,6 @@
 // Lector de archivos XARC (.arc) de Xuse.
 #include "xarc.h"
+#include "mods.h"
 
 #include <stdarg.h>
 #include <stdbool.h>
@@ -171,8 +172,9 @@ void xarc_cerrar(Xarc *a)
 
 uint8_t *xarc_sacar(const char *ruta, const char *nombre, size_t *tam, char *err, size_t err_tam)
 {
-    uint8_t *r = NULL, *b = NULL;
-    FILE *f = fopen(ruta, "rb");
+    uint8_t *r = mods_leer(nombre, tam), *b = NULL;
+    if (r) return r;
+    FILE *f = mods_abrir(ruta);
     if (!f) { poner_err(err, err_tam, "falta %s", strrchr(ruta, '/') ? strrchr(ruta, '/') + 1 : ruta); return NULL; }
     fseek(f, 0, SEEK_END); long t = ftell(f); rewind(f);
     if (t > 0) b = malloc((size_t)t);
@@ -190,5 +192,6 @@ uint8_t *xarc_sacar(const char *ruta, const char *nombre, size_t *tam, char *err
         xarc_cerrar(&a);
     }
     free(b);
+    if (!r && mods_malo(mods_nombre(ruta), err)) return xarc_sacar(ruta, nombre, tam, err, err_tam);
     return r;
 }

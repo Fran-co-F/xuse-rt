@@ -107,7 +107,7 @@ void pant_guardar_abrir(PantGuardar *g, UiComun *u, const char *datos, bool modo
 void pant_guardar_cerrar(PantGuardar *g);
 /* lo que paso con PG_GUARDAR, PG_CARGAR o PG_BORRAR; en el mismo cuadro. En `cargar`, ok = true la cierra */
 void pant_guardar_hecho(PantGuardar *g, int accion, int ranura, bool ok);
-void pant_guardar_texto(PantGuardar *g, const char *cp932, bool borrar_uno); /* agrega CP932 o borra 1 caracter (tope 64 bytes) */
+void pant_guardar_texto(PantGuardar *g, const char *s, bool borrar_uno); /* agrega un texto (cadena.h) o borra 1 caracter (tope 64 bytes) */
 int pant_guardar_paso(PantGuardar *g, UiComun *u, uint32_t dt, uint32_t input, uint32_t flanco, int rueda,
                       int mx, int my, int *ranura_out);
 void pant_guardar_dibujar(PantGuardar *g, UiComun *u, Superficie *dst);

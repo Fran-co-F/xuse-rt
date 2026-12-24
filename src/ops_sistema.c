@@ -1,5 +1,6 @@
 /* ops_sistema.c - capitulos, esperas, seleccion y pantallas externas (ScriptStd.cpp, ScriptSelection.cpp, Movie.cpp). */
 #include "ops.h"
+#include "cadena.h"
 #include <string.h>
 
 /* ---- capitulos (0x36..0x39) ---- */
@@ -12,16 +13,14 @@ static int op36_guardar(Motor *m, Tarea *t) {            /* 0x4753b0 */
     return R_CUADRO;
 }
 
-static bool es_doble(uint8_t c) { return (c >= 0x81u && c <= 0x9fu) || (c >= 0xe0u && c <= 0xfcu); }
-/* lo que sigue a '?' en el nombre de una etiqueta, en caracteres CP932 enteros (0x492e20); con corta, hasta '|' (0x475310) */
+/* lo que sigue a '?' en el nombre de una etiqueta, en letras enteras (0x492e20); con corta, hasta '|' (0x475310) */
 void nombre_de(char *dst, size_t tam, const char *src, bool corta_barra) {
-    size_t n = 0; dst[0] = '\0'; if (!src) return;
-    for (const uint8_t *p = (const uint8_t *)src; *p; p += es_doble(*p) && p[1] ? 2 : 1) if (*p == '?') { src = (const char *)p + 1; break; }
-    for (const uint8_t *p = (const uint8_t *)src; *p && !(corta_barra && *p == '|');) {
-        size_t k = es_doble(*p) ? 2 : 1; if (n + k > tam - 1 || (k == 2 && !p[1])) break;
-        memcpy(dst + n, p, k); n += k; p += k;
-    }
-    dst[n] = '\0';
+    dst[0] = 0; if (!src) return;
+    size_t l = strlen(src); Cadena c = cad_abrir(src, l, 0); uint32_t u;
+    while (cad_letra(&c, &u)) if (u == '?') { src = (const char *)c.p; break; }          /* lo de antes nunca es de un mod: src sigue en CP932 */
+    c = cad_abrir(src, strlen(src), 0); const uint8_t *fin = c.fin;
+    for (const uint8_t *a = c.p; corta_barra && cad_letra(&c, &u); a = c.p) if (u == '|') { fin = a; break; }
+    cad_copiar(dst, tam, src, (size_t)(fin - (const uint8_t *)src), 0);
 }
 
 int op36_cap_inicio(Motor *m, Tarea *t) {                /* 0x475460 */
@@ -39,8 +38,7 @@ int op36_cap_inicio(Motor *m, Tarea *t) {                /* 0x475460 */
     m->cap_etiq = e1->id;
     m->cap_offset = e1->offset;
     if (m->etiquetas.nombres) nombre_de(m->cap_nombre, sizeof m->cap_nombre, m->etiquetas.nombres + e1->nom_off, true);
-    size_t n = 0; for (size_t k; m->cap_nombre[n]; n += k) { k = es_doble((uint8_t)m->cap_nombre[n]) ? 2 : 1; if (n + k > 0x22u) break; }
-    memcpy(m->est.etiqueta_texto, m->cap_nombre, n); m->est.etiqueta_texto[n] = '\0';         /* 0x4672d0: hasta 0x22 bytes; es lo que titula la ranura */
+    cad_copiar(m->est.etiqueta_texto, sizeof m->est.etiqueta_texto, m->cap_nombre, strlen(m->cap_nombre), 0);         /* 0x4672d0: hasta 0x22 bytes; es lo que titula la ranura */
     if (!bit_poner(&m->etiqueta_vista, leido_num(m->est.escena, (uint32_t)e1->visitada))) return R_ERROR;
     siguiente_op(m, t);                                  /* 0x472a40: avanza el PC y guarda el handler siguiente */
     t->accion_sig = t->accion;

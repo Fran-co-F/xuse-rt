@@ -6,10 +6,11 @@
 
 enum { MIN_TEXTO = 8192, MIN_NOMBRE = 256, MIN_PAGINAS = 1024, MIN_CAPTURAS = 64 };
 
-/* CP932 (ya sin el XOR) a UTF-8: quita los codigos de control y, si se pide, los espacios de los dos extremos (en el guion, la sangria
+/* un texto del guion (cadena.h, ya sin el XOR) a UTF-8: quita los codigos de control y, si se pide, los espacios de los dos extremos (en el guion, la sangria
  * de cada renglon). Nunca corta una letra por la mitad. Devuelve los bytes escritos, sin contar el 0 */
-size_t min_utf8(char *o, size_t cap, const uint8_t *cp932, size_t n, bool sin_bordes);
-/* las cadenas de un RegTexto, unidas sin salto de linea: en japones el renglon corta por la mitad de la frase */
+size_t min_utf8(char *o, size_t cap, const uint8_t *s, size_t n, bool sin_bordes);
+/* las cadenas de un RegTexto, unidas sin salto de linea: en japones el renglon corta por la mitad de la frase. En los textos de un mod que separan
+ * palabras va un espacio por renglon, tambien delante del primero: sobra si no hay nada antes, y min_agregar lo saca */
 void min_texto(const RegTexto *r, char texto[MIN_TEXTO], char hablante[MIN_NOMBRE]);
 
 typedef struct { uint32_t fin; int32_t voz; } MinTrozo;          /* hasta donde llega en la pagina y que voz tiene (-1: ninguna) */

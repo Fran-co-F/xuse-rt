@@ -86,7 +86,10 @@ bool cargar_autoguardado(Programa *p, int idx) {
     return ok;
 }
 /* +0x1c de la ranura: estado +4 (0x4694dc), que ponen las ops 0x36 (0x4672d0) y 0x3b. El capitulo, por las partidas de antes, que no lo traian */
-static const char *titulo_ranura(const Motor *m) { return m->est.etiqueta_texto[0] ? m->est.etiqueta_texto : m->cap_nombre; }
+static const char *titulo_ranura(const Motor *m) {
+    const char *t = m->est.etiqueta_texto; size_t n = strlen(t);              /* solo entran 0x22 bytes: en UTF-8, si es el capitulo cortado, va entero */
+    return !n || (cad_es_utf8(t, n, 0) && !strncmp(t, m->cap_nombre, n)) ? m->cap_nombre : t;
+}
 bool guardar_ranura(Programa *p, int ranura) {
     Bloque b = { 0 }; if (!tomar_lo_mejor(p, &b)) return false;
     PartidaMeta meta = { 0 };

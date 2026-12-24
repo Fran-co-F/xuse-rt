@@ -19,8 +19,9 @@ void s_texto(void *u, const RegTexto *t) {
     const Ventana *v = &p->pant.ven;                     /* 0x475f40: primero el historial, con la voz aunque ahora no suene y los rubis que esperan a este texto */
     historial_agregar(&p->hist, t, (int32_t)p->m.est.texto.voz, p->m.est.texto.cursor_fila, p->m.est.texto.cursor_col, v->pend_ruby, v->n_pend_ruby);
     ventana_cb_texto(&p->pant.ven, t); mineria_texto(p, t);
-    p->textos++; uint32_t largo = 0; size_t o = 0;
-    for (uint32_t i = 0; i < t->n && t->tam - o >= 4; i++) { memcpy(&largo, t->cadenas + o, 4); o += 4; if (largo > t->tam - o) largo = (uint32_t)(t->tam - o); o += largo; }
+    p->textos++; uint32_t largo = 0; size_t o = 0; const uint8_t *ult = NULL;
+    for (uint32_t i = 0; i < t->n && t->tam - o >= 4; i++) { memcpy(&largo, t->cadenas + o, 4); o += 4; if (largo > t->tam - o) largo = (uint32_t)(t->tam - o); ult = t->cadenas + o; o += largo; }
+    if (ult && cad_es_utf8(ult, largo, 0x53u)) { Cadena c = cad_abrir(ult, largo, 0x53u); uint32_t u; largo = 0; while (cad_letra(&c, &u)) largo += (uint32_t)cad_columnas(u); }       /* un byte por media letra, como en CP932 */
     p->texto_bytes = largo + (t->n < 2 && p->m.est.texto.cursor_col ? p->texto_bytes : 0);          /* solo la ultima linea: desde el indice +0x34 (0x4770bc) */
 }
 void s_completar(void *u) { Programa *p = u; ventana_cb_texto_completar(&p->pant.ven); }

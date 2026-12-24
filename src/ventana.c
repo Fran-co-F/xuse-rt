@@ -298,16 +298,6 @@ static LetraEstilo hacer_estilo(uint32_t color, uint32_t sombra_color, bool somb
     return e;
 }
 
-static int contar_cp932(const uint8_t *p, size_t n) {
-    int c = 0;
-    for (size_t i = 0; i < n; ) {
-        size_t paso = (letra_es_doble(p[i]) && i + 1 < n) ? 2u : 1u;
-        i += paso;
-        c++;
-    }
-    return c;
-}
-
 static void actualizar_geometria_cuerpo(Ventana *v) {
     int asp = (v->aspecto >= 0 && v->aspecto <= 8) ? v->aspecto : 0;
     const AspectoSkin *sk = &ASPECTOS[asp];
@@ -765,11 +755,9 @@ void ventana_cb_texto(void *u, const RegTexto *r) {
         off += 4u + (size_t)len;
         k++;
 
-        uint8_t dec[1024];
-        size_t dl = len < sizeof dec - 1 ? len : sizeof dec - 1;
-        for (size_t i = 0; i < dl; i++) dec[i] = (uint8_t)(enc[i] ^ 0x53u);
-        dec[dl] = 0;
-        v->name_chars = contar_cp932(dec, dl);
+        uint8_t dec[CAD_MAX];
+        size_t dl = cad_copiar((char *)dec, sizeof dec, enc, len, 0x53u);
+        v->name_chars = (int)cad_contar(dec, dl, 0, NULL);
 
         texto_limpiar(&v->nombre);
         v->nombre.ancho = 800;
@@ -778,6 +766,8 @@ void ventana_cb_texto(void *u, const RegTexto *r) {
         v->nombre.esp_y = sk->name_line_sp;
         LetraEstilo nest = hacer_estilo(0xffffffu, 0u, v->sombra, v->calidad, (int16_t)sk->name_size);
         if (dl > 0) texto_agregar(&v->nombre, dec, dl, 0, sk->name_size, sk->name_weight, &nest, TX_ALIN_DEFECTO);
+        int nx1 = 0;                                             /* en UTF-8 el cartel se hace por lo que mide, no por la cantidad de letras */
+        if (cad_es_utf8(dec, dl, 0) && texto_rectangulo(&v->nombre, NULL, NULL, &nx1, NULL)) v->name_chars = (nx1 + 24) / 25;
     }
 
     LetraEstilo best = hacer_estilo(c1, c2, v->sombra, v->calidad, (int16_t)body_tam);
@@ -787,10 +777,8 @@ void ventana_cb_texto(void *u, const RegTexto *r) {
         const uint8_t *enc = r->cadenas + off + 4;
         off += 4u + (size_t)len;
 
-        uint8_t dec[1024];
-        size_t dl = len < sizeof dec - 1 ? len : sizeof dec - 1;
-        for (size_t i = 0; i < dl; i++) dec[i] = (uint8_t)(enc[i] ^ 0x53u);
-        dec[dl] = 0;
+        uint8_t dec[CAD_MAX];
+        size_t dl = cad_copiar((char *)dec, sizeof dec, enc, len, 0x53u);
 
         if (!primera) {
             static const uint8_t nl[1] = { '\n' };
@@ -834,7 +822,7 @@ void ventana_cb_texto(void *u, const RegTexto *r) {
     }
     limpiar_pendientes(v);
 
-    texto_armar(&v->cuerpo);
+    if (!texto_ajustar(&v->cuerpo, 60) && v->motor) aviso("escena %d: linea %u: el texto no entra en la ventana", v->motor->est.escena, (unsigned)v->motor->esc.codigo[v->motor->pc].linea);
     v->rev_completo = false;
     v->rev_retardo = 2; /* 0x486100 */
     if (v->vel_ms == 0 || v->estilo == 1) adv_completar(v);
@@ -940,10 +928,7 @@ void ventana_cb_sel_abrir(void *u, uint16_t n, const uint8_t *datos, size_t tam)
         const uint8_t *enc = datos + off + 4;
         off += 4u + (size_t)len;
         SelItem *it = &v->sel.items[i];
-        size_t dl = len < sizeof it->texto_raw - 1 ? len : sizeof it->texto_raw - 1;
-        for (size_t k = 0; k < dl; k++) it->texto_raw[k] = (uint8_t)(enc[k] ^ 0x53u);
-        it->texto_raw[dl] = 0;
-        it->texto_len = dl;
+        it->texto_len = cad_copiar((char *)it->texto_raw, sizeof it->texto_raw, enc, len, 0x53u);
         texto_iniciar(&it->campo, v->fuente, 0x26b, 0x29, 0, 0); texto_iniciar(&it->sombra, v->fuente, 0x26b, 0x29, 0, 0);
         sel_construir_texto(v, it, 0);
         int x0 = 0, y0 = 0, x1 = 0, y1 = 0;

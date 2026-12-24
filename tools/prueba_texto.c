@@ -20,11 +20,11 @@ static LetraEstilo estilo_base(void) {
 }
 
 static void probar_cp932(void) {
-    VER(letra_cp932_unicode('A') == 'A', "ASCII A");
-    VER(letra_cp932_unicode(0xa1u) == 0xff61u, "katakana media anchura 0xa1");
-    VER(letra_cp932_unicode(0x8175u) == 0x300cu, "CP932 0x8175 -> U+300C");
-    VER(letra_cp932_unicode(0x8176u) == 0x300du, "CP932 0x8176 -> U+300D");
-    VER(letra_cp932_unicode(0x82a0u) == 0x3042u, "CP932 0x82a0 -> U+3042");
+    VER(cp932_unicode('A') == 'A', "ASCII A");
+    VER(cp932_unicode(0xa1u) == 0xff61u, "katakana media anchura 0xa1");
+    VER(cp932_unicode(0x8175u) == 0x300cu, "CP932 0x8175 -> U+300C");
+    VER(cp932_unicode(0x8176u) == 0x300du, "CP932 0x8176 -> U+300D");
+    VER(cp932_unicode(0x82a0u) == 0x3042u, "CP932 0x82a0 -> U+3042");
 }
 
 static void probar_decodificadores(void) {

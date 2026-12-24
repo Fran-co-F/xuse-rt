@@ -1,5 +1,6 @@
 /* exe.c - lector de las tablas de Farthest2015.exe. Ver exe.h. */
 #include "exe.h"
+#include "mods.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -147,7 +148,19 @@ bool exe_cargar(ExeDatos *x, const char *juego, const BaseEtiquetas *etiq) {
         fclose(f);
         bool ok = d && n > 0 && exe_leer(x, d, (size_t)n);
         free(d); if (!ok) continue;
-        snprintf(r, sizeof r, "%s/HD/CDFiles", juego); exe_resolver(x, r, etiq); return true;
+        snprintf(r, sizeof r, "%s/HD/CDFiles", juego); 
+        /* los nombres del exe se buscan entre los del juego; si un mod cambio los titulos, se muestran los suyos */
+        BaseEtiquetas b; bool mod = mods_ruta("0.cd") && etiquetas_originales(&b, r);
+        exe_resolver(x, r, mod ? &b : etiq);
+        for (int k = 0; mod && k < x->n_escenas; k++) {
+            ExeEscena *e = &x->escena[k]; const Etiqueta *t = NULL;
+            for (size_t j = 0; e->escena >= 0 && j < b.n; j++)
+                if (b.e[j].escena == (uint32_t)e->escena && !strcmp(b.nombres + b.e[j].nom_off, e->etiqueta)) { t = etiqueta_buscar_orden(etiq, b.e[j].escena, b.e[j].orden); break; }
+            if (t) e->offset = t->offset;
+            const char *n = t ? strchr(etiq->nombres + t->nom_off, '?') : NULL; if (n && n[1]) e->titulo = n + 1;
+        }
+        if (mod) { free(b.e); free(b.nombres); }
+        return true;
     }
     return false;
 }
