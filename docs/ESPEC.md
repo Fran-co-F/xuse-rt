@@ -289,7 +289,16 @@ Además están `4c` (modo de texto, arriba) y `4d` (estilo 0–2 en +0x1c, **pen
 
 Las 82 opcodes usadas por el guion están implementadas. Las entradas de `ops_tabla.c` que siguen en `NULL` corresponden a opcodes que el motor define en `0x4fb270` pero el guion de 最果てのイマ COMPLETE nunca usa (0 ocurrencias).
 
-## 8. Código
+## 8. Letras y armado de texto (`src/letra.c`, `src/texto.c`)
+
+- **Tabla de fuentes** (`0x4fa870`, `0x488040`): solo dos fuentes registradas en el juego: id `0` (`MS Gothic`, cara 0 de `msgothic.ttc`) e id `1` (`MS PGothic`, cara 1). El archivo de fuente se configura por ruta (no se copia al repo); FreeType es opcional (`FREETYPE=0` compila con métricas de respaldo).
+- **Rasterizado de glifos** (`0x49c5d0` modos 0–3, `0x49c8f0` + `0x49c420` modos 4–6; configuración inicial `0x51ed40 = 6` en `0x46d000`):
+  - Modo 6 escala la matriz `MAT2` por 2×, obtiene `GGO_GRAY8_BITMAP` (`0..64` con `(v * 65) >> 8`), reduce 2×2 → 1×1 (`0x49c420`, `(a+b+c+d) >> 2` y bordes impares `>> 1` / `>> 2`), y expande a `0..255` con `(q * 0xff) >> 6`.
+  - Con FreeType y `msgothic.ttc` (`FT_LOAD_NO_BITMAP`): para peso `< 550` (400) la caja 2× sale de coordenadas pares (1× escalada por 2×); para peso `>= 550` (600, seminegrita) aplica `FT_Outline_Embolden` con fuerza `FT_MulFix(upem, y_scale) / 24`, avance `+1` y caja 2× sin redondear a par. Comprobado píxel por píxel contra grabaciones de Wine: 0 píxeles distintos en tamaño 18 regular (0/9.082), tamaño 24 negrita (0/7.020) y tamaño 20 negrita (0/15.571).
+- **Sombra y borde** (`0x4897d0`, `0x489a90`, `0x489b80`, `0x489c50`, `0x489f20`, `0x489990`): el borde dilata la máscara en `[-|bx|, +|bx|] × [-|by|, +|by|]` sumando `src / 3` saturado a 255; la sombra/borde/glifo se componen sobre la superficie RGBA de la letra con `0x428b50` -> `0x432320` -> `0x431220` (`((c - d) * a) / na + d`, división entera exacta distinta de `0x4228e0`).
+- **Armado** (`0x48bac0` -> `0x48bd00`, `0x48bfc0`, `0x48c520`, `0x48c5a0`): corte de línea al superar el ancho del campo o en `\n`; verificado en `0x48bd00` que el motor original **no** tiene tabla de kinsoku (reglas de principio/fin de línea). Soporta sangría por fila lógica (`0x4e` / `0x48e730`), formato por rango (`0x49` / `0x4a` / `0x492000`), ruby (`0x44` / `0x48c880` / `0x48a0a0` modos 0–3 con herencia de color), hipervínculos (`0x46` / `0x48e840` / `0x492bb0` con subrayado y sombra en `0x48a3a0`) y sustitución de nombre del jugador (`0x4a3110`).
+
+## 9. Código
 
 - `src/guion.c` escenas y etiquetas, `tareas.c` planificador, `interp.c` PC y saltos, `ops_*.c` opcodes, `ops_tabla.c` la tabla.
 - Para sumar una op: función en `ops_*.c`, declaración en `ops.h`, puntero en `ops_tabla.c`.

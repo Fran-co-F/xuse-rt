@@ -10,4 +10,8 @@ bool sup_crear(Superficie *s, int w, int h, bool alfa);
 void sup_soltar(Superficie *s);
 // 0x428700: pinta src en (x, y) de dst con peso 0..256. rec == NULL: todo dst. false si el modo no esta hecho.
 bool sup_mezclar(Superficie *dst, int x, int y, const Superficie *src, int peso, int modo, const Recorte *rec);
+// 0x428640: pinta el subrectangulo src_rec de src en (x, y) de dst con peso 0..256.
+bool sup_mezclar_sub(Superficie *dst, int x, int y, const Superficie *src, const Recorte *src_rec, int peso, int modo, const Recorte *rec);
+// 0x428b50 + 0x431220: pinta color (0x00RRGGBB) con mascara alfa opcional (NULL = solido) sobre rectangulo (x, y, w, h) de dst.
+void sup_solido_alfa(Superficie *dst, int x, int y, int w, int h, uint32_t color, const uint8_t *masc, int m_paso, int peso, const Recorte *rec);
 #endif

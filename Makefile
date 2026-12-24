@@ -3,6 +3,16 @@ CFLAGS ?= -std=c11 -O2 -g -Wall -Wextra
 TOOLS_CFLAGS = $(CFLAGS) -D_POSIX_C_SOURCE=200809L
 ASAN_FLAGS = -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-omit-frame-pointer
 
+# FreeType es opcional: si no esta instalado (o FREETYPE=0), el resto compila sin el.
+FREETYPE ?= $(shell pkg-config --exists freetype2 2>/dev/null && echo 1 || echo 0)
+ifeq ($(FREETYPE),1)
+FT_CFLAGS := -DXUSE_FREETYPE $(shell pkg-config --cflags freetype2)
+FT_LIBS   := $(shell pkg-config --libs freetype2)
+else
+FT_CFLAGS :=
+FT_LIBS   :=
+endif
+
 LIB_SRC = src/bin.c src/xarc.c src/gaf.c src/cd.c
 LIB_HDR = src/bin.h src/xarc.h src/gaf.h src/cd.h
 MOTOR_SRC = src/guion.c src/tareas.c src/interp.c src/capas.c src/modulos.c $(wildcard src/ops_*.c)
@@ -12,7 +22,7 @@ ASAN_MOTOR_OBJ = $(MOTOR_SRC:src/%.c=build/asan/%.o) build/asan/cd.o build/asan/
 LIB_OBJ = $(LIB_SRC:src/%.c=build/%.o)
 ASAN_LIB_OBJ = $(LIB_SRC:src/%.c=build/asan/%.o)
 
-all: manifiesto corromper prueba_guion prueba_ops comparar_traza comparar_fotos
+all: manifiesto corromper prueba_guion prueba_ops prueba_texto comparar_traza comparar_fotos
 
 build:
 	mkdir -p build
@@ -95,6 +105,15 @@ comparar_traza: $(MOTOR_OBJ) tools/comparar/comparar_traza.c tools/comparar/foto
 build/asan/comparar_traza: $(ASAN_MOTOR_OBJ) tools/comparar/comparar_traza.c tools/comparar/fotos.h src/pantalla.h $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR)
 	$(CC) $(ASAN_FLAGS) -o $@ tools/comparar/comparar_traza.c $(PANT) $(ASAN_MOTOR_OBJ) -lz -lm
 
+TEXTO_SRC = src/letra.c src/texto.c src/lienzo.c
+TEXTO_HDR = src/letra.h src/texto.h src/cp932.h src/lienzo.h
+
+prueba_texto: tools/prueba_texto.c $(TEXTO_SRC) $(TEXTO_HDR)
+	$(CC) $(CFLAGS) $(FT_CFLAGS) -o $@ tools/prueba_texto.c $(TEXTO_SRC) $(FT_LIBS)
+
+build/asan/prueba_texto: tools/prueba_texto.c $(TEXTO_SRC) $(TEXTO_HDR) | build/asan
+	$(CC) $(ASAN_FLAGS) $(FT_CFLAGS) -o $@ tools/prueba_texto.c $(TEXTO_SRC) $(FT_LIBS)
+
 # make fotos JUEGO=... FOTOS=carpeta: nuestro dibujo contra cuadros del original
 fotos: comparar_fotos
 	./comparar_fotos "$(JUEGO)/HD" $(FOTOS)/*.fot
@@ -103,18 +122,20 @@ fotos: comparar_fotos
 comparar: comparar_traza
 	./comparar_traza "$(JUEGO)/HD/CDFiles" $(TRAZAS)/*.trz
 
-test: manifiesto corromper prueba_guion prueba_ops
+test: manifiesto corromper prueba_guion prueba_ops prueba_texto
 	./corromper $(JUEGO)
 	./prueba_ops
+	./prueba_texto
 ifdef JUEGO
 	./manifiesto "$(JUEGO)" > /dev/null
 	./prueba_guion "$(JUEGO)/HD/CDFiles" registros
 	./prueba_guion "$(JUEGO)/HD/CDFiles"
 endif
 
-asan: build/asan/manifiesto build/asan/corromper build/asan/prueba_guion build/asan/prueba_ops
+asan: build/asan/manifiesto build/asan/corromper build/asan/prueba_guion build/asan/prueba_ops build/asan/prueba_texto
 	./build/asan/corromper $(JUEGO)
 	./build/asan/prueba_ops
+	./build/asan/prueba_texto
 ifdef JUEGO
 	./build/asan/manifiesto "$(JUEGO)" > /dev/null
 	./build/asan/prueba_guion "$(JUEGO)/HD/CDFiles" registros
@@ -122,6 +143,6 @@ ifdef JUEGO
 endif
 
 clean:
-	rm -rf build manifiesto corromper prueba_guion prueba_ops comparar_traza comparar_fotos
+	rm -rf build manifiesto corromper prueba_guion prueba_ops prueba_texto comparar_traza comparar_fotos
 
 .PHONY: all comparar fotos test asan clean
