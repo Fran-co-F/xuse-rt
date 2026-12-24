@@ -413,7 +413,8 @@ The Extra menu finds its scenes by the label. Keep those: `armar` warns if one g
 
 ## The original engine
 
-What `armar` writes is valid for `Farthest2015.exe` too: it has the checks, tables and limits it expects. Replace its files, keeping a copy, since it knows nothing of mods.
+What `armar` writes is valid for `Farthest2015.exe` too: it has the checks and tables it expects. A choice, a jump to a new scene and scenes with every
+instruction shifted have been run in it, with the same result as in xuse-rt. Replace its files, keeping a copy, since it knows nothing of mods.
 
 - It does not understand letters outside its encoding, nor the extension used for text without Japanese. `armar --original` writes
   everything in the game's encoding, and says which line has a letter that does not fit.
@@ -450,7 +451,7 @@ A built `.cd`, and the extracted files, contain the game's script: do not publis
 and a patch without context, which contains only your lines and the removed ones' positions if you do not remove any text:
 
 ```sh
-diff -U0 -r original_script/ script/ > my_mod.patch      # patch -p1 -d script/ < my_mod.patch
+diff -U0 -rN original_script/ script/ > my_mod.patch      # patch -p1 -d script/ < my_mod.patch
 ```
 
 Check it before publishing: a line of the game that you changed or removed is in the patch too.
