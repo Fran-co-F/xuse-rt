@@ -3,6 +3,7 @@
  * ocurre cuando el ancho acumulado supera el ancho maximo del campo (local_c != 0) o en '\n'.
  * Los textos en UTF-8 de un mod cortan por palabras y tienen marcas combinantes (cadena.h); los del juego siguen esa regla. */
 #include "texto.h"
+#include "nitido.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -63,6 +64,7 @@ static void liberar_char(TextoChar *c) {
     c->img_ok = false;
 }
 
+static int tam_real(const TextoChar *c) { int t = c->tam * (c->escala ? c->escala : 100) / 100; return t > 5 ? t : 5; }
 static bool construir_char(Fuente *f, TextoChar *c) {
     liberar_char(c);
     if (c->u == '\n') {
@@ -73,8 +75,8 @@ static bool construir_char(Fuente *f, TextoChar *c) {
     }
     LetraGlifo g;
     bool vert = (c->est.banderas & LETRA_VERTICAL) != 0;
-    int pct = c->escala ? c->escala : 100, tam = c->tam * pct / 100;
-    if (!fuente_glifo(f, c->fuente_id | (c->utf8 ? LETRA_SUELTA : 0), tam > 5 ? tam : 5, c->peso, c->est.calidad, vert, c->u, &g))
+    int pct = c->escala ? c->escala : 100;
+    if (!fuente_glifo(f, c->fuente_id | (c->utf8 ? LETRA_SUELTA : 0), tam_real(c), c->peso, c->est.calidad, vert, c->u, &g))
         return false;
     int tm_h = (c->est.banderas & LETRA_ALTO_FIJO) ? c->est.alto_fijo * pct / 100 : g.tm_height;
     if (!vert) {
@@ -866,20 +868,40 @@ int texto_enlace_en(TextoCampo *tc, int px, int py) {
     return -1;
 }
 
+static const Recorte SIN_CORTE = { -32000, -32000, 32000, 32000 };
+/* la imagen de la letra; en una superficie que lleva las letras aparte (nitido.h), ademas la anota. Con borde no: ahi es una imagen mas */
+static void dibujar_img(const TextoChar *c, Superficie *dst, int ox, int oy, int peso, const Recorte *rec) {
+    if (!c->img.px || c->img.w <= 0 || c->img.h <= 0) return;
+    int x = ox + c->pos_x + c->dx, y = oy + c->pos_y + c->dy; const LetraEstilo *e = &c->est; Superficie sola = sup_sola(dst);
+    if (dst->nit && !(e->banderas & LETRA_BORDE)) {
+        bool som = e->banderas & LETRA_SOMBRA;
+        NitLetra l = { .x = x + c->pad_x - c->tx, .y = y + c->pad_y + c->ty, .u = c->u, .fuente_id = (int16_t)(c->fuente_id | (c->utf8 ? LETRA_SUELTA : 0)), .tam = (int16_t)tam_real(c), .peso = (int16_t)c->peso,
+            .color = colorref_a_xrgb(e->color), .sombra_color = som ? colorref_a_xrgb(e->sombra_color) : 0, .sombra_x = som ? e->sombra_x : 0, .sombra_y = som ? e->sombra_y : 0, .sombra_alfa = som ? e->sombra_alfa : 0,
+            .tipo = NIT_LETRA, .vertical = (e->banderas & LETRA_VERTICAL) != 0, .dura = !e->calidad, .corte = rec ? *rec : SIN_CORTE, .caja = { x, y, x + c->img.w, y + c->img.h } };
+        nit_letra(dst, &l, peso); dst = &sola;
+    }
+    sup_mezclar(dst, x, y, &c->img, peso, MZ_NORMAL, rec);
+}
+static void raya(Superficie *dst, int x, int y, int w, uint32_t color, int alfa, int peso, const Recorte *rec) {
+    Superficie sola = sup_sola(dst);
+    if (dst->nit) {
+        NitLetra l = { .x = x, .y = y, .largo = (int16_t)w, .color = color, .tipo = NIT_RAYA, .corte = rec ? *rec : SIN_CORTE, .caja = { x, y, x + w, y + 1 } };
+        if (alfa < 0x100) { l.sombra_color = color; l.sombra_alfa = (uint16_t)alfa; }     /* a medias: es la de sombra, y va sola */
+        nit_letra(dst, &l, peso); dst = &sola;
+    }
+    sup_solido_alfa(dst, x, y, w, 1, color, NULL, 0, alfa * peso >> 8, rec);
+}
 /* 0x48a3a0: dibuja un caracter y, si tiene hipervinculo, su subrayado (con sombra si corresponde) */
 static void dibujar_char(const TextoChar *c, Superficie *dst, int ox, int oy, int peso, const Recorte *rec) {
-    if (c->img.px && c->img.w > 0 && c->img.h > 0)
-        sup_mezclar(dst, ox + c->pos_x + c->dx, oy + c->pos_y + c->dy, &c->img, peso, MZ_NORMAL, rec);
+    dibujar_img(c, dst, ox, oy, peso, rec);
     if (c->enlace_idx >= 0) { /* 0x48a3a0 + 0x489350 */
         int ux = ox + c->pos_x + c->pad_x;
         int uy = oy + c->pos_y + c->pad_y + c->celda_h;
         int uw = c->celda_w;
         if (c->est.banderas & LETRA_SOMBRA) {
-            int sa = ((int)c->est.sombra_alfa * peso) >> 8;
-            sup_solido_alfa(dst, ux + c->est.sombra_x, uy + c->est.sombra_y, uw, 1,
-                            colorref_a_xrgb(c->est.sombra_color), NULL, 0, sa, rec);
+            raya(dst, ux + c->est.sombra_x, uy + c->est.sombra_y, uw, colorref_a_xrgb(c->est.sombra_color), c->est.sombra_alfa, peso, rec);
         }
-        sup_solido_alfa(dst, ux, uy, uw, 1, colorref_a_xrgb(c->est.color), NULL, 0, peso, rec);
+        raya(dst, ux, uy, uw, colorref_a_xrgb(c->est.color), 0x100, peso, rec);
     }
 }
 
@@ -903,9 +925,7 @@ static void dibujar_linea_vis(TextoCampo *tc, size_t l, size_t cant, Superficie 
         for (size_t k = 0; k < tc->rubys[r].n_chars; k++) {
             int bi = tc->rubys[r].base_idx[k];
             if (bi >= 0 && (size_t)bi < tc->n_chars && tc->chars[bi].dibujado) {
-                const TextoChar *rc = &tc->rubys[r].chars[k];
-                if (rc->img.px && rc->img.w > 0 && rc->img.h > 0)
-                    sup_mezclar(dst, ox + rc->pos_x + rc->dx, oy + rc->pos_y + rc->dy, &rc->img, peso, MZ_NORMAL, rec);
+                dibujar_img(&tc->rubys[r].chars[k], dst, ox, oy, peso, rec);
             }
         }
     }

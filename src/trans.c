@@ -5,6 +5,7 @@
 #include "escala.h"
 #include "dibujo.h"
 #include "filtro.h"
+#include "nitido.h"
 #include <math.h>
 #include <string.h>
 
@@ -167,9 +168,16 @@ static bool apagar_tele(Superficie *c, const Superficie *v, const Superficie *lu
     return luz->px && sup_escalar(c, luz, px, py, z[3], z[4], 0, z[5], MZ_AGREGA);
 }
 
+/* las filas de r, que en memoria van seguidas */
+static Superficie filas(const Superficie *s, const Recorte *r) { return (Superficie){ .w = s->w, .h = r->y1 - r->y0, .px = s->px + (size_t)r->y0 * (size_t)s->w }; }
+typedef struct { const Superficie *masc; int32_t borde; uint32_t t, ms; } PasoMascara;
+static void por_mascara(void *u, Superficie *d, const Superficie *vieja, const Recorte *r) {
+    PasoMascara *p = u; Superficie a = filas(d, r), b = filas(vieja, r), m = filas(p->masc, r); trans_mascara(&a, &b, &m, p->borde, p->t, p->ms);
+}
 /* op 0x77 MaskBlend2 (0x443a50, 0x443ad0; tabla en 0x429470): la vieja se va segun el gris de la mascara, con un borde de |borde| niveles */
 bool trans_mascara(Superficie *c, const Superficie *v, const Superficie *masc, int32_t borde, uint32_t t, uint32_t ms) {
     if (!masc || masc->w != c->w || masc->h != c->h || !borde) return false;
+    if (c->nit) nit_fundir(c, v, por_mascara, &(PasoMascara){ masc, borde, t, ms });
     if (borde < -0x400) borde = -0x400; else if (borde > 0x400) borde = 0x400;                                     /* 0x443c40 */
     int32_t u = (int32_t)((t << 16) / ms), paso = 0x1000000 / borde, b = abs(borde); if (paso < 0) u = 0x10000 - u;
     int32_t pos = ((b + 0x100) * u >> 16) - b; int resto[256];
@@ -191,8 +199,22 @@ void trans_cerrar(Trans *a) { sup_soltar(&a->vieja); sup_soltar(&a->tmp); sup_so
 void trans_iniciar(Trans *a, int tipo, uint32_t ms, uint32_t *azar) {
     transt_iniciar(&a->tt, tipo, ms); a->hecha = 0; if (tipo >= 45 && tipo <= 47) derretir_iniciar(a->altura, a->vieja.w, a->vieja.h, azar);
 }
+/* las que en cada lugar solo miran los dos pixeles de ahi: en ellas las letras aparte siguen aparte (nitido.h). En las que mueven la imagen, no */
+static bool puntual(int tipo) { return (tipo >= 0 && tipo <= 9) || tipo == 26; }
+static bool dibujar(Trans *a, Superficie *c, const Superficie *v);
+static void por_trans(void *u, Superficie *d, const Superficie *vieja, const Recorte *r) {
+    Trans *a = u; if (a->tt.tipo != 9 && a->tt.tipo != 26) { dibujar(a, d, vieja); return; }
+    Superficie s = filas(d, r), v = filas(vieja, r); dibujar(a, &s, &v);
+}
 bool trans_dibujar(Trans *a, Superficie *c) {
-    const Superficie *v = &a->vieja; Superficie *tmp = &a->tmp; int tipo = a->tt.tipo; uint32_t t = a->tt.t, ms = a->tt.ms;
+    if (c->nit && a->tt.tipo != 49) {
+        if (puntual(a->tt.tipo)) nit_fundir(c, &a->vieja, por_trans, a); else { nit_borrar(c); nit_borrar(&a->vieja); }
+        Superficie s = sup_sola(c); return dibujar(a, &s, &a->vieja);
+    }
+    return dibujar(a, c, &a->vieja);
+}
+static bool dibujar(Trans *a, Superficie *c, const Superficie *v) {
+    Superficie *tmp = &a->tmp; int tipo = a->tt.tipo; uint32_t t = a->tt.t, ms = a->tt.ms;
     if (tipo == 49) return trans_mascara(c, v, a->mascara, a->borde, t, ms);
     if (tipo < 0 || tipo > 48) return false;
     if (tipo <= 3) ondas(c, v, tipo, t, ms);

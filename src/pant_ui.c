@@ -5,6 +5,7 @@
 #include "filtro.h"
 #include "gaf.h"
 #include "imagen.h"
+#include "nitido.h"
 #include "pantalla.h"
 #include "trans.h"
 #include "xarc.h"
@@ -130,9 +131,10 @@ void ui_fondo_capturar(Superficie *dst, const Superficie *src, int delta_brillo)
     }
     size_t n = (size_t)src->w * (size_t)src->h;
     if (delta_brillo == 0) {
-        memcpy(dst->px, src->px, n * 4);
+        if (dst != src) sup_copiar(dst, src);
         return;
     }
+    nit_borrar(dst);
     for (size_t i = 0; i < n; i++) {
         uint32_t c = src->px[i];
         int r = (int)(c >> 16 & 255) + delta_brillo;
@@ -231,10 +233,9 @@ bool ui_fundido_paso(UiFundido *f, uint32_t dt, uint32_t input, uint32_t flanco,
 
 void ui_fundido_dibujar(UiFundido *f, Superficie *dst, const Superficie *prev) {
     if (!f || !f->activo || !dst || !dst->px || !f->vieja.px) return;
-    size_t n = (size_t)PANT_W * PANT_H * 4;
     if (f->capturar) {
         const Superficie *src = (prev && prev->px && prev->w == PANT_W && prev->h == PANT_H) ? prev : dst;
-        memcpy(f->vieja.px, src->px, n);
+        sup_copiar(&f->vieja, src);
         f->capturar = false;
     }
     if (dst->w == PANT_W && dst->h == PANT_H && f->ms > 0) {
@@ -515,7 +516,7 @@ void ui_sino_dibujar(UiSiNo *d, UiComun *u, Superficie *dst) {
     /* 0x4a74c0: lo que habia debajo queda suavizado y con brillo -20 */
     if (!d->fondo.px) ui_velar(&d->fondo, dst);
     if (d->fondo.px && d->fondo.w == dst->w && d->fondo.h == dst->h)
-        memcpy(dst->px, d->fondo.px, (size_t)dst->w * (size_t)dst->h * 4);
+        sup_copiar(dst, &d->fondo);
 
     if (d->aviso) {                                              /* 0x49eeb0 */
         static const int SL_AV[4] = { 0x40, 0x5b, 0x40, 0 };

@@ -177,7 +177,7 @@ static bool efecto(Pantalla *p, Tarea *t, int que) {
     Superficie *d = &p->cuadro; size_t tam = (size_t)PANT_W * PANT_H * 4;
     switch (que) {
     case 0:
-        if (p->capturar) { memcpy(p->trans.vieja.px, d->px, tam); p->capturar = false; return true; }            /* 0x449bb0: el primer cuadro solo guarda lo de abajo */
+        if (p->capturar) { sup_copiar(&p->trans.vieja, d); p->capturar = false; return true; }            /* 0x449bb0: el primer cuadro solo guarda lo de abajo */
         if (p->trans.tt.tipo == TRANS_MASCARA) p->trans.mascara = mascara(p, p->tr_masc);
         return trans_dibujar(&p->trans, d);
     case 1: {                                            /* 0x4415b0 */
@@ -191,7 +191,7 @@ static bool efecto(Pantalla *p, Tarea *t, int que) {
     }
 }
 void pantalla_componer(Pantalla *p, Motor *m) {
-    const Capa *v[N_CAPAS]; int n = pantalla_orden(m, v); p->sin_hacer = 0; memset(p->cuadro.px, 0, (size_t)PANT_W * PANT_H * 4);
+    const Capa *v[N_CAPAS]; int n = pantalla_orden(m, v); p->sin_hacer = 0; sup_negro(&p->cuadro);
     for (; p->pasos; p->pasos--) transt_paso(&p->trans.tt, m->dt);
     struct { uint32_t orden; int que; bool es_ven; } e[5 + VEN_N_ELEM]; int k = 0, n_e = 0;
     Tarea *const T[5] = { m->trans, m->golpe, m->sacudida, m->cierre, m->destello };

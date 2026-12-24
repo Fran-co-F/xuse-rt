@@ -41,7 +41,7 @@ int main(int argc, char **argv) {
             for (uint32_t i = 0; i < n; i++) {
                 const uint32_t *q = f + CAB + i * 32; const int32_t *r = (const int32_t *)q + 3;
                 if (q[0] == 0x442b40 && f[4]) {                        /* CrossFade: la imagen vieja viene en la foto */
-                    fundido_dibujar(&d, &(Superficie){ ANCHO, ALTO, f + INI + N_PX, NULL }, (int)q[7]); fundidos++; if (!q[7]) memset(tapa, 0, N_PX);
+                    fundido_dibujar(&d, &(Superficie){ .w = ANCHO, .h = ALTO, .px = f + INI + N_PX }, (int)q[7]); fundidos++; if (!q[7]) memset(tapa, 0, N_PX);
                     continue;
                 }
                 if (q[0] == 0x486d00 && (r[2] < r[0] || r[3] < r[1])) continue;                    /* texto vacio: no dibuja (0x4866a0) */

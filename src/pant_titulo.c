@@ -1,5 +1,6 @@
 /* pant_titulo.c - pantalla de titulo y submenu Extra (title.cpp: 0x459320..0x45b720, tablas 0x4fb808 y 0x4fb8a8). Sin SDL. */
 #include "pant_titulo.h"
+#include "nitido.h"
 #include "datos_extra.h"
 #include "dibujo.h"
 #include "pantalla.h"
@@ -31,6 +32,7 @@ static void rellenar(Superficie *dst, int x, int y, int w, int h, uint32_t col) 
         uint32_t *row = dst->px + (size_t)py * (size_t)dst->w;
         for (int px = x0; px < x1; px++) row[px] = col;
     }
+    nit_pisado(dst, x0, y0, x1, y1);
 }
 
 static void borde(Superficie *dst, int x, int y, int w, int h, uint32_t col) {
@@ -313,14 +315,14 @@ static void dibujar_titulo(PantTitulo *pt, UiComun *u, Superficie *dst) {
 void pant_titulo_dibujar(PantTitulo *pt, UiComun *u, Superficie *dst) {
     if (!pt || !pt->activo || !dst || !dst->px) return;
     if (pt->espera || pt->estado == T_EXTRA_VOLVER) return;      /* sigue lo que habia */
-    size_t n = (size_t)dst->w * (size_t)dst->h * 4; bool cabe = dst->w == PANT_W && dst->h == PANT_H;
-    if (pt->fun.capturar && cabe) { memcpy(pt->fun.vieja.px, dst->px, n); pt->fun.capturar = false; }
+    bool cabe = dst->w == PANT_W && dst->h == PANT_H;
+    if (pt->fun.capturar && cabe) { sup_copiar(&pt->fun.vieja, dst); pt->fun.capturar = false; }
     if (pt->hacer_tapa && pt->tapa.px && pt->fun.vieja.px && cabe) { /* 0x45af50: lo que se ve, suavizado dos veces con radio 3 */
-        memcpy(pt->tapa.px, pt->fun.vieja.px, n); filtro_suavizar(&pt->tapa, 3, 3); filtro_suavizar(&pt->tapa, 3, 3);
+        sup_copiar(&pt->tapa, &pt->fun.vieja); filtro_suavizar(&pt->tapa, 3, 3); filtro_suavizar(&pt->tapa, 3, 3);
     }
     pt->hacer_tapa = false;
-    if (pt->cubre == 2) memset(dst->px, 0, n);
-    else if (pt->cubre == 1 && pt->tapa.px && cabe) memcpy(dst->px, pt->tapa.px, n);
+    if (pt->cubre == 2) sup_negro(dst);
+    else if (pt->cubre == 1 && pt->tapa.px && cabe) sup_copiar(dst, &pt->tapa);
     else dibujar_titulo(pt, u, dst);
     ui_fundido_dibujar(&pt->fun, dst, NULL);
 }

@@ -44,8 +44,8 @@ bool pant_logo_paso(PantLogo *pl, uint32_t dt, uint32_t input, uint32_t flanco, 
 
 void pant_logo_dibujar(PantLogo *pl, Superficie *dst) {
     if (!pl || !pl->activo || !dst || !dst->px) return;
-    if (pl->fun.capturar) { memcpy(pl->fun.vieja.px, dst->px, (size_t)PANT_W * PANT_H * 4); pl->fun.capturar = false; }
-    memset(dst->px, 0, (size_t)dst->w * (size_t)dst->h * 4);
+    if (pl->fun.capturar) { sup_copiar(&pl->fun.vieja, dst); pl->fun.capturar = false; }
+    sup_negro(dst);
     if (pl->fase > LOGO_PONE && pl->fase <= LOGO_SACA && pl->img.px) sup_mezclar(dst, 0, 0, &pl->img, 256, MZ_NORMAL, NULL); /* fase ya es la que sigue */
     ui_fundido_dibujar(&pl->fun, dst, NULL);
 }
@@ -89,8 +89,8 @@ bool pant_entrada_paso(PantEntrada *pe, uint32_t dt, uint32_t input, uint32_t fl
 
 void pant_entrada_dibujar(PantEntrada *pe, Superficie *dst) {
     if (!pe->graf_ok) return;
-    if (pe->fun.capturar) { memcpy(pe->fun.vieja.px, dst->px, (size_t)PANT_W * PANT_H * 4); pe->fun.capturar = false; }
-    memset(dst->px, 0, (size_t)PANT_W * PANT_H * 4);
+    if (pe->fun.capturar) { sup_copiar(&pe->fun.vieja, dst); pe->fun.capturar = false; }
+    sup_negro(dst);
     if (pe->fase > ENT_PONE && pe->fase <= ENT_SACA) {           /* 0x44f400 */
         sup_mezclar(dst, 0, 0, &pe->cel[0], 256, MZ_NORMAL, NULL);
         sup_mezclar(dst, 0x71, 0xa6, &pe->cel[3], 256, MZ_NORMAL, NULL);

@@ -1,5 +1,6 @@
 /* pant_guardar.c - pantalla de guardar y cargar partidas (SaveMode.cpp: 0x4692d0..0x46bca0). Sin SDL. */
 #include "pant_guardar.h"
+#include "nitido.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,6 +13,7 @@ static void rellenar_rect(Superficie *dst, int x, int y, int w, int h, uint32_t 
         uint32_t *row = dst->px + (size_t)py * (size_t)dst->w;
         for (int px = x0; px < x1; px++) row[px] = col;
     }
+    nit_pisado(dst, x0, y0, x1, y1);
 }
 
 static void borde_rect(Superficie *dst, int x, int y, int w, int h, uint32_t col) {
@@ -50,6 +52,7 @@ static void copiar_rgb(Superficie *dst, const uint32_t *px, int dx, int dy, int 
             if (tx >= 0 && tx < dst->w) out[tx] = in[x];
         }
     }
+    nit_pisado(dst, dx, dy, dx + w, dy + h);
 }
 
 void pant_guardar_ruta(const char *datos, int ranura, char *out, size_t cap) {
@@ -564,7 +567,7 @@ void pant_guardar_dibujar(PantGuardar *g, UiComun *u, Superficie *dst) {
     if (g->sino.activo && g->cartel) {
         ui_sino_dibujar(&g->sino, u, dst);
         if (g->cartel > PGC_SACA && g->sino.fondo.px)            /* 0x4a7400: se va el cuadro y queda el fondo velado */
-            memcpy(dst->px, g->sino.fondo.px, (size_t)dst->w * (size_t)dst->h * 4);
+            sup_copiar(dst, &g->sino.fondo);
     }
     dibujar_comentario(g, u, dst);
     if (g->cartel) ui_fundido_dibujar(&g->fun, dst, NULL);

@@ -80,6 +80,11 @@ bool fuente_metrica(Fuente *f, int fuente_id, int tam, int peso, LetraMetrica *o
 enum { LETRA_SUELTA = 2 };
 bool fuente_glifo(Fuente *f, int fuente_id, int tam, int peso, uint8_t calidad, bool vertical, uint32_t u, LetraGlifo *out);
 
+/* No existe en el original: la misma letra `escala` veces mas grande, siempre del contorno y con suavizado, en un buffer que hay que liberar. ox y oy, en
+ * pixeles grandes desde la misma pluma y linea de base. false si no tiene dibujo.
+ * dura: en chico va sin suavizado (calidad 0), con todos los trazos de un pixel entero; se engordan para que no quede mas flaca. */
+bool fuente_glifo_grande(Fuente *f, int fuente_id, int tam, int peso, bool dura, bool vertical, uint32_t u, double escala, int *w, int *h, int *ox, int *oy, uint8_t **alfa);
+
 /* 0x4897d0 + 0x489990: construye la superficie RGBA del glifo con sombra/borde/color y devuelve
  * (dx, dy) relativo a la celda, mas (pad_x, pad_y) de margen interno (para subrayado 0x489350). */
 bool letra_construir(Superficie *out, int *out_dx, int *out_dy, int *pad_x, int *pad_y, const LetraGlifo *g, const LetraEstilo *est);

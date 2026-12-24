@@ -6,7 +6,7 @@ void fundir_pant(Programa *p, uint32_t ms) {
     if (!p->m.cfg.efectos || ms == 0) { p->fundido.activo = false; return; }
     ui_fundido_iniciar(&p->fundido, ms);
     if (p->fundido.activo && p->fundido.vieja.px && p->pant.cuadro.px) {
-        memcpy(p->fundido.vieja.px, p->pant.cuadro.px, (size_t)PANT_W * PANT_H * 4);
+        sup_copiar(&p->fundido.vieja, &p->pant.cuadro);
         p->fundido.capturar = false;
     }
 }
@@ -37,7 +37,7 @@ void componer_modal(Programa *p) {
     }
     if (p->pausa.pantalla == PANT_HISTORIAL) { componer_historial(p); return; }
     if (p->pausa.fondo.px && p->pausa.fondo.w == PANT_W && p->pausa.fondo.h == PANT_H)
-        memcpy(p->pant.cuadro.px, p->pausa.fondo.px, (size_t)PANT_W * PANT_H * 4);
+        sup_copiar(&p->pant.cuadro, &p->pausa.fondo);
     if (p->pausa.pantalla == PANT_MENU) ui_menu_dibujar(&p->pausa.menu, &p->ui, &p->pant.cuadro);
     if (p->pausa.pantalla == PANT_GUARDAR || p->pausa.pantalla == PANT_CARGAR)
         pant_guardar_dibujar(&p->p_guardar, &p->ui, &p->pant.cuadro);

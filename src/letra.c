@@ -415,6 +415,47 @@ bool fuente_glifo(Fuente *f, int fuente_id, int tam, int peso, uint8_t calidad, 
     return true;
 }
 
+#ifdef XUSE_FREETYPE
+static bool cuadro_grande(int tam, int ppem, int celda, double e, int *w, int *h, int *ox, int *oy, uint8_t **alfa) {
+    LetraGlifo g = { 0 }; uint8_t *c = cuadro_vacio(&g, tam, ppem); if (!c) return false;
+    free(c); int gr = (int)(e + 0.5); if (gr < 1) gr = 1;
+    *w = (int)(g.w * e + 0.5); *h = (int)(g.h * e + 0.5); *ox = (int)((celda ? (celda - g.w) / 2 : g.ox) * e + 0.5); *oy = (int)(g.oy * e + 0.5);
+    if (!(*alfa = malloc((size_t)*w * (size_t)*h))) return false;
+    for (int y = 0; y < *h; y++) for (int x = 0; x < *w; x++) (*alfa)[y * *w + x] = x < gr || y < gr || x >= *w - gr || y >= *h - gr ? 255 : 0;
+    return true;
+}
+#endif
+bool fuente_glifo_grande(Fuente *f, int fuente_id, int tam, int peso, bool dura, bool vertical, uint32_t u, double e, int *w, int *h, int *ox, int *oy, uint8_t **alfa) {
+#ifdef XUSE_FREETYPE
+    LetraMetrica met; if (!f || !f->con_ft || tam <= 0 || cad_invisible(u) || !fuente_metrica(f, fuente_id, tam, peso, &met)) return false;
+    /* el cuerpo sale igual que en fuente_glifo, sin las ayudas de la fuente: agrandadas correrian los trazos */
+    FT_Face base = cara_de(f, fuente_id), face; TT_OS2 *os2 = FT_Get_Sfnt_Table(base, FT_SFNT_OS2); FT_UInt gi;
+    int upem = base->units_per_EM > 0 ? base->units_per_EM : 1000, total = os2 ? (int)os2->usWinAscent + (int)os2->usWinDescent : (int)base->ascender - (int)base->descender;
+    if (total <= 0 || f->sustituta) total = upem;
+    int ppem = (tam * upem + total / 2) / total, celda = fuente_id & (LETRA_SUELTA | 1) ? 0 : cp932_de(u) > 0xffu ? tam : (tam + 1) / 2;
+    if (!(face = buscar_letra(f, fuente_id, u, &gi)) && !(face = buscar_letra(f, fuente_id, CAD_MALA, &gi))) return cuadro_grande(tam, ppem, celda, e, w, h, ox, oy, alfa);
+    if (FT_Set_Char_Size(face, 0, (FT_F26Dot6)(ppem * 64 * e + 0.5), 72, 72) || FT_Load_Glyph(face, gi, FT_LOAD_NO_BITMAP | FT_LOAD_NO_HINTING) || face->glyph->format != FT_GLYPH_FORMAT_OUTLINE) return false;
+    FT_Outline *o = &face->glyph->outline; FT_Pos ancho = (FT_Pos)(celda * 64 * e), adv = face->glyph->advance.x;
+    if (celda && (f->sustituta || face != base)) {
+        if (adv > ancho) { FT_Matrix aprieta = { FT_DivFix(ancho, adv), 0, 0, 0x10000 }; FT_Outline_Transform(o, &aprieta); } else FT_Outline_Translate(o, (ancho - adv) / 2, 0);
+    }
+    if (peso >= 550) FT_Outline_Embolden(o, FT_MulFix(face->units_per_EM, face->size->metrics.y_scale) / 24);
+    else if (dura && tam < 18) { FT_Pos mas = (FT_Pos)((1 - 0.056 * tam) * 64 * e); FT_Outline_Embolden(o, mas); FT_Outline_Translate(o, -mas / 2, -mas / 2); }      /* los trazos de esta fuente son de 0.056 del cuerpo */
+    if (vertical) { FT_Matrix gira = { 0, -0x10000, 0x10000, 0 }; FT_Outline_Transform(o, &gira); }
+    FT_BBox c; FT_Outline_Get_CBox(o, &c); if (c.xMin >= c.xMax || c.yMin >= c.yMax) return false;
+    int x0 = (int)(c.xMin >> 6), x1 = (int)((c.xMax + 63) >> 6), y0 = (int)(c.yMin >> 6), y1 = (int)((c.yMax + 63) >> 6);
+    if (face == base && !vertical) {         /* la elegida se corta en la celda */
+        int arriba = (int)(met.tm_ascent * e + 0.999), abajo = -(int)((met.tm_height - met.tm_ascent) * e + 0.999); if (y1 > arriba) y1 = arriba;
+        if (y0 < abajo) y0 = abajo;
+    }
+    *w = x1 - x0; *h = y1 - y0; if (*w <= 0 || *h <= 0 || *w > 4096 || *h > 4096 || !(*alfa = calloc((size_t)*w * (size_t)*h, 1))) return false;
+    FT_Bitmap bm = { .rows = (unsigned)*h, .width = (unsigned)*w, .pitch = *w, .buffer = *alfa, .num_grays = 256, .pixel_mode = FT_PIXEL_MODE_GRAY };
+    FT_Outline_Translate(o, (FT_Pos)(-x0) * 64, (FT_Pos)(-y0) * 64); FT_Outline_Get_Bitmap(f->lib, o, &bm); *ox = x0; *oy = y1; return true;
+#else
+    (void)f; (void)fuente_id; (void)tam; (void)peso; (void)dura; (void)vertical; (void)u; (void)e; (void)w; (void)h; (void)ox; (void)oy; (void)alfa; return false;
+#endif
+}
+
 /* 0x489a90: calcula margen interno (pad_x, pad_y) y tamano final (w, h) para borde y sombra */
 static void calcular_caja_efecto(int *pad_x, int *pad_y, int *w, int *h, const LetraEstilo *e) {
     int x0 = 0, y0 = 0, x1 = *w, y1 = *h;

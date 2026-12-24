@@ -5,6 +5,7 @@
 #include "escala.h"
 #include "trans.h"
 #include "imagen.h"
+#include "nitido.h"
 #include "pantalla.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,6 +22,7 @@ static void rellenar(Superficie *dst, int x, int y, int w, int h, uint32_t col) 
         uint32_t *row = dst->px + (size_t)py * (size_t)dst->w;
         for (int px = x0; px < x1; px++) row[px] = col;
     }
+    nit_pisado(dst, x0, y0, x1, y1);
 }
 
 static void borde(Superficie *dst, int x, int y, int w, int h, uint32_t col) {
@@ -796,7 +798,7 @@ void pant_extra_dibujar(PantExtra *pe, UiComun *u, const Motor *m, Superficie *d
     if (!pe || !pe->activo || !dst || !dst->px || dst->w != PANT_W || dst->h != PANT_H) return;
     size_t n = (size_t)PANT_W * PANT_H * 4;
     if (!pe->previa.px && sup_crear(&pe->previa, PANT_W, PANT_H, false)) memcpy(pe->previa.px, dst->px, n);
-    if (pe->fun.capturar) { memcpy(pe->fun.vieja.px, dst->px, n); pe->fun.capturar = false; }
+    if (pe->fun.capturar) { sup_copiar(&pe->fun.vieja, dst); pe->fun.capturar = false; }
     /* Al cambiar de personaje el original no pide redibujar hasta que entran las miniaturas: el fundido no se ve */
     const Superficie *ca = pe->modo == EXTRA_CG && pe->est >= X_CAMBIA && pe->est <= X_MINI_ARMA && pe->exe->pers_fondo[pe->char_sel] >= 0 ? ui_submode_celda(u, (uint32_t)pe->exe->pers_fondo[pe->char_sel]) : NULL;
     Superficie antes = { 0 }; if (ca && sup_crear(&antes, PANT_W, PANT_H, false)) memcpy(antes.px, dst->px, n);
@@ -811,13 +813,14 @@ void pant_extra_dibujar(PantExtra *pe, UiComun *u, const Motor *m, Superficie *d
     }
     for (int y = 0; antes.px && y < PANT_H; y++) for (int x = 0; x < PANT_W; x++) /* salvo el cartel del personaje */
         if (x < 96 || x >= 96 + ca->w || y < 97 || y >= 97 + ca->h) dst->px[y * PANT_W + x] = antes.px[y * PANT_W + x];
+    if (antes.px) nit_borrar(dst);
     sup_soltar(&antes);
 }
 
 static void dibujar_pantalla(PantExtra *pe, UiComun *u, const Motor *m, Superficie *dst) {
 
     if (pe->modo == EXTRA_CG && pe->visor_activo && pe->visor_ver) { /* 0x44de60 + 0x44dc90 */
-        memset(dst->px, 0, (size_t)dst->w * (size_t)dst->h * 4);
+        sup_negro(dst);
         if (pe->visor_img.px) blitear(dst, &pe->visor_img, pe->visor_px, pe->visor_py, 0, 0, pe->visor_img.w, pe->visor_img.h, 256, MZ_NORMAL);
         else rellenar(dst, 80, 60, 640, 480, 0xff283a52u);
         if (pe->visor_y < PANT_H) {
@@ -852,7 +855,7 @@ static void dibujar_pantalla(PantExtra *pe, UiComun *u, const Motor *m, Superfic
         return;
     }
 
-    if (pe->est == X_RM_FIN) { memset(dst->px, 0, (size_t)PANT_W * PANT_H * 4); return; } /* 0x421e90 */
+    if (pe->est == X_RM_FIN) { sup_negro(dst); return; } /* 0x421e90 */
     dibujar_comun(pe, u, dst);
     if (!pe->ver_lista && pe->modo != EXTRA_ESCENAS) return;
 
@@ -1016,7 +1019,7 @@ static void fondo_creditos(PantCreditos *cr, Superficie *dst, const ExeCuadro *q
 void pant_creditos_dibujar(PantCreditos *cr, Superficie *dst) {  /* 0x454220 */
     if (!cr || !cr->activo || !dst || !dst->px) return;
     const ExeCreditos *d = cr->def; ExeCuadro q = cuadro_en(d, cr->t_dib);
-    memset(dst->px, 0, (size_t)dst->w * (size_t)dst->h * 4);     /* 0x421e90(0) */
+    sup_negro(dst);     /* 0x421e90(0) */
     if (q.b_peso && q.a_peso != 256) fondo_creditos(cr, dst, &q, q.b, q.bx, q.by, q.b_peso);
     if (q.a_peso) fondo_creditos(cr, dst, &q, q.a, q.ax, q.ay, q.a_peso);
     int y = cr->y0 - (int)((double)(int)cr->t_dib / d->t_sale * cr->alto); /* 0x454570 */

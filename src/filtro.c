@@ -1,6 +1,7 @@
 /* filtro.c - filtros de pantalla. Cada uno calcula sobre el rectangulo entero y despues, si peso < 0x100 o mezcla != 0, se funde con lo de abajo
  * (0x41bae0 y sus iguales); si no, se escribe directo. PENDIENTE: rotar, destello, mosaico, zigzag y reemplazo. */
 #include "filtro.h"
+#include "nitido.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -44,7 +45,14 @@ static uint32_t de_hsl(uint32_t p, int H, int S, int L) {              /* 0x4369
 }
 
 bool filtro_aplicar(Superficie *d, int tipo, int peso, int mezcla, const uint8_t *q, const uint8_t *paleta) {
-    size_t n = (size_t)d->w * (size_t)d->h; Superficie t = { d->w, d->h, malloc(n * 4), NULL }; if (!t.px) return false;
+    if (d->nit) {                            /* los que miran un solo pixel se aplican tambien a las letras; los que mezclan canales, si no tienen color */
+        Superficie *p[5], sola = sup_sola(d); Recorte z;
+        if (tipo == FILTRO_NEGATIVO || tipo == FILTRO_BRILLO || tipo == FILTRO_COLOR || ((tipo == FILTRO_TONO || tipo == FILTRO_GRISES || tipo == FILTRO_MONOCROMO || tipo == FILTRO_BRILLO_INV) && nit_solo_grises(d)))
+            for (int k = nit_planos(d, NULL, p, &z); k--; ) filtro_aplicar(&(Superficie){ .w = d->w, .h = z.y1 - z.y0, .px = p[k]->px + (size_t)z.y0 * (size_t)d->w }, tipo, peso, mezcla, q, paleta);
+        else nit_borrar(d);
+        return filtro_aplicar(&sola, tipo, peso, mezcla, q, paleta);
+    }
+    size_t n = (size_t)d->w * (size_t)d->h; Superficie t = { .w = d->w, .h = d->h, .px = malloc(n * 4) }; if (!t.px) return false;
     uint32_t *o = t.px; const uint32_t *s = d->px; bool ok = true; int H, S, L;
     switch (tipo) {
     case FILTRO_SUAVIZADO: ok = suavizar(o, s, d->w, d->h, q[0], q[1]); break;
@@ -85,9 +93,11 @@ bool filtro_aplicar(Superficie *d, int tipo, int peso, int mezcla, const uint8_t
 }
 bool filtro_suavizar(Superficie *d, int rx, int ry) {
     size_t n = (size_t)d->w * (size_t)d->h * 4; uint32_t *s = malloc(n); if (!s) return false;
+    nit_borrar(d);
     memcpy(s, d->px, n); bool ok = suavizar(d->px, s, d->w, d->h, rx, ry); free(s); return ok;
 }
 void filtro_mosaico(Superficie *d, int bx, int by) {
+    nit_borrar(d);
     if (bx < 1) bx = 1;
     if (by < 1) by = 1;
     for (int y = 0; y < d->h; y += by) for (int x = 0; x < d->w; x += bx) {

@@ -36,7 +36,7 @@ bool cap_cartel_dibujar(CapCartel *c, UiComun *u, Superficie *dst) {
     if (c->est == CC_NADA) return false;
     if (c->sino.activo) {
         ui_sino_dibujar(&c->sino, u, dst);
-        if (c->est > CC_SACA && c->sino.fondo.px) memcpy(dst->px, c->sino.fondo.px, (size_t)dst->w * (size_t)dst->h * 4);    /* 0x4a7400: queda el fondo velado */
+        if (c->est > CC_SACA && c->sino.fondo.px) sup_copiar(dst, &c->sino.fondo);    /* 0x4a7400: queda el fondo velado */
     }
     ui_fundido_dibujar(&c->fun, dst, NULL);
     return true;

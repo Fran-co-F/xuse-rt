@@ -103,8 +103,8 @@ prueba_paginas: $(MOTOR_OBJ) tools/prueba_paginas.c $(MOTOR_HDR)
 build/asan/prueba_paginas: $(ASAN_MOTOR_OBJ) tools/prueba_paginas.c $(MOTOR_HDR)
 	$(CC) $(ASAN_FLAGS) -o $@ tools/prueba_paginas.c $(ASAN_MOTOR_OBJ) -lm
 
-DIBUJO = src/dibujo.c src/escala.c src/trans.c src/lienzo.c src/filtro.c src/png.c src/imagen.c src/gaf.c src/efectos.c src/xarc.c src/bin.c src/mods.c
-DIBUJO_HDR = src/efectos.h src/curva.h src/dibujo.h src/escala.h src/trans.h src/trans_tiempo.h src/lienzo.h src/filtro.h src/png.h src/imagen.h src/gaf.h src/xarc.h src/mods.h
+DIBUJO = src/dibujo.c src/escala.c src/trans.c src/lienzo.c src/nitido.c src/filtro.c src/png.c src/imagen.c src/gaf.c src/efectos.c src/xarc.c src/bin.c src/mods.c
+DIBUJO_HDR = src/efectos.h src/curva.h src/dibujo.h src/escala.h src/trans.h src/trans_tiempo.h src/lienzo.h src/nitido.h src/filtro.h src/png.h src/imagen.h src/gaf.h src/xarc.h src/mods.h
 comparar_fotos: tools/comparar/comparar_fotos.c tools/comparar/fotos.h $(DIBUJO) $(DIBUJO_HDR)
 	$(CC) $(CFLAGS) -o $@ tools/comparar/comparar_fotos.c $(DIBUJO) -lz -lm
 
@@ -121,14 +121,20 @@ comparar_traza: $(MOTOR_OBJ) tools/comparar/comparar_traza.c tools/comparar/foto
 build/asan/comparar_traza: $(ASAN_MOTOR_OBJ) tools/comparar/comparar_traza.c tools/comparar/fotos.h $(PANT_HDR) $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR)
 	$(CC) $(ASAN_FLAGS) $(FT_CFLAGS) -o $@ tools/comparar/comparar_traza.c $(PANT) $(ASAN_MOTOR_OBJ) $(FT_LIBS) -lz -lm
 
-TEXTO_SRC = src/letra.c src/texto.c src/lienzo.c src/cadena.c
-TEXTO_HDR = src/letra.h src/texto.h src/cp932.h src/lienzo.h src/cadena.h
+TEXTO_SRC = src/letra.c src/texto.c src/lienzo.c src/nitido.c src/cadena.c
+TEXTO_HDR = src/letra.h src/texto.h src/cp932.h src/lienzo.h src/nitido.h src/cadena.h
 
 prueba_texto: tools/prueba_texto.c $(TEXTO_SRC) $(TEXTO_HDR)
 	$(CC) $(CFLAGS) $(FT_CFLAGS) -o $@ tools/prueba_texto.c $(TEXTO_SRC) $(FT_LIBS)
 
 build/asan/prueba_texto: tools/prueba_texto.c $(TEXTO_SRC) $(TEXTO_HDR) | build/asan
 	$(CC) $(ASAN_FLAGS) $(FT_CFLAGS) -o $@ tools/prueba_texto.c $(TEXTO_SRC) $(FT_LIBS)
+
+prueba_nitido: tools/prueba_nitido.c $(DIBUJO) $(DIBUJO_HDR)
+	$(CC) $(CFLAGS) -o $@ tools/prueba_nitido.c $(DIBUJO) -lz -lm
+
+build/asan/prueba_nitido: tools/prueba_nitido.c $(DIBUJO) $(DIBUJO_HDR) | build/asan
+	$(CC) $(ASAN_FLAGS) -o $@ tools/prueba_nitido.c $(DIBUJO) -lz -lm
 
 prueba_ui: $(MOTOR_OBJ) tools/prueba_ui.c $(PANT_HDR) $(PANT) $(PANTALLAS_HDR) $(PANTALLAS) src/partida.c src/partida.h $(DIBUJO_HDR) $(MOTOR_HDR)
 	$(CC) $(CFLAGS) $(FT_CFLAGS) -o $@ tools/prueba_ui.c $(PANT) $(PANTALLAS) src/partida.c $(MOTOR_OBJ) $(FT_LIBS) -lz -lm
@@ -231,10 +237,11 @@ fotos: comparar_fotos
 comparar: comparar_traza
 	./comparar_traza "$(JUEGO)/HD/CDFiles" $(TRAZAS)/*.trz
 
-test: manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui prueba_lectura prueba_guardar prueba_mineria prueba_paginas
+test: manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui prueba_lectura prueba_guardar prueba_mineria prueba_paginas prueba_nitido
 	./corromper $(JUEGO)
 	./prueba_ops
 	./prueba_texto
+	./prueba_nitido
 	./prueba_ui
 	./prueba_guardar
 	./prueba_lectura
@@ -250,10 +257,11 @@ ifdef JUEGO
 	./prueba_guion "$(JUEGO)/HD/CDFiles"
 endif
 
-asan: build/asan/manifiesto build/asan/corromper build/asan/prueba_guion build/asan/prueba_ops build/asan/prueba_texto build/asan/prueba_ui build/asan/prueba_lectura build/asan/prueba_guardar build/asan/prueba_mineria build/asan/prueba_paginas
+asan: build/asan/manifiesto build/asan/corromper build/asan/prueba_guion build/asan/prueba_ops build/asan/prueba_texto build/asan/prueba_ui build/asan/prueba_lectura build/asan/prueba_guardar build/asan/prueba_mineria build/asan/prueba_paginas build/asan/prueba_nitido
 	./build/asan/corromper $(JUEGO)
 	./build/asan/prueba_ops
 	./build/asan/prueba_texto
+	./build/asan/prueba_nitido
 	./build/asan/prueba_ui
 	./build/asan/prueba_guardar
 	./build/asan/prueba_lectura
@@ -270,7 +278,7 @@ ifdef JUEGO
 endif
 
 clean:
-	rm -rf build manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui prueba_lectura prueba_guardar comparar_traza comparar_fotos xuse-rt prueba_mezcla prueba_partida prueba_video prueba_opciones prueba_mineria prueba_mods prueba_paginas prueba_gestos prueba_fuente prueba_movil
+	rm -rf build manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui prueba_lectura prueba_guardar comparar_traza comparar_fotos xuse-rt prueba_mezcla prueba_partida prueba_video prueba_opciones prueba_mineria prueba_mods prueba_paginas prueba_gestos prueba_fuente prueba_movil prueba_nitido
 
 .PHONY: probar_mods probar_mods_asan probar_opciones probar_opciones_asan all programa probar_programa probar_mineria comparar fotos test asan clean
 

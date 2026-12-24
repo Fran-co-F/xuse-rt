@@ -1,5 +1,6 @@
 /* efectos.c - ver efectos.h. */
 #include "efectos.h"
+#include "nitido.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -7,6 +8,7 @@
 void efecto_ruido(Superficie *d, uint32_t i, int peso) {         /* 0x4398d0 */
     static uint8_t tabla[0x40000]; static bool lista;            /* 0x521488, llena por 0x4ee8a0: el byte bajo de los primeros rand() */
     if (!lista) { uint32_t s = 1; for (int k = 0; k < 0x40000; k++) { s = s * 214013u + 2531011u; tabla[k] = (uint8_t)(s >> 16); } lista = true; }
+    nit_borrar(d);
     for (size_t k = 0, n = (size_t)d->w * (size_t)d->h; k < n; k++, i++) {
         int v = tabla[i & 0x3ffff]; uint32_t p = d->px[k], r = p & 0xff000000u;
         for (int c = 0; c < 24; c += 8) { int b = (int)(p >> c & 255); r |= (uint32_t)(uint8_t)(peso == 0x100 ? v : b + ((v - b) * peso >> 8)) << c; }
@@ -26,7 +28,7 @@ static uint32_t tomar(const Superficie *d, int x, int y, int32_t px, int32_t py,
     return d->px[(j < 0 || j >= d->h ? y : j) * d->w + (i < 0 || i >= d->w ? x : i)];
 }
 static bool poner(Superficie *d, uint32_t *o, int peso, int mezcla) {
-    Superficie t = { d->w, d->h, o, NULL }; bool ok = true;
+    Superficie t = { .w = d->w, .h = d->h, .px = o }; bool ok = true; nit_borrar(d);
     if (peso >= 0x100 && !mezcla) memcpy(d->px, o, (size_t)d->w * (size_t)d->h * 4); else ok = sup_mezclar(d, 0, 0, &t, peso, mezcla, NULL);
     free(o); return ok;
 }
@@ -46,6 +48,7 @@ bool efecto_ondas(Superficie *d, int cx, int cy, int32_t px, int32_t py, int32_t
 }
 void efecto_correr(Superficie *d, int dx, int dy) {
     int n = d->w - abs(dx), h = d->h - abs(dy); if (n <= 0 || h <= 0) return;
+    if (dx || dy) nit_borrar(d);
     int sx = dx < 0 ? -dx : 0, tx = dx > 0 ? dx : 0, sy = dy < 0 ? -dy : 0, ty = dy > 0 ? dy : 0;
     for (int k = 0; k < h; k++) { int y = dy > 0 ? h - 1 - k : k; memmove(d->px + (ty + y) * d->w + tx, d->px + (sy + y) * d->w + sx, (size_t)n * 4); }   /* 0x4240e0 */
 }

@@ -31,12 +31,12 @@ void entrar_titulo(Programa *p) {
 void entrar_inicio_logo(Programa *p) {
     p->fundido.activo = false;
     p->en_titulo = true; p->inicio = INI_LOGO;
-    memset(p->pant.cuadro.px, 0, (size_t)PANT_W * PANT_H * 4);
+    sup_negro(&p->pant.cuadro);
     pant_logo_abrir(&p->p_logo, p->hd);
 }
 void entrar_inicio(Programa *p) {
     p->fundido.activo = false;
-    p->en_titulo = true; p->inicio = INI_PRIMERO; memset(p->pant.cuadro.px, 0, (size_t)PANT_W * PANT_H * 4);
+    p->en_titulo = true; p->inicio = INI_PRIMERO; sup_negro(&p->pant.cuadro);
 }
 void paso_inicio(Programa *p, uint32_t dt) {
     if (p->inicio == INI_LOGO) {

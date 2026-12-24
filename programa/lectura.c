@@ -35,7 +35,7 @@ void abrir_historial(Programa *p) {
 void componer_historial(Programa *p) {
     if (pant_historial_ve_escena(&p->p_hist)) { p->m.dt = 0; pantalla_componer(&p->pant, &p->m); }
     else {
-        memcpy(p->pant.cuadro.px, p->pausa.fondo.px, (size_t)PANT_W * PANT_H * 4);
+        sup_copiar(&p->pant.cuadro, &p->pausa.fondo);
         pant_historial_dibujar(&p->p_hist, &p->ui, &p->pant.cuadro);
     }
     ui_fundido_dibujar(&p->p_hist.fun, &p->pant.cuadro, NULL);
@@ -109,7 +109,7 @@ int paso_capitulos(Programa *p, uint32_t dt) {
     case CS_NEGRO: {                                             /* 0x407b10: pantalla vacia y silencio */
         if (c->fun.nuevo)
             for (int i = 0; i < N_CANALES; i++) mezcla_callar(&p->z, i, 0, 0);        /* 0x46f570 borra todo lo que suena: la musica no se funde */
-        bool sigue = funde(p, dt, false); memset(p->pant.cuadro.px, 0, (size_t)PANT_W * PANT_H * 4); ui_fundido_dibujar(&c->fun, &p->pant.cuadro, NULL);
+        bool sigue = funde(p, dt, false); sup_negro(&p->pant.cuadro); ui_fundido_dibujar(&c->fun, &p->pant.cuadro, NULL);
         if (!sigue) c->fase++;
         break;
     }

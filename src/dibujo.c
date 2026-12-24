@@ -2,6 +2,7 @@
 #include "dibujo.h"
 #include "escala.h"
 #include "filtro.h"
+#include "nitido.h"
 #include <math.h>
 #include <stddef.h>
 
@@ -21,4 +22,8 @@ bool capa_lisa(Superficie *d, const CapaDib *c, int peso_color, int mezcla_color
     uint8_t p[4] = { rgb[0], rgb[1], rgb[2], 0 }; bool ok = filtro_aplicar(&s, FILTRO_COLOR, peso_color, mezcla_color, p, NULL) && capa_dibujar(d, &s, c);
     sup_soltar(&s); return ok;
 }
-void fundido_dibujar(Superficie *d, const Superficie *vieja, int nivel) { sup_mezclar(d, 0, 0, vieja, 0x100 - nivel, MZ_NORMAL, NULL); }
+static void cruzar(void *u, Superficie *d, const Superficie *vieja, const Recorte *r) { sup_mezclar(d, 0, 0, vieja, 0x100 - *(int *)u, MZ_NORMAL, r); }
+void fundido_dibujar(Superficie *d, const Superficie *vieja, int nivel) {
+    if (d->nit) nit_fundir(d, vieja, cruzar, &nivel);
+    Superficie s = sup_sola(d); cruzar(&nivel, &s, vieja, NULL);
+}
