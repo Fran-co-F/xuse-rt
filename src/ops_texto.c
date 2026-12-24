@@ -24,7 +24,43 @@ static bool leer_texto(Motor *m, RegTexto *r) {          /* 0x475e90 */
     if (ruby && LE32(p + tam) < 5 && LE32(p + tam + 4)) { aviso("ruby danado"); return false; }  /* el guion nunca trae ruby */
     return true;
 }
-static void callar_voz(Motor *m, uint32_t ms) { m->sal.callar(m->sal.u, CANAL_VOZ, 0, ms); }
+static void callar_voz(Motor *m, uint32_t ms) { motor_callar(m, CANAL_VOZ, 0, ms); }
+
+/* 0x4b9390: cuenta caracteres CP932 de una cadena cifrada con XOR 0x53 */
+static uint16_t contar_chars_xor53(const uint8_t *p, uint32_t len) {
+    uint16_t n = 0;
+    for (uint32_t i = 0; i < len; ) {
+        uint8_t c = p[i] ^ 0x53u;
+        uint32_t paso = ((c >= 0x81u && c <= 0x9fu) || (c >= 0xe0u && c <= 0xfcu)) ? 2u : 1u;
+        if (len - i < paso) break;
+        i += paso;
+        n++;
+    }
+    return n;
+}
+void texto_cursor_limpiar(Motor *m) {                    /* 0x4870c0 */
+    m->est.texto.cursor_fila = m->est.texto.cursor_col = 0;
+    m->est.texto.lineas_fijas = m->est.texto.col_fija = 0;
+    m->est.texto.n_enlaces = 0;
+}
+/* 0x4b97b0 + 0x487b50: restaura el punto fijado, agrega las cadenas de RegTexto y actualiza +0x34/+0x36 */
+static void texto_cursor_agregar(Motor *m, const RegTexto *r) {
+    uint16_t nl = m->est.texto.lineas_fijas, col = m->est.texto.col_fija;
+    size_t o = 0;
+    for (uint32_t k = 0; k < r->n; k++) {
+        uint32_t l = LE32(r->cadenas + o);
+        uint16_t nc = contar_chars_xor53(r->cadenas + o + 4, l);
+        if (k == 0 && nl > 0) col = (uint16_t)(col + nc);
+        else { nl++; col = nc; }
+        o += 4u + (size_t)l;
+    }
+    m->est.texto.cursor_fila = nl ? (uint16_t)(nl - 1u) : 0u;
+    m->est.texto.cursor_col = col;
+    if (!espera_sola(m)) {                               /* 0x475f40 -> 0x487bc0 */
+        m->est.texto.lineas_fijas = nl;
+        m->est.texto.col_fija = col;
+    }
+}
 
 static int esperar_brn(Motor *m, Tarea *t), esperar_p(Motor *m, Tarea *t);
 static int cuadro_brn(Motor *m, Tarea *t) { (void)m; t->accion = esperar_brn; t->accion_sig = NULL; return R_CUADRO; }  /* 0x476750 */
@@ -48,10 +84,11 @@ static int mostrar(Motor *m, Tarea *t) {                 /* 0x477140 -> 0x475f40
     if (m->skip && (corta(m) || !leido)) m->skip = false;
     else if (m->skip || m->input & E_CTRL) r.voz = 0;
     m->sal.ventana(m->sal.u, true); m->sal.texto(m->sal.u, &r);
+    texto_cursor_agregar(m, &r);                         /* 0x4b97b0 + 0x487b50 (+ 0x487bc0 en modo 1) */
     int res = R_CUADRO;
     if (espera_sola(m)) { t->accion = esperar_escritura; t->accion_sig = cuadro_p; }
     else { bit_poner(&m->leido, leido_num(m->est.escena, r.indice)); siguiente_op(m, t); res = R_SEGUIR; }
-    if (r.voz) m->sal.sonar(m->sal.u, CANAL_VOZ, (r.voz - 1) % 100000 + 1, 0, false);   /* 0x41f080; (voz-1)/100000 = personaje */
+    if (r.voz) motor_sonar(m, CANAL_VOZ, (r.voz - 1) % 100000 + 1, 0, false);   /* 0x41f080; (voz-1)/100000 = personaje */
     return res;
 }
 int op40_texto(Motor *m, Tarea *t) {                     /* 0x4771c0 */
@@ -68,10 +105,22 @@ static int esperar_clic(Motor *m) {                      /* parte comun de 0x476
     bit_poner(&m->leido, leido_num(m->est.escena, m->est.texto.indice));              /* 0x4bb450 */
     return 1;
 }
-static int esperar_brn(Motor *m, Tarea *t) { if (!esperar_clic(m)) return R_CUADRO; siguiente_op(m, t); return R_SEGUIR; }  /* 0x476780: no limpia el texto */
-static int esperar_p(Motor *m, Tarea *t) {               /* 0x476d20: pagina nueva */
+static int esperar_brn(Motor *m, Tarea *t) {             /* 0x476780: no limpia el texto */
     if (!esperar_clic(m)) return R_CUADRO;
-    m->est.texto.banderas = 0; m->est.texto.n_enlaces = 0; siguiente_op(m, t); return R_CUADRO;
+    /* 0x476780: fija el buffer (0x487bc0); si es 0x52 agrega linea vacia (0x4b9640) y actualiza cursor (0x487b50) */
+    uint16_t nl = m->est.texto.cursor_fila + (m->est.texto.lineas_fijas || m->est.texto.cursor_col ? 1u : 0u);
+    if (op_actual(m) && op_actual(m)->op == 0x52) {
+        nl++;
+        m->est.texto.lineas_fijas = nl;
+        m->est.texto.col_fija = 0;
+        m->est.texto.cursor_fila = (uint16_t)(nl - 1u);
+        m->est.texto.cursor_col = 0;
+    }
+    siguiente_op(m, t); return R_SEGUIR;
+}
+static int esperar_p(Motor *m, Tarea *t) {               /* 0x476d20: pagina nueva (0x46f4b0 -> 0x4870c0) */
+    if (!esperar_clic(m)) return R_CUADRO;
+    m->est.texto.banderas = 0; texto_cursor_limpiar(m); siguiente_op(m, t); return R_CUADRO;
 }
 static int espera_op(Motor *m, Tarea *t, Accion a) {     /* 0x476a80 */
     m->trans_saltada = false;
@@ -153,9 +202,10 @@ bool subescena_abrir(Motor *m, Tarea *t, uint16_t indice_tabla, uint32_t extra) 
     return true;
 }
 
-static int op47_restaurar(Motor *m, Tarea *t) {          /* 0x46eda0 / 0x46f010 -> 0x46e6f0 */
+static int op47_restaurar(Motor *m, Tarea *t) {          /* 0x46eda0 / 0x46f010 -> 0x46e6f0 + 0x47d2b0 */
     if (!saltar(m, (uint32_t)m->est.escena, m->est.offset)) return R_ERROR;
     m->dt = 0; m->skip = m->autom = m->trans_saltada = false;
+    motor_sonido_restaurar(m);                           /* 0x47d2b0 -> 0x47f220: reanuda BGM/SE en bucle del Estado padre */
     poner_op(m, t);
     return R_SEGUIR;
 }
@@ -167,16 +217,22 @@ static int op47_esperar(Motor *m, Tarea *t) {            /* 0x477680 */
     }
     return R_CUADRO;
 }
-int op47_volver_sub(Motor *m, Tarea *t) {                /* 0x4776c0 -> 0x467560 */
-    /* PENDIENTE: opciones 0x51ed42 / 0x51ed43 para apagar skip/auto al entrar en 0x47 */
+int op47_volver_sub(Motor *m, Tarea *t) {                /* 0x4776c0 -> 0x46f570(1,0) + 0x467560 */
+    if (m->cfg.sel_corta_skip) m->skip = false;          /* 0x51ed42 */
+    if (m->cfg.sel_corta_auto) m->autom = false;         /* 0x51ed43 */
     if (m->sub_prof == 0u) {
         aviso("escena %d: 0x47 en la escena raiz", m->est.escena);
         return R_ERROR;
     }
-    tarea_matar(m->trans);
+    m->sal.ventana(m->sal.u, false);                     /* 0x46f570(1, 0): oculta ventanas, vacia capas y texto */
+    capas_vaciar(m);
+    texto_cursor_limpiar(m);
     if (m->sal.suena(m->sal.u, CANAL_VOZ)) callar_voz(m, 0);
+    /* Al salir de la subescena (0x463a00 -> 0x4631a0) se corta lo que sonaba en ella; 0x47d2b0 reanuda el padre */
+    m->sal.callar(m->sal.u, CANAL_BGM, 0, 0);
+    m->sal.callar(m->sal.u, CANAL_SE, 0, 0);
     m->est = m->sub_pila[--m->sub_prof];                 /* 0x467560 -> 0x4639b0 */
-    m->dt = 0; m->sub_espera_ms = 100;                              /* 0x51ed7c (100 ms salvo bandera en estado[1]) */
+    m->dt = 0; m->sub_espera_ms = 100;                   /* 0x519098 = 0, 0x51ed7c = 100 ms */
     t->accion = op47_esperar;
     t->accion_sig = op47_restaurar;
     return R_SEGUIR;

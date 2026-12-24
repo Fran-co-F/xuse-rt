@@ -70,7 +70,8 @@ typedef struct {
 
 /* ---------- estado que se guarda (0x51f868) ----------
  * Sin punteros a proposito: una subescena (0x46/0x47) apila una copia entera. */
-enum { MAX_PILA = 20, MAX_SUBESCENAS = 10, MAX_ENLACES = 64, N_VAR_LOCAL = 150, N_VAR_GLOBAL = 20 };  /* 0x4674a0, 0x477d90, 0x46de00 */
+enum { MAX_PILA = 20, MAX_SUBESCENAS = 10, MAX_ENLACES = 64, MAX_SONIDOS = 32, N_VAR_LOCAL = 150, N_VAR_GLOBAL = 20 };  /* 0x4674a0, 0x477d90, 0x46de00 */
+typedef struct { uint8_t canal; bool repetir; uint32_t n; } SonidoEst;            /* estado->sonido (+0x3ec), 0x47fe30 / 0x47d2b0 */
 typedef struct {
     uint16_t fila, col, largo;
     uint32_t var_id;
@@ -94,6 +95,8 @@ typedef struct {
     Capa capas[N_CAPAS];     /* +0x28c; en el original, lista enlazada por id */
     Modulo mods[N_MODS];     /* en el original cuelgan de cada capa (+0x38) */
     Preset presets[N_PRESETS]; /* +0x28c + 0xc0 */
+    SonidoEst sonidos[MAX_SONIDOS]; /* +0x3ec: sonidos activos en bucle (0x47d2b0) */
+    uint32_t n_sonidos;
     struct {                 /* +0x4a8 */
         uint32_t banderas;   /* +0x04 */
         bool con_nombre;     /* +0x08 bit 0 */
@@ -103,7 +106,8 @@ typedef struct {
         uint8_t estilo;      /* +0x1c, op 0x4d */
         int32_t win_x, win_y; /* +0x20, +0x24, op 0x50 */
         int32_t aspecto;     /* +0x30, op 0x4f */
-        uint16_t cursor_fila, cursor_col; /* +0x34, +0x36 */
+        uint16_t cursor_fila, cursor_col; /* +0x34, +0x36 (0x487b50) */
+        uint16_t lineas_fijas, col_fija;  /* estado fijado por 0x487bc0 (0x4b9830) */
         Hipervinculo enlaces[MAX_ENLACES]; /* +0xa0, op 0x46 */
         uint32_t n_enlaces;
     } texto;
@@ -187,6 +191,7 @@ struct Motor {
     bool skip, autom, trans_saltada;     /* 0x51f82c, 0x51f82d, 0x51f82e */
     struct {
         bool efectos, rueda_avanza;      /* 0x51ed14 bit 0, 0x51ed5a */
+        bool sel_corta_skip, sel_corta_auto;      /* 0x51ed42, 0x51ed43 (por defecto true, 0x46d000) */
         bool input_corta_skip, input_corta_auto;  /* 0x51ed44, 0x51ed45 */
         bool voz_sigue, skip_no_leido;   /* 0x51ed5d, 0x51ed63 */
         bool partes;                     /* 0x51ed18 bit 2: animar las partes (0x77) */
@@ -236,6 +241,10 @@ bool bit_poner(Bits *b, uint32_t n);
 bool bit_ver(const Bits *b, uint32_t n);
 int32_t *variable_puntero(Motor *m, uint32_t id);        /* 0x473cb0: bit 0x8000 = local */
 bool subescena_abrir(Motor *m, Tarea *t, uint16_t indice_tabla, uint32_t extra); /* 0x470cc0 -> 0x470990 */
+void motor_sonar(Motor *m, int canal, uint32_t n, uint32_t ms, bool repetir);    /* 0x47aab0 -> 0x47fe30 */
+void motor_callar(Motor *m, int canal, uint32_t n, uint32_t ms);                 /* 0x47aab0 */
+void motor_sonido_restaurar(Motor *m);                                           /* 0x47d2b0 -> 0x47f220 */
+void texto_cursor_limpiar(Motor *m);                                             /* 0x4870c0 */
 uint32_t leido_num(int escena, uint32_t n);
 bool corta(const Motor *m);                              /* 0x470450 */
 void cancelar_skip_auto(Motor *m);                       /* 0x470490 */
