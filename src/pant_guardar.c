@@ -82,7 +82,7 @@ static void cargar_prev(PantGuardar *g, int ranura) {
 static void actualizar_habilitados(PantGuardar *g) {
     bool hay_sel = g->sel >= 0 && g->sel < GUARDAR_POR_PAG;
     int est = hay_sel ? g->vis[g->sel].estado : PARTIDA_VACIA;
-    g->btn_accion.habilitado = hay_sel && (g->modo_guardar || est == PARTIDA_OK);
+    g->btn_accion.habilitado = hay_sel && (g->modo_guardar || est != PARTIDA_DANADA);
     g->btn_borrar.habilitado = hay_sel && (est == PARTIDA_OK || est == PARTIDA_DANADA);
     if (!g->btn_accion.habilitado) g->btn_accion.st = 3;
     else if (g->btn_accion.st == 3) g->btn_accion.st = 0;
@@ -117,10 +117,12 @@ static void cargar_ranura_vis(PantGuardar *g, const UiComun *u, int fila) {
         snprintf(linea, sizeof linea, "No.%02d - danada", ranura + 1);
         col = 0xff7070u;
     } else {
-        snprintf(linea, sizeof linea, "No.%02d - vacio", ranura + 1);
+        snprintf(linea, sizeof linea, "No.%02d - no data\n" JP_DESDE_EL_PRINCIPIO, ranura + 1);           /* 0x509c68 */
     }
-    if (u && u->fuente)
-        ui_texto_crear(&vr->txt, u->fuente, linea, 14, 400, col, u->sombra, u->calidad, 0xf2, 0x44);
+    if (u && u->fuente) {
+        ui_texto_crear(&vr->txt, u->fuente, 0, linea, 14, 400, col, u->sombra, 0, 0xf2, 0x44);
+        vr->txt.esp_y = 2; vr->txt.sucio_armado = true; texto_armar(&vr->txt);        /* 0x469850; sin suavizar: 0x46b4d0 */
+    }
 }
 
 static void cargar_pagina(PantGuardar *g, const UiComun *u, int pag) {
@@ -161,8 +163,6 @@ void pant_guardar_abrir(PantGuardar *g, UiComun *u, const char *datos, bool modo
     cargar_save_gaf(g, u);
     int ini = (ranura_inicial >= 0 && ranura_inicial < GUARDAR_RANURAS) ? ranura_inicial : 0;
     cargar_pagina(g, u, ini / GUARDAR_POR_PAG);
-    g->sel = ini % GUARDAR_POR_PAG;
-    if (g->vis[g->sel].estado == PARTIDA_OK) cargar_prev(g, ini);
     actualizar_habilitados(g);
 }
 
@@ -182,10 +182,18 @@ void pant_guardar_refrescar(PantGuardar *g, UiComun *u, int ranura, bool fue_gua
         int fila = ranura % GUARDAR_POR_PAG;
         cargar_ranura_vis(g, u, fila);
         g->prev_ranura = -1;
-        if (g->vis[fila].estado == PARTIDA_OK) cargar_prev(g, ranura);
-        else g->prev_ok = false;
+        g->prev_ok = false;
+        g->sel = -1;                                             /* 0x46b3a0: al guardar o borrar se suelta la seleccion */
     }
     actualizar_habilitados(g);
+}
+
+/* el original abre el cuadro al soltar el boton: lo que se ve detras es el boton iluminado, no apretado */
+static void abrir_sino(PantGuardar *g, UiComun *u, const char *msg) {
+    UiBoton *b[2] = { &g->btn_accion, &g->btn_borrar };
+    for (int i = 0; i < 2; i++) if (b[i]->st == 2) b[i]->st = 1;
+    for (int r = 0; r < GUARDAR_POR_PAG; r++) if (g->btn_ranura[r].st == 2) g->btn_ranura[r].st = 1;
+    ui_sino_abrir(&g->sino, u, msg, JP_SI, JP_CANCELAR, true);
 }
 
 static int disparar_accion(PantGuardar *g, UiComun *u, int fila, int *ranura_out) {
@@ -199,22 +207,23 @@ static int disparar_accion(PantGuardar *g, UiComun *u, int fila, int *ranura_out
             if (ranura_out) *ranura_out = ranura;
             return PG_GUARDAR;
         }
-        snprintf(msg, sizeof msg, "Sobrescribir No.%02d?", ranura + 1);
+        snprintf(msg, sizeof msg, "No.%02d " JP_SOBRESCRIBIR, ranura + 1);     /* 0x509a24 */
         g->sino_accion = PG_GUARDAR;
         g->sino_ranura = ranura;
-        ui_sino_abrir(&g->sino, u, msg, "Si", "Cancelar", true);
+        abrir_sino(g, u, msg);
         return PG_SIGUE;
     }
-    /* 0x46a6c0: cargar solo si la ranura esta sana (vacia o danada no carga ni rompe nada) */
-    if (est != PARTIDA_OK) return PG_SIGUE;
-    if (!g->confirmar_cargar) {
+    /* 0x46a6c0: una ranura vacia ofrece empezar de cero; una danada no carga */
+    if (est == PARTIDA_DANADA) return PG_SIGUE;
+    int acc = est == PARTIDA_VACIA ? PG_NUEVA : PG_CARGAR;
+    if (!g->confirmar_cargar && acc == PG_CARGAR) {
         if (ranura_out) *ranura_out = ranura;
         return PG_CARGAR;
     }
-    snprintf(msg, sizeof msg, "Cargar No.%02d?", ranura + 1);
-    g->sino_accion = PG_CARGAR;
+    snprintf(msg, sizeof msg, "No.%02d %s", ranura + 1, acc == PG_NUEVA ? JP_CARGAR_VACIA : JP_CARGAR);
+    g->sino_accion = acc;
     g->sino_ranura = ranura;
-    ui_sino_abrir(&g->sino, u, msg, "Si", "Cancelar", true);
+    abrir_sino(g, u, msg);
     return PG_SIGUE;
 }
 
@@ -239,8 +248,11 @@ int pant_guardar_paso(PantGuardar *g, UiComun *u, uint32_t input, uint32_t flanc
         return PG_SIGUE;
     }
 
-    /* 0x46a220: Esc o clic derecho cierran */
-    if (flanco & (E_ESC | E_CLIC_DER)) return PG_CERRAR;
+    if (flanco & (E_ESC | E_CLIC_DER | 0x600000u)) {             /* 0x46a060: con una ranura elegida la suelta; sin elegida cierra */
+        if (g->sel < 0) return PG_CERRAR;
+        g->sel = -1; g->prev_ranura = -1; g->prev_ok = false; actualizar_habilitados(g);
+        return PG_SIGUE;
+    }
 
     /* 0x46a220: rueda cambia de pagina */
     if (rueda != 0) {
@@ -298,10 +310,10 @@ int pant_guardar_paso(PantGuardar *g, UiComun *u, uint32_t input, uint32_t flanc
             return PG_BORRAR;
         }
         char msg[128];
-        snprintf(msg, sizeof msg, "Borrar No.%02d?", ranura + 1);
+        snprintf(msg, sizeof msg, "No.%02d " JP_BORRAR, ranura + 1);
         g->sino_accion = PG_BORRAR;
         g->sino_ranura = ranura;
-        ui_sino_abrir(&g->sino, u, msg, "Si", "Cancelar", true);
+        abrir_sino(g, u, msg);
         return PG_SIGUE;
     }
 
@@ -332,10 +344,10 @@ int pant_guardar_paso(PantGuardar *g, UiComun *u, uint32_t input, uint32_t flanc
 }
 
 static void dibujar_btn_celda(Superficie *dst, const Superficie *cel, const UiBoton *b,
-                              int dx, int dy, int w, int h, int sx) {
+                              int dx, int dy, int w, int h, int sx, int modo) {
     int st = b->st < 0 ? 0 : b->st > 3 ? 3 : b->st;
     if (cel && cel->px && h * 4 <= cel->h) {
-        blitear_recorte(dst, cel, dx, dy, sx, st * h, w, h, 256);
+        sup_mezclar_sub(dst, dx, dy, cel, &(Recorte){ sx, st * h, sx + w, (st + 1) * h }, 256, modo, NULL);
     } else {
         uint32_t col = st == 3 ? 0xff282c34u : st == 2 ? 0xff5a7090u : st == 1 ? 0xff425878u : 0xff2a3648u;
         rellenar_rect(dst, b->x, b->y, b->w, b->h, col);
@@ -358,15 +370,15 @@ void pant_guardar_dibujar(PantGuardar *g, UiComun *u, Superficie *dst) {
     }
 
     /* 0x46ac50: botones de accion (Volver, Guardar/Cargar, Borrar) */
-    dibujar_btn_celda(dst, &g->cel[4], &g->btn_volver, g->btn_volver.x, g->btn_volver.y, 0x59, 0x21, 0);
+    dibujar_btn_celda(dst, &g->cel[4], &g->btn_volver, g->btn_volver.x, g->btn_volver.y, 0x59, 0x21, 0, MZ_NORMAL);
     dibujar_btn_celda(dst, &g->cel[g->modo_guardar ? 8 : 6], &g->btn_accion,
-                      g->btn_accion.x, g->btn_accion.y, 0x4f, 0x21, 0);
-    dibujar_btn_celda(dst, &g->cel[5], &g->btn_borrar, g->btn_borrar.x, g->btn_borrar.y, 0x5f, 0x21, 0);
+                      g->btn_accion.x, g->btn_accion.y, 0x4f, 0x21, 0, MZ_NORMAL);
+    dibujar_btn_celda(dst, &g->cel[5], &g->btn_borrar, g->btn_borrar.x, g->btn_borrar.y, 0x5f, 0x21, 0, MZ_NORMAL);
 
     /* Pestanas de pagina 0..9 (celda 7) e indicador de pagina activa (celda 1) */
     for (int p = 0; p < GUARDAR_PAGINAS; p++) {
         dibujar_btn_celda(dst, &g->cel[7], &g->btn_pag[p],
-                          g->btn_pag[p].x, g->btn_pag[p].y, 0x22, 0x1b, p * 0x22);
+                          g->btn_pag[p].x, g->btn_pag[p].y, 0x22, 0x1b, p * 0x22, MZ_NORMAL);
     }
     if (g->cel[1].px && g->cel[1].h >= 36) {
         int st = g->btn_pag[g->pagina].st;
@@ -378,7 +390,7 @@ void pant_guardar_dibujar(PantGuardar *g, UiComun *u, Superficie *dst) {
     /* Tarjetas de las 5 ranuras (celda 9), miniaturas, insignia NEW (celda 10) y texto */
     for (int r = 0; r < GUARDAR_POR_PAG; r++) {
         int y0 = 0x2f + r * 0x5c;
-        dibujar_btn_celda(dst, &g->cel[9], &g->btn_ranura[r], 0, y0 - 3, 0x17b, 0x5c, 0);
+        dibujar_btn_celda(dst, &g->cel[9], &g->btn_ranura[r], 0, y0 - 3, 0x17b, 0x5c, 0, MZ_PANTALLA);
         GuardarRanura *vr = &g->vis[r];
         int ranura = g->pagina * GUARDAR_POR_PAG + r;
         if (vr->estado == PARTIDA_OK && vr->meta.con_min) {

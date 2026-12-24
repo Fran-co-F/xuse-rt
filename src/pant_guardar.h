@@ -16,6 +16,7 @@ enum {
     PG_GUARDAR = 2,
     PG_CARGAR  = 3,
     PG_BORRAR  = 4,
+    PG_NUEVA   = 5, /* cargar una ranura vacia: partida nueva (0x46a6c0) */
 };
 
 typedef struct {

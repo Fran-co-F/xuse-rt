@@ -107,7 +107,7 @@ void pant_titulo_dibujar(PantTitulo *pt, UiComun *u, Superficie *dst) {
             borde(dst, b->x, b->y, b->w, b->h, br);
             if (u && u->fuente) {
                 TextoCampo tc = { 0 };
-                ui_texto_crear(&tc, u->fuente, NOMBRES[i], 15, 600, fg, u->sombra, u->calidad, b->w - 10, 22);
+                ui_texto_crear(&tc, u->fuente, 1, NOMBRES[i], 15, 600, fg, u->sombra, u->calidad, b->w - 10, 22);
                 if (tc.n_chars > 0) texto_dibujar(&tc, dst, b->x + 10, b->y + (b->h - 15) / 2, 256, NULL);
                 texto_soltar(&tc);
             }

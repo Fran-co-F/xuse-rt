@@ -29,7 +29,7 @@ enum {
     BARRA_CARGAR        = 3, /* SysTray boton 4 / tecla C */
     BARRA_HISTORIAL     = 4, /* SysTray boton 2 / tecla D / rueda arriba */
     BARRA_OCULTAR       = 5, /* SysTray boton 6 / Esc / Shift / clic med */
-    BARRA_SUB_ATRAS_POP = 6, /* SysTray boton 5 / tecla O (0x467560) */
+    BARRA_OPCIONES      = 6, /* SysTray boton 5 / tecla O (codigo 0xb de 0x4a3fd0) */
     BARRA_SUB_ATRAS     = 7, /* BlogStackBar boton 0 (0x4675e0, sub_prof - 1) */
     BARRA_SUB_ADELANTE  = 8, /* BlogStackBar boton 1 (0x4675e0, sub_prof + 1) */
     BARRA_SUB_RAIZ      = 9, /* BlogStackBar boton 2 (0x4675e0, 0) */
@@ -149,6 +149,7 @@ typedef struct {
     uint8_t modo_juego;
     uint32_t sub_prof, sub_tot;
     char cap_nombre[129];
+    struct { uint32_t ms, espera; int fase, quitado; } escondida[3];  /* 0 SysTray, 1 BlogStackBar, 2 ChapterBar: con barras_fijas == false se esconden al sacar el mouse */
     int tray_st[8];                  /* estados 0 normal, 1 hover, 2 pulsado, 3 deshabilitado */
     int blog_exp_st;                 /* boton expandir (778, 5, 20x18) */
     int blog_btn_st[3];              /* 3 botones del cajon (atras, adelante, raiz) */

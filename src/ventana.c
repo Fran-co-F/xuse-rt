@@ -222,6 +222,7 @@ bool ventana_abrir(Ventana *v, const char *hd, const char *ruta_fuente) {
         v->wait_cfg_dy[i] = WAIT_DEF[i].dy;
     }
     v->rev_completo = true;
+    v->escondida[1].espera = v->escondida[2].espera = 6000;
     v->barras_fijas = true; /* DAT_0051ed61 == 0 por defecto */
     v->sel.foco = -1;
     v->sel.elegido = -1;
@@ -1125,8 +1126,47 @@ bool ventana_cb_enlace_clic(void *u, const Motor *m, uint16_t *indice_tabla, uin
     return false;
 }
 
+/* 0x4a49c0 / 0x4979a0 / 0x49b480 (a la vista), 0x4a4ab0 / 0x497ab0 / 0x49b590 (se esconden), 0x4a4850 / 0x4978b0 / 0x49b390 (vuelven en
+ * 100 ms). SysTray baja 22 pixeles en 200 ms; las otras dos se funden en 300 ms, y antes esperan 6 s a la vista despues de cambiar de titulo.
+ * La zona de SysTray es mas grande que la barra (0x4a3f50) */
+enum { BARRA_VISTA, BARRA_YENDOSE, BARRA_OCULTA, BARRA_VOLVIENDO };
+static void barras_esconder(Ventana *v, const Motor *m) {
+    static const uint32_t MS[3] = { 200, 300, 300 };
+    const Superficie *b = &v->blog_cel[0], *c = &v->cap_cel[0];
+    bool en[3] = { m->mx >= 294 && m->mx < 810 && m->my >= 571 && m->my < 610,
+                   v->blog_abierto || (m->mx >= 416 && m->mx < 416 + b->w && m->my >= 0 && m->my < b->h),
+                   m->mx >= 0 && m->mx < c->w && m->my >= 0 && m->my < c->h };
+    if (!v->visible) return;                                   /* 0x49b840: escondida la ventana, las tareas de las barras no corren */
+    for (int i = 0; i < 3; i++) {
+        uint32_t *ms = &v->escondida[i].ms, *esp = &v->escondida[i].espera; int *fase = &v->escondida[i].fase;
+        uint32_t tot = *fase == BARRA_VOLVIENDO ? 100 : MS[i];
+        bool mostrar = v->barras_fijas || en[i];
+        switch (*fase) {
+        case BARRA_VISTA:
+            if (m->dt < *esp) { *esp -= m->dt; break; }
+            *esp = 0;
+            if (!mostrar) { *fase = BARRA_YENDOSE; *ms = 0; }
+            break;
+        case BARRA_YENDOSE: case BARRA_VOLVIENDO:
+            *ms = *ms + m->dt < tot ? *ms + m->dt : tot;
+            v->escondida[i].quitado = *fase == BARRA_YENDOSE ? (int)((*ms << 8) / tot) : 0x100 - (int)((*ms << 8) / tot);
+            if (*ms == tot) *fase = *fase == BARRA_YENDOSE ? BARRA_OCULTA : BARRA_VISTA;
+            if (*fase == BARRA_VOLVIENDO || *fase == BARRA_VISTA) break;
+            /* sigue: mientras se va tambien puede volver */
+            if (mostrar || *esp) { *fase = BARRA_VOLVIENDO; *ms = (uint32_t)(0x100 - v->escondida[i].quitado) * 100 >> 8; }
+            break;
+        default:
+            if (mostrar || *esp) { *fase = BARRA_VOLVIENDO; *ms = 0; }
+        }
+    }
+}
+static int barra_peso(const Ventana *v, int i) { return 0x100 - v->escondida[i].quitado; }
+
 void ventana_cb_cuadro(void *u, const Motor *m) {
     Ventana *v = u;
+    if (v->sub_prof != m->sub_prof || v->sub_tot != m->sub_tot) v->escondida[1].espera = 6000;
+    if (strcmp(v->cap_nombre, m->cap_nombre)) v->escondida[2].espera = 6000;
+    barras_esconder(v, m);
     v->motor = m;
     v->skip = m->skip;
     v->autom = m->autom;
@@ -1310,7 +1350,7 @@ void ventana_dibujar(Ventana *v, Superficie *dst, int id) {
         break;
 
     case VEN_SYSTRAY: { /* 0x4a4e60 -> 0x4a3c50 + 0x4a3d00 */
-        const int ox = 304, oy = 581; /* 0x130, 0x245 */
+        const int ox = 304, oy = 581 + (22 * v->escondida[0].quitado >> 8); /* 0x130, 0x245 */
         if (v->tray_cel[0].px) sup_mezclar(dst, ox, oy, &v->tray_cel[0], v->bg_alfa, MZ_NORMAL, NULL);
         if (v->tray_cel[1].px) sup_mezclar(dst, ox, oy, &v->tray_cel[1], 0x100, MZ_NORMAL, NULL);
         bool activo[8] = { v->autom, v->skip, false, false, false, false, false, v->barras_fijas };
@@ -1328,24 +1368,26 @@ void ventana_dibujar(Ventana *v, Superficie *dst, int id) {
         break;
     }
 
-    case VEN_BLOG_BARRA: { /* 0x497d10 -> 0x496fe0 */
-        if (v->blog_cel[0].px) sup_mezclar(dst, 416, 0, &v->blog_cel[0], v->bg_alfa, MZ_NORMAL, NULL);
-        if (v->blog_cel[1].px) sup_mezclar(dst, 416, 0, &v->blog_cel[1], 0x100, MZ_NORMAL, NULL);
+    case VEN_BLOG_BARRA: {
+        int pb = barra_peso(v, 1), pf = pb * v->bg_alfa >> 8; /* 0x497d10 -> 0x496fe0 */
+        if (v->blog_cel[0].px) sup_mezclar(dst, 416, 0, &v->blog_cel[0], pf, MZ_NORMAL, NULL);
+        if (v->blog_cel[1].px) sup_mezclar(dst, 416, 0, &v->blog_cel[1], pb, MZ_NORMAL, NULL);
         asegurar_blog_texto(v);
-        texto_dibujar(&v->blog_texto, dst, 531, 6, 0x100, NULL);
+        texto_dibujar(&v->blog_texto, dst, 531, 6, pb, NULL);
         int st = (v->sub_tot == 0) ? 3 : v->blog_exp_st;
         Recorte sr = { st * 20, 0, (st + 1) * 20, 18 };
-        if (v->blog_cel[2].px) sup_mezclar_sub(dst, 778, 5, &v->blog_cel[2], &sr, v->bg_alfa, MZ_NORMAL, NULL);
-        if (v->blog_cel[3].px) sup_mezclar_sub(dst, 778, 5, &v->blog_cel[3], &sr, 0x100, MZ_NORMAL, NULL);
+        if (v->blog_cel[2].px) sup_mezclar_sub(dst, 778, 5, &v->blog_cel[2], &sr, pf, MZ_NORMAL, NULL);
+        if (v->blog_cel[3].px) sup_mezclar_sub(dst, 778, 5, &v->blog_cel[3], &sr, pb, MZ_NORMAL, NULL);
         break;
     }
 
-    case VEN_BLOG_CAJON: { /* 0x497d50 -> 0x497160 */
+    case VEN_BLOG_CAJON: {
+        int pb = barra_peso(v, 1), pf = pb * v->bg_alfa >> 8; /* 0x497d50 -> 0x497160 */
         const int ox = 610, oy = 30; /* 800 + (-190), 30 */
-        if (v->blog_cel[13].px) sup_mezclar(dst, ox, oy, &v->blog_cel[13], v->bg_alfa, MZ_NORMAL, NULL);
-        if (v->blog_cel[14].px) sup_mezclar(dst, ox, oy, &v->blog_cel[14], 0x100, MZ_NORMAL, NULL);
-        dibujar_numero(dst, &v->blog_cel[15], 669, 47, v->sub_prof, 0x100);
-        dibujar_numero(dst, &v->blog_cel[15], 690, 47, v->sub_tot, 0x100);
+        if (v->blog_cel[13].px) sup_mezclar(dst, ox, oy, &v->blog_cel[13], pf, MZ_NORMAL, NULL);
+        if (v->blog_cel[14].px) sup_mezclar(dst, ox, oy, &v->blog_cel[14], pb, MZ_NORMAL, NULL);
+        dibujar_numero(dst, &v->blog_cel[15], 669, 47, v->sub_prof, pb);
+        dibujar_numero(dst, &v->blog_cel[15], 690, 47, v->sub_tot, pb);
         if (v->blog_abierto && v->sub_tot > 0 && v->motor) {
             /* 0x497160: lista desplegable de niveles 0..sub_tot (celdas 10/11 y marcador 12) */
             for (uint32_t k = 0; k <= v->sub_tot && k <= MAX_SUBESCENAS; k++) {
@@ -1353,13 +1395,13 @@ void ventana_dibujar(Ventana *v, Superficie *dst, int id) {
                 int st = v->blog_item_st[k];
                 Recorte sr = { st * 269, 0, (st + 1) * 269, 26 };
                 if (v->blog_cel[10].px && (st + 1) * 269 <= v->blog_cel[10].w)
-                    sup_mezclar_sub(dst, rx, ry, &v->blog_cel[10], &sr, v->bg_alfa, MZ_NORMAL, NULL);
+                    sup_mezclar_sub(dst, rx, ry, &v->blog_cel[10], &sr, pf, MZ_NORMAL, NULL);
                 else
-                    sup_solido_alfa(dst, rx, ry, 269, 26, st ? 0x2a4860u : 0x142030u, NULL, 0, 0xd8, NULL);
+                    sup_solido_alfa(dst, rx, ry, 269, 26, st ? 0x2a4860u : 0x142030u, NULL, 0, pb * 0xd8 >> 8, NULL);
                 if (v->blog_cel[11].px && (st + 1) * 269 <= v->blog_cel[11].w)
-                    sup_mezclar_sub(dst, rx, ry, &v->blog_cel[11], &sr, 0x100, MZ_NORMAL, NULL);
+                    sup_mezclar_sub(dst, rx, ry, &v->blog_cel[11], &sr, pb, MZ_NORMAL, NULL);
                 if (k == v->sub_prof && v->blog_cel[12].px)
-                    sup_mezclar(dst, rx + 6, ry + 5, &v->blog_cel[12], 0x100, MZ_NORMAL, NULL);
+                    sup_mezclar(dst, rx + 6, ry + 5, &v->blog_cel[12], pb, MZ_NORMAL, NULL);
                 const char *tit = "root scene";
                 if (k > 0) {
                     const char *t = (k == v->sub_prof) ? v->motor->est.titulo : (v->motor->sub_pila ? v->motor->sub_pila[k].titulo : "");
@@ -1371,7 +1413,7 @@ void ventana_dibujar(Ventana *v, Superficie *dst, int id) {
                 v->blog_item_txt[k].alto = 22;
                 LetraEstilo est = hacer_estilo(0xffffffu, 0u, true, v->calidad, 0);
                 texto_agregar(&v->blog_item_txt[k], (const uint8_t *)tit, strlen(tit), 1, 14, 400, &est, TX_ALIN_DEFECTO);
-                texto_dibujar(&v->blog_item_txt[k], dst, rx + 24, ry + 4, 0x100, NULL);
+                texto_dibujar(&v->blog_item_txt[k], dst, rx + 24, ry + 4, pb, NULL);
             }
         }
         int st_def[3] = { v->sub_prof != 0 ? 0 : 3, v->sub_prof < v->sub_tot ? 0 : 3, v->sub_prof != 0 ? 0 : 3 };
@@ -1380,19 +1422,21 @@ void ventana_dibujar(Ventana *v, Superficie *dst, int id) {
             Recorte sr = { st * BLOG_BTN[i].w, 0, (st + 1) * BLOG_BTN[i].w, BLOG_BTN[i].h };
             int bx = ox + BLOG_BTN[i].dx, by = oy + BLOG_BTN[i].dy;
             if (v->blog_cel[BLOG_BTN[i].cel_bg].px)
-                sup_mezclar_sub(dst, bx, by, &v->blog_cel[BLOG_BTN[i].cel_bg], &sr, v->bg_alfa, MZ_NORMAL, NULL);
+                sup_mezclar_sub(dst, bx, by, &v->blog_cel[BLOG_BTN[i].cel_bg], &sr, pf, MZ_NORMAL, NULL);
             if (v->blog_cel[BLOG_BTN[i].cel_fg].px)
-                sup_mezclar_sub(dst, bx, by, &v->blog_cel[BLOG_BTN[i].cel_fg], &sr, 0x100, MZ_NORMAL, NULL);
+                sup_mezclar_sub(dst, bx, by, &v->blog_cel[BLOG_BTN[i].cel_fg], &sr, pb, MZ_NORMAL, NULL);
         }
         break;
     }
 
-    case VEN_CAPITULO: /* 0x49b800 -> 0x49b1a0 */
-        if (v->cap_cel[0].px) sup_mezclar(dst, 0, 0, &v->cap_cel[0], v->bg_alfa, MZ_NORMAL, NULL);
-        if (v->cap_cel[1].px) sup_mezclar(dst, 0, 0, &v->cap_cel[1], 0x100, MZ_NORMAL, NULL);
+    case VEN_CAPITULO: /* 0x49b800 -> 0x49b1a0 */ {
+        int pb = barra_peso(v, 2), pf = pb * v->bg_alfa >> 8;
+        if (v->cap_cel[0].px) sup_mezclar(dst, 0, 0, &v->cap_cel[0], pf, MZ_NORMAL, NULL);
+        if (v->cap_cel[1].px) sup_mezclar(dst, 0, 0, &v->cap_cel[1], pb, MZ_NORMAL, NULL);
         asegurar_cap_texto(v);
-        texto_dibujar(&v->cap_texto, dst, 73, 6, 0x100, NULL);
+        texto_dibujar(&v->cap_texto, dst, 73, 6, pb, NULL);
         break;
+    }
     }
 }
 
@@ -1428,7 +1472,7 @@ int ventana_barras_paso(Ventana *v, Motor *m, uint32_t *nivel_out) {
 
     /* 1. SysTray (0x4a5230 / 0x4a3fd0): 8 botones en (304, 581) */
     const int tx = 304, ty = 581;
-    bool tray_hab[8] = { true, true, puede_hist, puede_sl, puede_sl, (m->sub_prof > 0), true, true };
+    bool tray_hab[8] = { true, true, puede_hist, puede_sl, puede_sl, true, true, true };
     int tray_hit = -1;
     for (int i = 0; i < 8; i++) {
         if (!tray_hab[i]) { v->tray_st[i] = 3; continue; }
@@ -1493,7 +1537,7 @@ int ventana_barras_paso(Ventana *v, Motor *m, uint32_t *nivel_out) {
         case 2: return BARRA_HISTORIAL;
         case 3: return BARRA_GUARDAR;
         case 4: return BARRA_CARGAR;
-        case 5: return BARRA_SUB_ATRAS_POP;
+        case 5: return BARRA_OPCIONES;
         case 6: return BARRA_OCULTAR;
         case 7: v->barras_fijas = !v->barras_fijas; return BARRA_CONSUMIDO;
         }

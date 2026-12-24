@@ -9,6 +9,18 @@
 #include "ventana.h"
 #include "xuse.h"
 
+/* Rotulos en CP932, los mismos que muestra el original en estas pantallas */
+#define JP_SI "\202\315\202\242"    /* はい */
+#define JP_CANCELAR "\203\114\203\203\203\223\203\132\203\213"    /* キャンセル */
+#define JP_NO "\202\242\202\242\202\246"    /* いいえ */
+#define JP_DESDE_EL_PRINCIPIO "\202\315\202\266\202\337\202\251\202\347"    /* はじめから */
+#define JP_SOBRESCRIBIR "\202\314\203\146\201\133\203\136\202\311\217\343\217\221\202\253\202\265\202\334\202\267\201\102\202\346\202\353\202\265\202\242\202\305\202\267\202\251\201\110"    /* のデータに上書きします。よろしいですか？ */
+#define JP_CARGAR "\202\314\203\146\201\133\203\136\202\360\203\215\201\133\203\150\202\265\202\334\202\267\201\102\202\346\202\353\202\265\202\242\202\305\202\267\202\251\201\110"    /* のデータをロードします。よろしいですか？ */
+#define JP_CARGAR_VACIA "\202\314\203\146\201\133\203\136\202\315\221\266\215\335\202\265\202\304\202\242\202\334\202\271\202\361\201\102\n\217\211\202\337\202\251\202\347\216\156\202\337\202\334\202\267\201\102\202\346\202\353\202\265\202\242\202\305\202\267\202\251\201\110"    /* のデータは存在していません。 / 初めから始めます。よろしいですか？ */
+#define JP_BORRAR "\202\314\203\146\201\133\203\136\202\360\215\355\217\234\202\265\202\334\202\267\201\102\202\346\202\353\202\265\202\242\202\305\202\267\202\251\201\110"    /* のデータを削除します。よろしいですか？ */
+#define JP_AL_TITULO "\203\136\203\103\203\147\203\213\202\326\226\337\202\350\202\334\202\267\202\251\201\110"    /* タイトルへ戻りますか？ */
+#define JP_TERMINAR "\203\121\201\133\203\200\202\360\217\111\227\271\202\265\202\334\202\267\201\102\n\202\346\202\353\202\265\202\242\202\305\202\267\202\251\201\110"    /* ゲームを終了します。 / よろしいですか？ */
+
 /* Pantallas modales (0x477d90) */
 enum {
     PANT_NINGUNA = 0,
@@ -77,6 +89,7 @@ typedef struct {
     int foco;                            /* -1, 0 o 1 */
     int ult_mx, ult_my;
     int resultado;                       /* SINO_ESPERANDO / SINO_SI / SINO_NO */
+    Superficie fondo;                    /* la pantalla de abajo, velada al dibujar por primera vez */
 } UiSiNo;
 
 /* Menu contextual ligero sobre Superficie (reemplazo sin Win32 de TrackPopupMenuEx en 0x408130) */
@@ -97,6 +110,7 @@ typedef struct {
     bool pausado;                        /* true mientras hay una pantalla sobre el guion */
     bool vis_vent, vis_wait;             /* mascara DAT_0051e9f0: visibilidad guardada de TextWindow y WaitIcon */
     Superficie fondo;                    /* captura del cuadro pausado (800x600) */
+    Superficie foto;                     /* la pantalla con la ventana, para las miniaturas (0x46be10, antes de ocultarla) */
     UiMenu menu;
     UiSiNo sino;
     int sino_accion;                     /* accion pendiente si el usuario responde Si */
@@ -112,9 +126,10 @@ bool ui_cargar_celdas(const char *hd, const char *arc, const char *nom, Superfic
 
 /* Utilidades graficas y de botones compartidas */
 void ui_dibujar_4slice(Superficie *dst, const Superficie *src, int x, int y, int req_w, int req_h,
-                       int src_y0, int src_w, int src_h, const int sl[4], int peso);
+                       int src_x0, int src_w, int src_h, const int sl[4], int peso);
+void ui_velar(Superficie *dst, const Superficie *src);
 void ui_fondo_capturar(Superficie *dst, const Superficie *src, int delta_brillo);
-void ui_texto_crear(TextoCampo *tc, Fuente *f, const char *s, int tam, int peso, uint32_t col,
+void ui_texto_crear(TextoCampo *tc, Fuente *f, int fuente_id, const char *s, int tam, int peso, uint32_t col,
                     bool sombra, uint8_t calidad, int max_w, int max_h);
 int ui_botones_paso(UiBoton *btns, int n, int *foco, int *ult_mx, int *ult_my,
                     uint32_t input, uint32_t flanco, int mx, int my, bool horizontal);
@@ -134,7 +149,9 @@ void ui_menu_dibujar(UiMenu *mn, UiComun *u, Superficie *dst);
 /* ---- UiPausa ---- */
 void ui_pausa_iniciar(UiPausa *p);
 void ui_pausa_cerrar(UiPausa *p);
-void ui_pausa_entrar(UiPausa *p, int pantalla, Ventana *v, const Superficie *cuadro_actual, bool oscurecer);
+enum { UI_VELO_RX = 2, UI_VELO_RY = 1 };
+void ui_pausa_entrar(UiPausa *p, int pantalla, Ventana *v);
+void ui_pausa_fondo(UiPausa *p, const Superficie *cuadro, bool velado);
 void ui_pausa_salir(UiPausa *p, Ventana *v);
 bool ui_ocultar_paso(UiPausa *p, Ventana *v, uint32_t flanco);
 

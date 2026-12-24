@@ -61,7 +61,6 @@ typedef struct {
 
 void historial_limpiar(Historial *h);    /* 0x420ec0: se llama al cargar partida (0x46bb40 / 0x46ea80) */
 void historial_agregar(Historial *h, const RegTexto *r, uint32_t voz_raw); /* 0x420f10 */
-void historial_separar(Historial *h);    /* 0x421250: linea en blanco separadora */
 const HistLinea *historial_linea(const Historial *h, uint32_t idx);
 
 void pant_historial_abrir(PantHistorial *ph, UiComun *u, const Historial *h);

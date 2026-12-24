@@ -257,7 +257,16 @@ bool fuente_glifo(Fuente *f, int fuente_id, int tam, int peso, uint8_t calidad, 
                         bm.num_grays = 256;
                         bm.pixel_mode = FT_PIXEL_MODE_GRAY;
                         FT_Outline_Translate(&face->glyph->outline, (FT_Pos)(-left) * 64, (FT_Pos)(-bottom) * 64);
-                        FT_Outline_Get_Bitmap(f->lib, &face->glyph->outline, &bm);
+                        if (calidad == 0) {                     /* GGO_BITMAP: 1 bit, el trazo fino no se pierde */
+                            int pm = (w + 7) >> 3; uint8_t *mono = calloc((size_t)pm * (size_t)h, 1);
+                            if (mono) {
+                                bm.pitch = pm; bm.buffer = mono; bm.pixel_mode = FT_PIXEL_MODE_MONO;
+                                FT_Outline_Get_Bitmap(f->lib, &face->glyph->outline, &bm);
+                                for (int y = 0; y < h; y++)
+                                    for (int x = 0; x < w; x++) raw[y * w + x] = mono[y * pm + (x >> 3)] >> (7 - (x & 7)) & 1 ? 255 : 0;
+                                free(mono);
+                            }
+                        } else FT_Outline_Get_Bitmap(f->lib, &face->glyph->outline, &bm);
 
                         static const int SHIFT[4] = { 0, 2, 4, 6 }; /* 0x4fa6cc */
                         if (doble) {

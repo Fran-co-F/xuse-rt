@@ -1,6 +1,7 @@
 /* pant_ui.c - base comun de pantallas (SubModeCommon.cpp, SubModeInterface.cpp), cartel de si/no (YesNoDialog.cpp)
  * y pausa modal del guion (0x407690, 0x407760, 0x408130). */
 #include "pant_ui.h"
+#include "filtro.h"
 #include "gaf.h"
 #include "imagen.h"
 #include "xarc.h"
@@ -87,12 +88,9 @@ bool ui_asegurar_sino(UiComun *u) {
 
 /* 0x4a3560 + 0x49bf30: 4-slice de un sub-rectangulo vertical [src_y0, src_y0 + src_h) */
 void ui_dibujar_4slice(Superficie *dst, const Superficie *src, int x, int y, int req_w, int req_h,
-                       int src_y0, int src_w, int src_h, const int sl[4], int peso) {
+                       int src_x0, int src_w, int src_h, const int sl[4], int peso) {
     if (!dst || !dst->px || !src || !src->px || src->w <= 0 || src->h <= 0) return;
-    if (src_w <= 0 || src_w > src->w) src_w = src->w;
-    if (src_y0 < 0) src_y0 = 0;
-    if (src_h <= 0 || src_y0 + src_h > src->h) src_h = src->h - src_y0;
-    if (src_h <= 0) return;
+    if (src_x0 < 0 || src_w <= 0 || src_x0 + src_w > src->w || src_h <= 0 || src_h > src->h) return;
 
     int w = req_w, h = req_h;
     if (w < sl[0] + sl[2]) w = sl[0] + sl[2];
@@ -106,10 +104,10 @@ void ui_dibujar_4slice(Superficie *dst, const Superficie *src, int x, int y, int
     int y_mid_src = src_h - sl[3];
 
     Recorte sr[4] = {
-        { 0,         src_y0,             x_mid_dst, src_y0 + y_mid_dst },
-        { x_mid_src, src_y0,             src_w,     src_y0 + y_mid_dst },
-        { 0,         src_y0 + y_mid_src, x_mid_dst, src_y0 + src_h     },
-        { x_mid_src, src_y0 + y_mid_src, src_w,     src_y0 + src_h     },
+        { src_x0,             0,         src_x0 + x_mid_dst, y_mid_dst },
+        { src_x0 + x_mid_src, 0,         src_x0 + src_w,     y_mid_dst },
+        { src_x0,             y_mid_src, src_x0 + x_mid_dst, src_h     },
+        { src_x0 + x_mid_src, y_mid_src, src_x0 + src_w,     src_h     },
     };
     int dx[4] = { x, x + x_mid_dst, x, x + x_mid_dst };
     int dy[4] = { y, y, y + y_mid_dst, y + y_mid_dst };
@@ -143,7 +141,7 @@ void ui_fondo_capturar(Superficie *dst, const Superficie *src, int delta_brillo)
     }
 }
 
-void ui_texto_crear(TextoCampo *tc, Fuente *f, const char *s, int tam, int peso, uint32_t col,
+void ui_texto_crear(TextoCampo *tc, Fuente *f, int fuente_id, const char *s, int tam, int peso, uint32_t col,
                     bool sombra, uint8_t calidad, int max_w, int max_h) {
     texto_soltar(tc);
     texto_iniciar(tc, f, max_w, max_h, 0, 0);
@@ -158,7 +156,7 @@ void ui_texto_crear(TextoCampo *tc, Fuente *f, const char *s, int tam, int peso,
     est.sombra_alfa = 0x100;
     est.alto_fijo = (int16_t)tam;
     if (s && s[0])
-        texto_agregar(tc, (const uint8_t *)s, strlen(s), 1, tam, peso, &est, TX_ALIN_DEFECTO);
+        texto_agregar(tc, (const uint8_t *)s, strlen(s), fuente_id, tam, peso, &est, TX_ALIN_DEFECTO);
     texto_armar(tc);
 }
 
@@ -216,10 +214,20 @@ int ui_botones_paso(UiBoton *btns, int n, int *foco, int *ult_mx, int *ult_my,
 
 /* ---- UiSiNo (YesNoDialog.cpp: 0x4a6410, 0x4a6120, 0x4a6270, 0x4a6770, 0x4a6920, 0x4a6b40) ---- */
 
-static int medir_ancho(TextoCampo *tc) {
-    int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
-    if (texto_rectangulo(tc, &x0, &y0, &x1, &y1) && x1 > x0) return x1 - x0;
-    return 0;
+/* 0x49cbe0: hasta donde llega la tinta del ultimo glifo, y la altura que ocupa */
+static int medir_texto(Fuente *f, const char *s, int tam, int peso, uint8_t calidad, int *alto) {
+    int x = 0, ancho = 0;
+    *alto = 0;
+    for (const uint8_t *p = (const uint8_t *)s; *p; ) {
+        uint16_t c = *p++;
+        if (letra_es_doble((uint8_t)c) && *p) c = (uint16_t)(c << 8 | *p++);
+        LetraGlifo g;
+        if (!fuente_glifo(f, 1, tam, peso, calidad, false, c, &g)) return ancho;
+        ancho = x + g.ox + g.w;
+        if (g.tm_ascent - g.oy + g.h > *alto) *alto = g.tm_ascent - g.oy + g.h;
+        x += g.adv;
+    }
+    return ancho;
 }
 
 void ui_sino_abrir(UiSiNo *d, UiComun *u, const char *msg, const char *txt_si, const char *txt_no, bool cancelable) {
@@ -252,18 +260,19 @@ void ui_sino_abrir(UiSiNo *d, UiComun *u, const char *msg, const char *txt_si, c
     Fuente *f = u ? u->fuente : NULL;
     bool som = u ? u->sombra : true;
     uint8_t cal = u ? u->calidad : 6;
-    ui_texto_crear(&d->msg[0], f, l0, 16, 600, 0xffffffu, som, cal, 600, 20);
-    if (d->dos_lineas) ui_texto_crear(&d->msg[1], f, l1, 16, 600, 0xffffffu, som, cal, 600, 20);
-    ui_texto_crear(&d->lbl[0], f, txt_si, 16, 600, 0xffffffu, som, cal, 300, 20);
-    ui_texto_crear(&d->lbl[1], f, txt_no, 16, 600, 0xffffffu, som, cal, 300, 20);
+    ui_texto_crear(&d->msg[0], f, 1, l0, 16, 600, 0xffffffu, som, cal, 600, 20);
+    if (d->dos_lineas) ui_texto_crear(&d->msg[1], f, 1, l1, 16, 600, 0xffffffu, som, cal, 600, 20);
+    ui_texto_crear(&d->lbl[0], f, 1, txt_si, 16, 600, 0xffffffu, som, cal, 300, 20);
+    ui_texto_crear(&d->lbl[1], f, 1, txt_no, 16, 600, 0xffffffu, som, cal, 300, 20);
 
-    int w_m0 = medir_ancho(&d->msg[0]);
-    int w_m1 = d->dos_lineas ? medir_ancho(&d->msg[1]) : 0;
-    int w_si = medir_ancho(&d->lbl[0]);
-    int w_no = medir_ancho(&d->lbl[1]);
+    int h_m0, h_otro;
+    int w_m0 = medir_texto(f, l0, 16, 600, cal, &h_m0);
+    int w_m1 = medir_texto(f, l1, 16, 600, cal, &h_otro);
+    int w_si = medir_texto(f, txt_si, 16, 600, cal, &h_otro);
+    int w_no = medir_texto(f, txt_no, 16, 600, cal, &h_otro);
     d->lbl_w[0] = w_si;
     d->lbl_w[1] = w_no;
-    d->msg_h = 16;
+    d->msg_h = h_m0;
 
     /* 0x4a6120: geometria del cuadro y los dos botones */
     int bw_si = w_si + 0x0e;
@@ -300,12 +309,20 @@ void ui_sino_abrir(UiSiNo *d, UiComun *u, const char *msg, const char *txt_si, c
     d->resultado = SINO_ESPERANDO;
 }
 
+/* 0x43e670(2, 1) + 0x436510(-20) */
+void ui_velar(Superficie *dst, const Superficie *src) {
+    ui_fondo_capturar(dst, src, 0);
+    if (!dst->px) return;
+    filtro_suavizar(dst, UI_VELO_RX, UI_VELO_RY);
+    ui_fondo_capturar(dst, dst, -20);
+}
 void ui_sino_cerrar(UiSiNo *d) {
     if (!d) return;
     texto_soltar(&d->msg[0]);
     texto_soltar(&d->msg[1]);
     texto_soltar(&d->lbl[0]);
     texto_soltar(&d->lbl[1]);
+    sup_soltar(&d->fondo);
     memset(d, 0, sizeof *d);
     d->foco = -1;
     d->ult_mx = d->ult_my = -1;
@@ -342,6 +359,11 @@ void ui_sino_dibujar(UiSiNo *d, UiComun *u, Superficie *dst) {
     int alfa = u ? u->bg_alfa : 0x80;
     bool tiene_gaf = ui_asegurar_sino(u);
 
+    /* 0x4a74c0: lo que habia debajo queda suavizado y con brillo -20 */
+    if (!d->fondo.px) ui_velar(&d->fondo, dst);
+    if (d->fondo.px && d->fondo.w == dst->w && d->fondo.h == dst->h)
+        memcpy(dst->px, d->fondo.px, (size_t)dst->w * (size_t)dst->h * 4);
+
     /* Marco (0x4a6b40) */
     if (tiene_gaf) {
         ui_dibujar_4slice(dst, &u->sino_cel[0], d->box_x, d->box_y, d->box_w, d->box_h, 0, 0x208, 0x5b, SL_BOX, alfa);
@@ -363,8 +385,8 @@ void ui_sino_dibujar(UiSiNo *d, UiComun *u, Superficie *dst) {
         const UiBoton *b = &d->btn[i];
         int st = (b->st >= 0 && b->st < 4) ? b->st : 0;
         if (tiene_gaf && u->sino_cel[2].px && u->sino_cel[3].px) {
-            ui_dibujar_4slice(dst, &u->sino_cel[2], b->x, b->y, b->w, 0x1c, st * 0x1c, 0x8e, 0x1c, SL_BTN, alfa);
-            ui_dibujar_4slice(dst, &u->sino_cel[3], b->x, b->y, b->w, 0x1c, st * 0x1c, 0x8e, 0x1c, SL_BTN, 0x100);
+            ui_dibujar_4slice(dst, &u->sino_cel[2], b->x, b->y, b->w, 0x1c, st * 0x8e, 0x8e, 0x1c, SL_BTN, alfa);
+            ui_dibujar_4slice(dst, &u->sino_cel[3], b->x, b->y, b->w, 0x1c, st * 0x8e, 0x8e, 0x1c, SL_BTN, 0x100);
         } else {
             uint32_t col = st == 2 ? 0x407898u : st == 1 ? 0x305878u : 0x203448u;
             sup_solido_alfa(dst, b->x, b->y, b->w, b->h, col, NULL, 0, 0xf0, NULL);
@@ -406,7 +428,7 @@ void ui_menu_abrir(UiMenu *mn, UiComun *u, int mx, int my, bool puede_guardar, b
         mn->accion[i] = ACC[i];
         mn->item[i] = (UiBoton){ x + pad, y + pad + i * rh, w - pad * 2, rh - 2, hab[i] ? 0 : 3, hab[i] };
         uint32_t col = hab[i] ? 0xffffffu : 0x808080u;
-        ui_texto_crear(&mn->lbl[i], f, TEXTO[i], 14, 400, col, som, cal, w - 20, rh);
+        ui_texto_crear(&mn->lbl[i], f, 1, TEXTO[i], 14, 400, col, som, cal, w - 20, rh);
     }
 }
 
@@ -467,24 +489,29 @@ void ui_pausa_cerrar(UiPausa *p) {
     ui_menu_cerrar(&p->menu);
     ui_sino_cerrar(&p->sino);
     sup_soltar(&p->fondo);
+    sup_soltar(&p->foto);
     memset(p, 0, sizeof *p);
 }
 
-void ui_pausa_entrar(UiPausa *p, int pantalla, Ventana *v, const Superficie *cuadro_actual, bool oscurecer) {
+/* el que llama vuelve a componer sin la ventana antes de ui_pausa_fondo */
+void ui_pausa_entrar(UiPausa *p, int pantalla, Ventana *v) {
     if (!p->pausado && v) {
         p->vis_vent = v->visible;
         p->vis_wait = v->wait_visible;
     }
-    if (cuadro_actual && cuadro_actual->px)
-        ui_fondo_capturar(&p->fondo, cuadro_actual, oscurecer ? -20 : 0);
-    if (v && (pantalla == PANT_OCULTAR || pantalla == PANT_GUARDAR || pantalla == PANT_CARGAR ||
-              pantalla == PANT_OPCIONES || pantalla == PANT_HISTORIAL)) {
+    if (v && pantalla != PANT_MENU) {
         /* 0x407690(0): oculta sin destruir el contenido ni las posiciones */
         v->visible = false;
         v->wait_visible = false;
     }
     p->pausado = (pantalla != PANT_NINGUNA);
     p->pantalla = pantalla;
+}
+
+/* 0x46bee0: la pantalla sin la ventana, suavizada (0x43e670) y con brillo -20 (0x436510) */
+void ui_pausa_fondo(UiPausa *p, const Superficie *cuadro, bool velado) {
+    if (velado) ui_velar(&p->fondo, cuadro);
+    else ui_fondo_capturar(&p->fondo, cuadro, 0);
 }
 
 void ui_pausa_salir(UiPausa *p, Ventana *v) {

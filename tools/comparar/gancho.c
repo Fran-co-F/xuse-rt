@@ -27,6 +27,7 @@ typedef struct {
     uint32_t foto_cada, foto_buf, foto_n, fotos, fotos_leidas;   /* anillo de foto_n fotos de TAM_FOTO bytes. todas: registrar tambien las demas tareas */
     uint32_t azar;                           /* estado de gancho_azar */
     uint32_t h_capas, h_vars;                /* lo ultimo que se volco */
+    uint32_t manual, pasos, entrada, previa, rueda, foto_ya;     /* a mano: corre 'pasos' cuadros con esa entrada y espera (guion.py) */
 } Ctl;
 #define C ((volatile Ctl *)CTL)
 
@@ -136,7 +137,15 @@ void gancho_cuadro(void) {
     if (!C->buf) C->buf = GlobalAlloc(0x40, C->tam * sizeof(Reg));
     while (C->parar) { C->parado = 1; Sleep(1); }
     if (C->foto_cada && C->escena == ~0u && !C->forzar && C->cuadro % C->foto_cada == 0) foto();   /* el cuadro que acaba de terminar */
+    while (C->manual && !C->pasos) { if (C->foto_ya) { foto(); C->foto_ya = 0; } C->parado = 1; Sleep(1); }
     C->parado = 0; C->cuadro++;
+    if (C->manual) {
+        uint32_t v = C->entrada, antes = C->previa; C->pasos--; C->previa = v;
+        U32(0x520574) = antes & ~v; U32(0x520570) = v & ~antes; U32(0x52056c) = v;
+        U8(0x51e7a4) = (v & 3) || (!(v & 0xfffefffc) && (U32(0x51fe5c) != C->x || U32(0x51fe60) != C->y));     /* 0x406f30: se movio el mouse */
+        U32(0x51fe5c) = C->x; U32(0x51fe60) = C->y; U32(0x51fbd0) = C->rueda; C->rueda = 0;
+        return;
+    }
     if (C->clic) {
         uint32_t v = C->cuadro % C->clic == 0 ? C->tecla : 0, antes = U32(0x52056c);
         U32(0x520574) = antes & ~v; U32(0x520570) = v & ~antes; U32(0x52056c) = v;      /* soltada, flanco, apretada */

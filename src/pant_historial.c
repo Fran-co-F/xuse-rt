@@ -93,17 +93,11 @@ const HistLinea *historial_linea(const Historial *h, uint32_t idx) {
     return &h->lineas[(h->inicio + idx) % HIST_MAX_LINEAS];
 }
 
-void historial_separar(Historial *h) {
-    if (!h || h->cuenta == 0) return;
-    const HistLinea *ult = historial_linea(h, h->cuenta - 1u);
-    if (ult && ult->len == 0) return; /* no apilar separadores repetidos */
-    empujar_linea(h, NULL, 0, 0, 0, false);
-}
-
 /* 0x420f10: decodifica RegTexto (XOR 0x53), parte a 0x48 bytes cuidando lead bytes CP932 */
 void historial_agregar(Historial *h, const RegTexto *r, uint32_t voz_raw) {
     if (!h || !r || !r->cadenas || r->n == 0) return;
     if (h->prox_bloque == 0) h->prox_bloque = 1;
+    if (h->cuenta) empujar_linea(h, NULL, 0, 0, 0, false);      /* 0x421250: un renglon vacio antes de cada texto */
     uint16_t blq = h->prox_bloque++;
     size_t o = 0;
     uint8_t dec[1024];
@@ -310,17 +304,14 @@ static void refrescar_cache(PantHistorial *ph, UiComun *u) {
         texto_soltar(&ph->vis[i]);
         const HistLinea *l = historial_linea(ph->hist, (uint32_t)(ph->top + i));
         if (!l || l->len == 0) continue;
-        texto_iniciar(&ph->vis[i], u->fuente, 0x2d0, 0x23, 2, 2);
+        texto_iniciar(&ph->vis[i], u->fuente, 0x2d0, 0x23, 0, 0);
         uint32_t col = 0xffffffu; /* COLORREF 0x00BBGGRR */
         if (ph->hover_bloque > 0 && l->bloque == (uint16_t)ph->hover_bloque && l->voz > 0)
             col = 0xffff80u; /* 0x420300: RGB 0x80ffff (cian) al pasar sobre linea con voz */
-        else if (l->es_nombre)
-            col = 0xa0e8ffu; /* RGB 0xffe8a0 */
         LetraEstilo est = { .color = col, .banderas = u->sombra ? LETRA_SOMBRA : 0u,
                             .calidad = u->calidad, .sombra_x = 2, .sombra_y = 2,
-                            .sombra_color = 0, .sombra_alfa = 200,
-                            .borde_x = 1, .borde_y = 1, .borde_color = 0, .borde_alfa = 256 };
-        texto_agregar(&ph->vis[i], l->texto, l->len, 0, 20, l->es_nombre ? 600 : 400, &est, 0);
+                            .sombra_color = 0, .sombra_alfa = 256 };
+        texto_agregar(&ph->vis[i], l->texto, l->len, 0, 20, 400, &est, 0);
         texto_armar(&ph->vis[i]);
     }
 }
@@ -337,15 +328,15 @@ void pant_historial_dibujar(PantHistorial *ph, UiComun *u, Superficie *dst) {
         rellenar(dst, SB_X, SB_TRK_Y0, SB_W, SB_TRK_H, 0xff1e2636u);
     }
 
-    /* 0x41fd90: barra de desplazamiento (arriba=celda 3, pulgar=celda 2, abajo=celda 4) */
+    /* 0x41fd90: barra de desplazamiento (arriba=celda 4, pulgar=celda 2, abajo=celda 3) */
     int ty = 0, th = 0;
     calc_thumb(ph, &ty, &th);
     if (ph->cel[3].px && ph->cel[4].px && ph->cel[2].px) {
-        blitear_recorte(dst, &ph->cel[3], SB_X, SB_UP_Y + 1, ph->btn_arriba_st * 10, 0, 10, 11, 256);
-        blitear_recorte(dst, &ph->cel[4], SB_X, SB_DN_Y,     ph->btn_abajo_st * 10,  0, 10, 11, 256);
+        blitear_recorte(dst, &ph->cel[4], SB_X, SB_UP_Y,     ph->btn_arriba_st * 10, 0, 10, 11, 256);
         int body_h = th > 2 ? th - 2 : 1;
         blitear_recorte(dst, &ph->cel[2], SB_X, ty, ph->thumb_st * 10, 0, 10, body_h, 256);
         blitear_recorte(dst, &ph->cel[2], SB_X, ty + th - 2, ph->thumb_st * 10, 0x205, 10, 4, 256);
+        blitear_recorte(dst, &ph->cel[3], SB_X, SB_DN_Y + 1, ph->btn_abajo_st * 10,  0, 10, 11, 256);
     } else {
         rellenar(dst, SB_X, SB_UP_Y, SB_W, SB_UP_H, ph->btn_arriba_st ? 0xff7aa0d0u : 0xff465870u);
         rellenar(dst, SB_X, SB_DN_Y, SB_W, SB_DN_H, ph->btn_abajo_st  ? 0xff7aa0d0u : 0xff465870u);
@@ -366,11 +357,6 @@ void pant_historial_dibujar(PantHistorial *ph, UiComun *u, Superficie *dst) {
     for (int i = 0; i < HIST_VISIBLES; i++) {
         const HistLinea *l = ph->hist ? historial_linea(ph->hist, (uint32_t)(ph->top + i)) : NULL;
         if (!l || l->len == 0) continue;
-        if (l->voz > 0) {
-            /* indicador discreto de linea con voz a la izquierda */
-            rellenar(dst, ROW_X - 16, ROW_Y0 + i * ROW_STEP + 6, 8, 8,
-                     ph->hover_bloque == (int)l->bloque ? 0xff80ffffu : 0xff60a8d8u);
-        }
         if (ph->vis[i].n_chars > 0)
             texto_dibujar(&ph->vis[i], dst, ROW_X, ROW_Y0 + i * ROW_STEP, 256, NULL);
     }

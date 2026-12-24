@@ -26,20 +26,20 @@ SINK = 'xuse_og_nulo_' + os.path.basename(O).replace('-', '_')
 HUECO, FIN = 0x4f6320, 0x4f7000
 CTL = 0x566f00          # final de .data (bss); se verifica que este en cero antes de usarlo
 AZAR = 0x445497, 0x4195ec   # llamadas a rand() que se reemplazan: MeltDown y ruido
-CAMPOS = 'activo buf tam escritos cuadro dt clic escena tarea_guion forzar parar parado leidos todas tecla x y offset foto_cada foto_buf foto_n fotos fotos_leidas azar h_capas h_vars'.split()
+CAMPOS = 'activo buf tam escritos cuadro dt clic escena tarea_guion forzar parar parado leidos todas tecla x y offset foto_cada foto_buf foto_n fotos fotos_leidas azar h_capas h_vars manual pasos entrada previa rueda foto_ya'.split()
 REG = struct.Struct('<16I')
 NOMBRES = 'cuadro tarea accion ret sig sig2 escena pc escena2 pc2 flags flanco n_pila transicion texto extra'.split()
 
 class Original:
-    def __init__(self, log=os.devnull): self.log = log
+    def __init__(self, log=None): self.log = log or os.environ.get('XUSE_OG_LOG', os.devnull)
 
     def __enter__(self):
         assert os.path.isdir(DOCS) and os.path.realpath(DOCS).startswith(os.path.realpath(O) + '/'), 'Documents no esta aislado'
-        shutil.rmtree(SAVES, ignore_errors=True)
+        shutil.rmtree(SAVES, ignore_errors=True); os.makedirs(f'{SAVES}/最果てのイマ COMPLETE/Savedata')     # la crea el instalador; sin ella no guarda
         env = {k: v for k, v in os.environ.items() if k not in ('DISPLAY', 'WAYLAND_DISPLAY')}
         self._mod = subprocess.run(['pactl', 'load-module', 'module-null-sink', f'sink_name={SINK}'], capture_output=True, text=True).stdout.strip()
         env.update(WINEPREFIX=PFX, LANG='ja_JP.UTF-8', LC_ALL='ja_JP.UTF-8', TZ='Asia/Tokyo', PULSE_SINK=SINK, PIPEWIRE_NODE=SINK,
-                   WINEDLLOVERRIDES='winebus.sys=d;winemenubuilder.exe=d', WINEDEBUG='-all')
+                   WINEDLLOVERRIDES='winebus.sys=d;winemenubuilder.exe=d', WINEDEBUG=os.environ.get('XUSE_WINEDEBUG', '-all'))
         self.p = subprocess.Popen(['gamescope', '--backend', 'headless', '-W', '1280', '-H', '960', '-w', '1280', '-h', '960', '-r', '60', '--', 'wine', EXE],
                                   cwd=os.path.dirname(EXE), env=env, stdout=open(self.log, 'w'), stderr=subprocess.STDOUT, start_new_session=True)
         try:
@@ -124,6 +124,7 @@ class Original:
         self.wr(0x4bb8c0, jmp(0x4bb8c0, s['gancho_reloj']))
         self.wr(0x406fd3, jmp(0x406fd3, s['entrada_cuadro'], 0xe8))
         self.wr(0x40932f, jmp(0x40932f, s['entrada_tarea']) + b'\x90')
+        self.wr(0x46b840, b'\xb0\x01\xc2\x04\x00')            # el comentario de la partida es un cuadro de Windows: acepta sin preguntar
         for d in AZAR: self.wr(d, jmp(d, s['gancho_azar'], 0xe8) + b'\x90')
         os.kill(self.pid, signal.SIGCONT)
         if rapido:
@@ -158,3 +159,19 @@ class Original:
     def empezar(self, escena, clic, instr=0):
         """partida nueva directamente en una escena, como 0x46eb40 pero con otro numero"""
         self.leer(); self.ctl('offset', instr * 12); self.ctl('escena', escena); self.ctl('clic', clic); self.ctl('forzar', 1)
+    def a_mano(self, si=True): self.ctl('foto_n', 2); self.ctl('manual', int(si))
+    def esperar(self, seg=30):
+        t0 = time.time()
+        while self.ctl('pasos') or not self.ctl('parado') or self.ctl('foto_ya'):
+            if time.time() - t0 > seg or not self.vivo(): raise RuntimeError(f'el juego no volvio (vivo {self.vivo()}, faltan {self.ctl("pasos")} cuadros)')
+            self.leer(); time.sleep(0.002)
+    def paso(self, n, entrada=0, x=400, y=120, rueda=0):
+        """n cuadros con esa entrada apretada; el flanco y la rueda van solo en el primero"""
+        self.mantener()
+        for c, v in dict(entrada=entrada, x=x, y=y, rueda=rueda, parado=0, pasos=n).items(): self.ctl(c, v)
+        self.esperar()
+    def foto(self):
+        """el cuadro compuesto, 800x600 XRGB"""
+        self.ctl('foto_ya', 1); self.esperar(); return self.leer_fotos()[-1][(8 + 64 * 32) * 4:][:800 * 600 * 4]
+    def leer_donde(self):
+        e = self.u32(0x51f868); return self.u32(e + 0x3c) if e else -1

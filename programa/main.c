@@ -2,6 +2,7 @@
  *   xuse-rt [opciones] CARPETA    (la que tiene HD/ y CD/; si falta, la variable JUEGO)
  *   --seguir          empieza en la partida guardada al salir     --datos DIR     donde van las partidas
  *   --escena N        empieza en esa escena (para pruebas)
+ *   --entrada GUION   corre un guion de tools/comparar/guion.py sin esperar y deja sus fotos en la carpeta --datos (titulo o escena segun la primera linea)
  *   --prueba N        N cuadros de 16 ms con clics y elecciones al azar (--semilla), sin esperar; solo imprime numeros
  *   --fuente ARCHIVO  msgothic.ttc, la fuente del original; se recuerda para la proxima vez */
 #include "../src/mezcla.h"
@@ -35,11 +36,10 @@ typedef struct {
     UiComun ui; UiPausa pausa; PantGuardar p_guardar; PantOpciones p_opciones; PantHistorial p_hist; PantTitulo p_titulo;
     bool en_titulo, volver_titulo;
     Historial hist;
-    void (*cb_texto_ev)(void *u, int ev);
     OpcionesJuego opc;
     int ultima_ranura, ultima_guardada;
     char cartel[64]; uint32_t cartel_ms;
-    bool prueba; long textos, voces_mal;
+    bool prueba, sin_titulo; long textos, voces_mal;
 } Programa;
 static Programa P;
 
@@ -60,11 +60,6 @@ static void s_texto(void *u, const RegTexto *t) {
     uint32_t voz = t->voz ? t->voz : (p->m.skip ? p->m.est.texto.voz : 0u);
     historial_agregar(&p->hist, t, voz);
     p->textos++; p->texto_bytes += (uint32_t)(t->tam > 4 * (size_t)t->n ? t->tam - 4 * (size_t)t->n : 0); p->auto_armado = false;
-}
-static void s_texto_ev(void *u, int ev) {
-    Programa *p = u;
-    if (p->cb_texto_ev) p->cb_texto_ev(&p->pant, ev);
-    if (ev == TX_EV_LIMPIAR) historial_separar(&p->hist);
 }
 static void s_completar(void *u) { Programa *p = u; ventana_cb_texto_completar(&p->pant.ven); p->auto_armado = true; p->auto_falta = 0; }
 /* con auto, el texto recien esta listo cuando paso la espera y callo la voz (0x4770bc: 50 ms por cada dos bytes mas 2500; 0x40aae0) */
@@ -149,7 +144,7 @@ static bool guardar_ranura(Programa *p, int ranura) {
     snprintf(meta.titulo, sizeof meta.titulo, "%s", tit);
     uint32_t *min_px = malloc(PARTIDA_MIN_W * PARTIDA_MIN_H * 4);
     uint32_t *prev_px = malloc(PARTIDA_PREV_W * PARTIDA_PREV_H * 4);
-    const Superficie *src = p->pausa.fondo.px ? &p->pausa.fondo : &p->pant.cuadro;
+    const Superficie *src = p->pausa.foto.px ? &p->pausa.foto : &p->pant.cuadro;
     if (min_px && src && src->px) {
         partida_miniatura_escalar(src, min_px, PARTIDA_MIN_W, PARTIDA_MIN_H);
         meta.con_min = true; meta.min_px = min_px;
@@ -177,9 +172,16 @@ static bool cargar_ranura(Programa *p, int ranura) {
     p->ultima_ranura = ranura;
     return true;
 }
+/* detiene el guion y deja el fondo de la pantalla que se abre; sobre el titulo no hay ventana que esconder */
+static void pausar(Programa *p, int pantalla) {
+    if (!p->pausa.pausado) ui_fondo_capturar(&p->pausa.foto, &p->pant.cuadro, 0);
+    ui_pausa_entrar(&p->pausa, pantalla, &p->pant.ven);
+    if (!p->en_titulo && pantalla != PANT_MENU) { p->m.dt = 0; pantalla_componer(&p->pant, &p->m); }
+    ui_pausa_fondo(&p->pausa, &p->pant.cuadro, pantalla != PANT_MENU && pantalla != PANT_OCULTAR);
+}
 static void abrir_guardar(Programa *p, bool modo_guardar) {
     if (p->m.modo_juego == 1) return; /* 0x4088e0 / 0x408950 */
-    ui_pausa_entrar(&p->pausa, modo_guardar ? PANT_GUARDAR : PANT_CARGAR, &p->pant.ven, &p->pant.cuadro, false);
+    pausar(p, modo_guardar ? PANT_GUARDAR : PANT_CARGAR);
     pant_guardar_abrir(&p->p_guardar, &p->ui, p->datos, modo_guardar, p->ultima_ranura, p->ultima_guardada);
     p->p_guardar.confirmar_sobrescribir = p->opc.confirmar_sobrescribir != 0;
     p->p_guardar.confirmar_cargar = p->opc.confirmar_cargar != 0;
@@ -187,13 +189,13 @@ static void abrir_guardar(Programa *p, bool modo_guardar) {
     p->p_guardar.mostrar_prev = p->opc.mostrar_prev != 0;
 }
 static void abrir_opciones(Programa *p) {
-    ui_pausa_entrar(&p->pausa, PANT_OPCIONES, &p->pant.ven, &p->pant.cuadro, true);
+    pausar(p, PANT_OPCIONES);
     pant_opciones_abrir(&p->p_opciones, &p->opc);
 }
 static void abrir_historial(Programa *p) {
     p->m.skip = p->m.autom = false;                              /* 0x476550 */
     if (mezcla_suena(&p->z, CANAL_VOZ)) mezcla_callar(&p->z, CANAL_VOZ, 0, 100); /* 0x420840 */
-    ui_pausa_entrar(&p->pausa, PANT_HISTORIAL, &p->pant.ven, &p->pant.cuadro, true);
+    pausar(p, PANT_HISTORIAL);
     pant_historial_abrir(&p->p_hist, &p->ui, &p->hist);
 }
 static void cerrar_modales(Programa *p) {
@@ -206,7 +208,7 @@ static void reiniciar_motor(Motor *m) {
     for (Tarea *t = m->tareas; t; t = t->sig) if (t != m->guion && t != m->t_capas) tarea_matar(t);
     for (Tarea **t = &m->tareas; *t;) { Tarea *q = *t; if (q->banderas & T_VIVA) { t = &q->sig; continue; } *t = q->sig; free(q->datos); free(q); }
     memset(&m->est, 0, sizeof m->est);
-    m->est.escena = -1; m->est.fuente_tam = 100; m->est.fuente_color1 = 0xffffffu;
+    m->est.escena = m->esc.id; m->est.fuente_tam = 100;                /* escena_cargar no lo pone si la escena ya estaba cargada */ m->est.fuente_color1 = 0xffffffu;
     m->est.texto.win_x = 67; m->est.texto.win_y = 50;
     for (int i = 0; i < N_CAPAS; i++) m->est.capas[i].preset = -1;
     memset(m->vars_local, 0, sizeof m->vars_local);
@@ -351,7 +353,13 @@ static int cuadro(Programa *p, uint32_t dt) {
                         mezcla_paso(&p->z, dt); m->dt = 0; pantalla_componer(&p->pant, m);
                         return R_CUADRO;
                     } else { cartel(p, "Partida danada"); pant_guardar_refrescar(&p->p_guardar, &p->ui, ranura, false); }
-                } else if (acc == PG_BORRAR && ranura >= 0) {
+                } else if (acc == PG_NUEVA) {
+                    cerrar_modales(p);
+                    if (!empezar_desde_titulo(p)) return R_ERROR;
+                } else if (acc == PG_NUEVA) {
+                cerrar_modales(p);
+                if (!empezar_desde_titulo(p)) return R_ERROR;
+            } else if (acc == PG_BORRAR && ranura >= 0) {
                     char r[600]; pant_guardar_ruta(p->datos, ranura, r, sizeof r); remove(r);
                     pant_guardar_refrescar(&p->p_guardar, &p->ui, ranura, false);
                 }
@@ -455,6 +463,9 @@ static int cuadro(Programa *p, uint32_t dt) {
             } else if (acc == PG_CARGAR && ranura >= 0) {
                 if (cargar_ranura(p, ranura)) pant_guardar_cerrar(&p->p_guardar);
                 else { cartel(p, "Partida danada"); pant_guardar_refrescar(&p->p_guardar, &p->ui, ranura, false); }
+            } else if (acc == PG_NUEVA) {
+                cerrar_modales(p);
+                if (!empezar_desde_titulo(p)) return R_ERROR;
             } else if (acc == PG_BORRAR && ranura >= 0) {
                 char r[600]; pant_guardar_ruta(p->datos, ranura, r, sizeof r);
                 remove(r);
@@ -487,13 +498,13 @@ static int cuadro(Programa *p, uint32_t dt) {
                 abrir_historial(p);
             } else if (acc == MENU_OCULTAR) {
                 ui_pausa_salir(&p->pausa, &p->pant.ven);
-                ui_pausa_entrar(&p->pausa, PANT_OCULTAR, &p->pant.ven, &p->pant.cuadro, false);
+                pausar(p, PANT_OCULTAR);
             } else if (acc == MENU_SALIR) {
                 p->pausa.sino_accion = MENU_SALIR;
-                ui_sino_abrir(&p->pausa.sino, &p->ui, "Salir del juego?", "Si", "No", true);
+                ui_sino_abrir(&p->pausa.sino, &p->ui, JP_TERMINAR, JP_SI, JP_NO, true);
             } else if (acc == MENU_TITULO) {
                 p->pausa.sino_accion = MENU_TITULO;
-                ui_sino_abrir(&p->pausa.sino, &p->ui, "Volver al titulo?", "Si", "No", true);
+                ui_sino_abrir(&p->pausa.sino, &p->ui, JP_AL_TITULO, JP_SI, JP_NO, true);
             } else if (acc != MENU_NADA) {
                 ui_pausa_salir(&p->pausa, &p->pant.ven);
             }
@@ -506,9 +517,9 @@ static int cuadro(Programa *p, uint32_t dt) {
     /* 0x4a5230 / 0x498160 / 0x49bab0: barras antes que el guion; un clic en una barra no avanza el texto */
     if (p->pant.ven.visible && !m->trans && !p->pant.ven.sel.activa) {
         uint32_t niv = 0;
-        int acc = ventana_barras_paso(&p->pant.ven, m, &niv);
+        int acc = ventana_barras_paso(&p->pant.ven, m, &niv); p->opc.barras_fijas = p->pant.ven.barras_fijas;
         if (acc == BARRA_OCULTAR && !m->skip && !m->autom) {
-            ui_pausa_entrar(&p->pausa, PANT_OCULTAR, &p->pant.ven, &p->pant.cuadro, false);
+            pausar(p, PANT_OCULTAR);
             mezcla_paso(&p->z, dt); m->dt = 0; pantalla_componer(&p->pant, m); return R_CUADRO;
         }
         if ((acc == BARRA_GUARDAR || acc == BARRA_CARGAR) && m->modo_juego != 1) {
@@ -519,9 +530,9 @@ static int cuadro(Programa *p, uint32_t dt) {
             abrir_historial(p);
             mezcla_paso(&p->z, dt); componer_modal(p); return R_CUADRO;
         }
-        if (acc == BARRA_SUB_ATRAS_POP && m->sub_prof > 0) {
-            subescena_ir(m, m->guion, m->sub_prof - 1, true);
-            mezcla_paso(&p->z, dt); pantalla_componer(&p->pant, m); return R_CUADRO;
+        if (acc == BARRA_OPCIONES) {
+            abrir_opciones(p);
+            mezcla_paso(&p->z, dt); componer_modal(p); return R_CUADRO;
         }
         if (acc == BARRA_SUB_ATRAS && m->sub_prof > 0) {
             subescena_ir(m, m->guion, m->sub_prof - 1, false);
@@ -546,9 +557,9 @@ static int cuadro(Programa *p, uint32_t dt) {
     }
     /* Disparadores de 0x477d90 cuando no hay skip ni auto ni transicion/seleccion */
     if (!m->skip && !m->autom && !m->trans && !p->pant.ven.sel.activa && en_espera_guion(m)) {
-        if ((p->flanco & 0x100000u) && m->sub_prof > 0) { /* tecla O: subir una subescena (0x467560) */
-            subescena_ir(m, m->guion, m->sub_prof - 1, true);
-            mezcla_paso(&p->z, dt); pantalla_componer(&p->pant, m); return R_CUADRO;
+        if (p->flanco & 0x100000u) { /* tecla O: opciones (0x4a3fd0) */
+            abrir_opciones(p);
+            mezcla_paso(&p->z, dt); componer_modal(p); return R_CUADRO;
         }
         if (p->flanco & 0x200000u && m->modo_juego != 1) { /* tecla X: guardar (0x4088e0) */
             abrir_guardar(p, true);
@@ -563,13 +574,13 @@ static int cuadro(Programa *p, uint32_t dt) {
             mezcla_paso(&p->z, dt); componer_modal(p); return R_CUADRO;
         }
         if (p->flanco & (E_ESC | E_CLIC_MED | 0x2000000u)) { /* 0x408860: ocultar ventana */
-            ui_pausa_entrar(&p->pausa, PANT_OCULTAR, &p->pant.ven, &p->pant.cuadro, false);
+            pausar(p, PANT_OCULTAR);
             mezcla_paso(&p->z, dt);
             m->dt = 0; pantalla_componer(&p->pant, m);
             return R_CUADRO;
         }
         if (p->flanco & (E_CLIC_DER | 0x2000u)) { /* 0x408830 -> 0x408130: menu contextual */
-            ui_pausa_entrar(&p->pausa, PANT_MENU, &p->pant.ven, &p->pant.cuadro, true);
+            pausar(p, PANT_MENU);
             ui_menu_abrir(&p->pausa.menu, &p->ui, (int)p->mx, (int)p->my, m->modo_juego != 1, m->modo_juego != 1, true);
             mezcla_paso(&p->z, dt);
             componer_modal(p);
@@ -578,7 +589,7 @@ static int cuadro(Programa *p, uint32_t dt) {
     }
     sacar_foto(p); bool skip = m->skip, autom = m->autom;
     int r = tareas_cuadro(m);
-    if (r == R_SALIR && p->volver_titulo && !p->prueba) {
+    if (r == R_SALIR && p->volver_titulo && !p->sin_titulo) {
         entrar_titulo(p);
         mezcla_paso(&p->z, dt);
         return R_CUADRO;
@@ -621,16 +632,16 @@ static int probar(Programa *p, long n, uint32_t semilla) {
             uint32_t modo = dado(&semilla, 7);
             pausas++;
             if (modo == 0) {
-                ui_pausa_entrar(&p->pausa, PANT_OCULTAR, v, &p->pant.cuadro, false);
+                pausar(p, PANT_OCULTAR);
                 p->flanco = p->input = 0; cuadro(p, MS_CUADRO);
                 p->flanco = p->input = E_ESC; cuadro(p, MS_CUADRO);
             } else if (modo == 1) {
-                ui_pausa_entrar(&p->pausa, PANT_MENU, v, &p->pant.cuadro, true);
+                pausar(p, PANT_MENU);
                 ui_menu_abrir(&p->pausa.menu, &p->ui, 200, 200, true, true, true);
                 p->flanco = p->input = 0; cuadro(p, MS_CUADRO);
                 p->flanco = p->input = E_ESC; cuadro(p, MS_CUADRO);
             } else if (modo == 2) {
-                ui_pausa_entrar(&p->pausa, PANT_MENU, v, &p->pant.cuadro, true);
+                pausar(p, PANT_MENU);
                 p->pausa.sino_accion = MENU_TITULO;
                 ui_sino_abrir(&p->pausa.sino, &p->ui, "Volver?", "Si", "No", true);
                 p->flanco = p->input = 0; cuadro(p, MS_CUADRO);
@@ -673,15 +684,36 @@ static int probar(Programa *p, long n, uint32_t semilla) {
     return r == R_ERROR || p->m.paginas_mal || distintos || mal_carga || mal_pausa || p->voces_mal;
 }
 
+/* el mismo guion de entrada que guion.py le da al original: CUADROS ENTRADA X Y RUEDA [FOTO]; la primera linea dice donde arranca */
+static int guion_entrada(Programa *p, const char *ruta) {
+    FILE *f = fopen(ruta, "r"); char l[200]; if (!f) return 1;
+    uint32_t antes = 0; int r = R_CUADRO; bool primera = true;
+    while (r == R_CUADRO && fgets(l, sizeof l, f)) {
+        long n; unsigned e; int x, y, rueda, esc; char nom[60] = "", c[700]; char *q = strchr(l, '#'); if (q) *q = 0;
+        if (primera) { if (sscanf(l, " escena %d", &esc) == 1) { if (!motor_empezar(&p->m, esc)) { r = R_ERROR; break; } primera = false; } else if (strstr(l, "titulo")) { entrar_titulo(p); primera = false; } continue; }
+        if (sscanf(l, "%ld %x %d %d %d %59s", &n, &e, &x, &y, &rueda, nom) < 5) continue;
+        for (long i = 0; i < n && r == R_CUADRO; i++) {
+            static float a[MS_CUADRO * 45 * 2]; p->input = e; p->flanco = e & ~antes; antes = e; p->mx = (float)x; p->my = (float)y; p->rueda = i ? 0 : rueda;
+            r = cuadro(p, MS_CUADRO); mezcla_sacar(&p->z, a, sizeof a / 8);
+        }
+        if (nom[0]) { snprintf(c, sizeof c, "%.500s%s.xrgb", p->datos, nom); SDL_SaveFile(c, p->pant.cuadro.px, (size_t)PANT_W * PANT_H * 4); }
+        const Ventana *v = &p->pant.ven;
+        for (int i = 0; nom[0] && v->visible && i < (int)v->cuerpo.n_enlaces; i++)       /* donde apretar para seguirlos */
+            printf("%s: enlace en %d,%d\n", nom, v->win_x + 28 + (v->cuerpo.enlaces[i].rx0 + v->cuerpo.enlaces[i].rx1) / 2, v->win_y + 21 + (v->cuerpo.enlaces[i].ry0 + v->cuerpo.enlaces[i].ry1) / 2);
+    }
+    fclose(f); printf("%s: termino con %d en %d:%u\n", ruta, r, p->m.esc.id, p->m.pc); return r == R_ERROR;
+}
+
 static int fallo(const char *que, const char *detalle) { fprintf(stderr, "xuse-rt: %s %s\n", que, detalle); if (!P.prueba) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "xuse-rt", que, P.ven); return 1; }
 int main(int argc, char **argv) {
-    Programa *p = &P; const char *juego = getenv("JUEGO"), *fuente = getenv("XUSE_FUENTE"); bool seguir = false, con_escena = false; long prueba = 0; int escena = 0; uint32_t semilla = 1;
+    Programa *p = &P; const char *juego = getenv("JUEGO"), *fuente = getenv("XUSE_FUENTE"), *entrada = NULL; bool seguir = false, con_escena = false; long prueba = 0; int escena = 0; uint32_t semilla = 1;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--seguir")) seguir = true;
         else if (!strcmp(argv[i], "--fuente") && i + 1 < argc) fuente = argv[++i];
         else if (!strcmp(argv[i], "--datos") && i + 1 < argc) snprintf(p->datos, sizeof p->datos, "%s/", argv[++i]);
         else if (!strcmp(argv[i], "--prueba") && i + 1 < argc) { prueba = atol(argv[++i]); p->prueba = true; }
         else if (!strcmp(argv[i], "--escena") && i + 1 < argc) { escena = atoi(argv[++i]); con_escena = true; }
+        else if (!strcmp(argv[i], "--entrada") && i + 1 < argc) { entrada = argv[++i]; prueba = 1; p->prueba = true; }
         else if (!strcmp(argv[i], "--semilla") && i + 1 < argc) semilla = (uint32_t)atoi(argv[++i]);
         else if (argv[i][0] == '-') { fprintf(stderr, "uso: xuse-rt [--seguir] [--datos DIR] [--fuente msgothic.ttc] [--escena N] [--prueba N [--semilla N]] CARPETA\n"); return 2; }
         else juego = argv[i];
@@ -697,7 +729,7 @@ int main(int argc, char **argv) {
     if (!(p->tex = SDL_CreateTexture(p->ren, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, PANT_W, PANT_H))) return fallo("No se pudo crear la textura.", SDL_GetError());
 
     Salida s = { .sonar = s_sonar, .callar = s_callar, .suena = s_suena, .creditos_abrir = s_creditos, .video_abrir = s_video, .pantalla_activa = s_activa, .pantalla_titulo = s_titulo, .pantalla_extra = s_extra };
-    pantalla_conectar(&p->pant, &s); p->cb_texto_ev = s.texto_evento; s.u = p; s.texto = s_texto; s.texto_listo = s_listo; s.texto_completar = s_completar; s.texto_evento = s_texto_ev;       /* pant es lo primero de Programa: el mismo puntero sirve para los dos */
+    pantalla_conectar(&p->pant, &s); s.u = p; s.texto = s_texto; s.texto_listo = s_listo; s.texto_completar = s_completar;       /* pant es lo primero de Programa: el mismo puntero sirve para los dos */
     if (!mezcla_abrir(&p->z, p->hd, cd) || !motor_abrir(&p->m, guion, &s)) return fallo("No se encontraron los datos del juego.", p->juego);
     p->m.cfg.rueda_avanza = p->m.cfg.voz_sigue = true;           /* 0x46d000 */
     if (!pantalla_abrir(&p->pant, p->hd, &p->m.azar) || !motor_empezar(&p->m, escena)) return fallo("No se pudo empezar.", "");
@@ -715,12 +747,14 @@ int main(int argc, char **argv) {
     opciones_aplicar(&p->opc, &p->m, &p->pant.ven, &p->z);
     if (seguir) { if (!cargar(p, "al_salir.xrt")) cartel(p, "No hay partida para seguir"); }
     else if (!prueba && !con_escena) entrar_titulo(p);
+    p->sin_titulo = prueba && !entrada;
     if (!prueba) {
         SDL_AudioSpec e = { SDL_AUDIO_F32, 2, MEZCLA_HZ }; p->z.traba = trabar; p->z.u = p;
         if ((p->audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &e, pedir_audio, p))) SDL_ResumeAudioStreamDevice(p->audio); else aviso("sin sonido: %s", SDL_GetError());
     }
     int res = 0, c = R_CUADRO;
-    if (prueba) res = probar(p, prueba, semilla);
+    if (entrada) res = guion_entrada(p, entrada);
+    else if (prueba) res = probar(p, prueba, semilla);
     else {
         uint64_t antes = SDL_GetTicks();
         while (c == R_CUADRO) {

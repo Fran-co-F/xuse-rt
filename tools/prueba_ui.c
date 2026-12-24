@@ -367,7 +367,7 @@ static void probar_sino_y_pausa(const char *hd, const char *fuente) {
 
     UiPausa pausa;
     ui_pausa_iniciar(&pausa);
-    ui_pausa_entrar(&pausa, PANT_OCULTAR, &pant.ven, &pant.cuadro, false);
+    ui_pausa_entrar(&pausa, PANT_OCULTAR, &pant.ven);
     VER(pausa.pausado && !pant.ven.visible && !pant.ven.wait_visible);
     pantalla_componer(&pant, m);
     if (hd || fuente_tiene_freetype(pant.ven.fuente))
@@ -433,6 +433,17 @@ static void probar_barras(const char *hd, const char *fuente) {
     VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_CONSUMIDO && !pant.ven.barras_fijas);
     m->mx = 315; m->my = 590; m->input = m->flanco = E_CLIC;
     VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_CONSUMIDO && pant.ven.barras_fijas);
+    /* Sin fijar, las tres se esconden cuando pasan los 6 s y vuelven en 100 ms al acercar el mouse (0x4a4ab0, 0x497ab0, 0x49b590) */
+    pant.ven.barras_fijas = false;
+    { Motor q = *m; q.mx = 400; q.my = 300; q.dt = 16;
+      for (int f = 0; f < 375 + 25; f++) ventana_cb_cuadro(&pant.ven, &q);
+      for (int i = 0; i < 3; i++) VER(pant.ven.escondida[i].quitado == 0x100);
+      q.mx = 600; q.my = 590;
+      for (int f = 0; f < 9; f++) ventana_cb_cuadro(&pant.ven, &q);
+      VER(pant.ven.escondida[0].quitado == 0 && pant.ven.escondida[1].quitado == 0x100);
+      pant.ven.barras_fijas = true;
+      for (int f = 0; f < 9; f++) ventana_cb_cuadro(&pant.ven, &q);
+      for (int i = 0; i < 3; i++) VER(pant.ven.escondida[i].quitado == 0); }
     /* ChapterBar clic */
     m->mx = 100; m->my = 12; m->input = m->flanco = E_CLIC;
     VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_CAPITULO);
@@ -482,9 +493,9 @@ static void probar_barras(const char *hd, const char *fuente) {
     for (int f = 0; f < 5; f++) { m->mx = -1; m->my = -1; m->input = m->flanco = 0; VER(tareas_cuadro(m) == R_CUADRO); }
     VER(pant.ven.visible && pant.ven.cuerpo.n_chars == 3);
 
-    /* Subir y descartar con SysTray boton 5 (700, 590) -> sub_prof=0, sub_tot=0 */
+    /* SysTray boton 5 (700, 590) abre las opciones; bajar descartando deja sub_prof=0, sub_tot=0 */
     m->mx = 700; m->my = 590; m->input = m->flanco = E_CLIC;
-    VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_SUB_ATRAS_POP);
+    VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_OPCIONES);
     VER(subescena_ir(m, m->guion, 0, true));
     VER(m->sub_prof == 0 && m->sub_tot == 0 && m->pc == 1);
 
@@ -517,7 +528,7 @@ static void probar_guardar(const char *hd, const char *fuente) {
     /* 1) Abrir pantalla de Guardar en pagina 0 */
     PantGuardar pg = { 0 };
     pant_guardar_abrir(&pg, &ui, dir, true, 0, -1);
-    VER(pg.activo && pg.modo_guardar && pg.pagina == 0 && pg.sel == 0);
+    VER(pg.activo && pg.modo_guardar && pg.pagina == 0 && pg.sel == -1 && !pg.btn_accion.habilitado);
     VER(pg.vis[0].estado == PARTIDA_VACIA);
     if (hd) VER(pg.graf_ok);
 
@@ -525,8 +536,14 @@ static void probar_guardar(const char *hd, const char *fuente) {
     VER(sup_crear(&s1, PANT_W, PANT_H, false) && sup_crear(&s2, PANT_W, PANT_H, false));
     pant_guardar_dibujar(&pg, &ui, &s1);
 
-    /* Clic en ranura 0 ya seleccionada -> vacia -> devuelve PG_GUARDAR directo (sin si/no, 0x46a430) */
+    /* Primer clic elige, Esc suelta y el siguiente Esc cierra (0x46a060) */
     int ran = -1;
+    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 100, 80, &ran) == PG_SIGUE && pg.sel == 0 && pg.btn_accion.habilitado);
+    VER(pant_guardar_paso(&pg, &ui, E_ESC, E_ESC, 0, 100, 80, &ran) == PG_SIGUE && pg.sel == -1);
+    VER(pant_guardar_paso(&pg, &ui, E_ESC, E_ESC, 0, 100, 80, &ran) == PG_CERRAR);
+    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 100, 80, &ran) == PG_SIGUE && pg.sel == 0);
+
+    /* Clic en ranura 0 ya seleccionada -> vacia -> devuelve PG_GUARDAR directo (sin si/no, 0x46a430) */
     VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 100, 80, &ran) == PG_GUARDAR && ran == 0);
     Bloque b = { 0 };
     VER(partida_tomar(m, NULL, &b));
@@ -546,6 +563,8 @@ static void probar_guardar(const char *hd, const char *fuente) {
 
     pant_guardar_refrescar(&pg, &ui, 0, true);
     VER(pg.vis[0].estado == PARTIDA_OK && pg.vis[0].meta.anio == 2026 && pg.vis[0].meta.con_min);
+    VER(pg.sel == -1 && !pg.prev_ok);                       /* al guardar se suelta la seleccion */
+    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 100, 80, &ran) == PG_SIGUE && pg.sel == 0);
     VER(pg.prev_ok && pg.prev_ranura == 0 && (pg.prev_px[0] & 0xffffffu) == 0x204080u);
     pant_guardar_dibujar(&pg, &ui, &s2);
     VER(memcmp(s1.px, s2.px, (size_t)PANT_W * PANT_H * 4) != 0);
@@ -702,6 +721,19 @@ static void empujar_reg_xor53(Historial *h, const char *nom, const char *txt, ui
     historial_agregar(h, &r, voz);
 }
 
+/* 0x426da0: pantalla, con s = 0x80, d = 0x40 y peso entero da ~(~s * ~d >> 8) = 0xa1; con medio peso queda a mitad de camino */
+static void probar_pantalla_mz(void) {
+    Superficie s = { 0 }, d = { 0 };
+    VER(sup_crear(&s, 1, 1, false) && sup_crear(&d, 1, 1, false));
+    s.px[0] = 0xff808080u; d.px[0] = 0xff404040u;
+    sup_mezclar(&d, 0, 0, &s, 0x100, MZ_PANTALLA, NULL);
+    VER((d.px[0] & 0xffffffu) == 0xa1a1a1u);
+    d.px[0] = 0xff404040u;
+    sup_mezclar(&d, 0, 0, &s, 0x80, MZ_PANTALLA, NULL);
+    VER((d.px[0] & 0xffffffu) == 0x707070u);
+    sup_soltar(&s); sup_soltar(&d);
+}
+
 static void probar_historial(const char *hd, const char *fuente) {
     Instr ins[2] = { { 0x05, 0, 10, 1 }, { 0x9f, 0, 0, 2 } };
     Pantalla pant = { 0 };
@@ -711,7 +743,7 @@ static void probar_historial(const char *hd, const char *fuente) {
     Superficie s1 = { 0 }, s2 = { 0 };
     VER(sup_crear(&s1, PANT_W, PANT_H, false) && sup_crear(&s2, PANT_W, PANT_H, false));
 
-    /* 1) Tope exacto de 500 lineas (0x4213d0): empujar 520 lineas deja exactamente 500 y descarta las 20 mas viejas */
+    /* 1) Tope exacto de 500 lineas (0x4213d0): 520 textos con su renglon vacio en medio dejan las 500 lineas mas nuevas */
     Historial *h = calloc(1, sizeof *h);
     VER(h != NULL);
     historial_limpiar(h);
@@ -721,42 +753,42 @@ static void probar_historial(const char *hd, const char *fuente) {
         empujar_reg_xor53(h, NULL, tmp, 0);
     }
     VER(h->cuenta == HIST_MAX_LINEAS);
-    VER(strcmp((const char *)historial_linea(h, 0)->texto, "L020") == 0);
+    VER(historial_linea(h, 0)->texto[0] == 0 && strcmp((const char *)historial_linea(h, 1)->texto, "L270") == 0);
     VER(strcmp((const char *)historial_linea(h, 499)->texto, "L519") == 0);
 
-    /* 2) Limpiar al cargar partida (0x420ec0) y agregar 25 lineas con nombre y voz */
+    /* 2) Limpiar al cargar partida (0x420ec0) y agregar 11 textos con nombre y voz */
     historial_limpiar(h);
     VER(h->cuenta == 0);
-    for (int i = 0; i < 20; i++) {
+    for (int i = 0; i < 11; i++) {
         char tmp[32];
         snprintf(tmp, sizeof tmp, "Linea %02d", i);
-        empujar_reg_xor53(h, i == 19 ? "Hablante" : NULL, tmp, i == 19 ? 100042u : 0u);
+        empujar_reg_xor53(h, i == 10 ? "Hablante" : NULL, tmp, i == 10 ? 100042u : 0u);
     }
-    /* 19 lineas + 2 (nombre + dialogo de la 19) = 21 lineas */
-    VER(h->cuenta == 21);
-    VER(historial_linea(h, 19)->es_nombre && historial_linea(h, 19)->voz == 100042u);
-    VER(historial_linea(h, 20)->voz == 100042u && historial_linea(h, 20)->bloque == historial_linea(h, 19)->bloque);
+    /* 10 textos + 2 (nombre y dialogo del ultimo) + 10 renglones vacios = 22 lineas */
+    VER(h->cuenta == 22);
+    VER(historial_linea(h, 20)->es_nombre && historial_linea(h, 20)->voz == 100042u);
+    VER(historial_linea(h, 21)->voz == 100042u && historial_linea(h, 21)->bloque == historial_linea(h, 20)->bloque);
 
-    /* 3) Abrir pantalla: arranca al final (top = 21 - 15 = 6) */
+    /* 3) Abrir pantalla: arranca al final (top = 22 - 15 = 7) */
     PantHistorial ph = { 0 };
     pant_historial_abrir(&ph, &ui, h);
-    VER(ph.activo && ph.top == 6);
+    VER(ph.activo && ph.top == 7);
     if (hd) VER(ph.graf_ok);
     pant_historial_dibujar(&ph, &ui, &s1);
 
     /* Rueda arriba sube 2 lineas; rueda abajo baja 2; rueda abajo en el fondo cierra (0x41f8e0) */
     uint32_t voz = 0;
-    VER(pant_historial_paso(&ph, 0, 0, 2, -1, -1, &voz) == PH_SIGUE && ph.top == 4);
+    VER(pant_historial_paso(&ph, 0, 0, 2, -1, -1, &voz) == PH_SIGUE && ph.top == 5);
     pant_historial_dibujar(&ph, &ui, &s2);
     VER(memcmp(s1.px, s2.px, (size_t)PANT_W * PANT_H * 4) != 0);
-    VER(pant_historial_paso(&ph, 0, 0, -2, -1, -1, &voz) == PH_SIGUE && ph.top == 6);
+    VER(pant_historial_paso(&ph, 0, 0, -2, -1, -1, &voz) == PH_SIGUE && ph.top == 7);
     VER(pant_historial_paso(&ph, 0, 0, -1, -1, -1, &voz) == PH_CERRAR);
 
     /* 4) Teclas Home / End / Arriba / Abajo y flechas de barra de desplazamiento */
     VER(pant_historial_paso(&ph, 0, 0x400u, 0, -1, -1, &voz) == PH_SIGUE && ph.top == 0); /* Home */
-    VER(pant_historial_paso(&ph, 0, 0x800u, 0, -1, -1, &voz) == PH_SIGUE && ph.top == 6); /* End */
-    VER(pant_historial_paso(&ph, E_CLIC, E_CLIC, 0, 795, 35, &voz) == PH_SIGUE && ph.top == 5); /* flecha arriba */
-    VER(pant_historial_paso(&ph, E_CLIC, E_CLIC, 0, 795, 562, &voz) == PH_SIGUE && ph.top == 6); /* flecha abajo */
+    VER(pant_historial_paso(&ph, 0, 0x800u, 0, -1, -1, &voz) == PH_SIGUE && ph.top == 7); /* End */
+    VER(pant_historial_paso(&ph, E_CLIC, E_CLIC, 0, 795, 35, &voz) == PH_SIGUE && ph.top == 6); /* flecha arriba */
+    VER(pant_historial_paso(&ph, E_CLIC, E_CLIC, 0, 795, 562, &voz) == PH_SIGUE && ph.top == 7); /* flecha abajo */
 
     /* 5) Arrastre del pulgar de la barra de desplazamiento hacia arriba -> top llega a 0 */
     VER(pant_historial_paso(&ph, E_CLIC, E_CLIC, 0, 795, 500, &voz) == PH_SIGUE && ph.arrastrando);
@@ -764,7 +796,7 @@ static void probar_historial(const char *hd, const char *fuente) {
     VER(pant_historial_paso(&ph, 0, 0, 0, 795, 50, &voz) == PH_SIGUE && !ph.arrastrando);
 
     /* 6) Volver al fondo y hacer clic en la ultima fila (fila 14, y = 34 + 14*35 + 10 = 534) -> reproduce voz 100042 */
-    VER(pant_historial_paso(&ph, 0, 0x800u, 0, -1, -1, &voz) == PH_SIGUE && ph.top == 6);
+    VER(pant_historial_paso(&ph, 0, 0x800u, 0, -1, -1, &voz) == PH_SIGUE && ph.top == 7);
     VER(pant_historial_paso(&ph, 0, 0, 0, 120, 534, &voz) == PH_SIGUE && ph.hover_fila == 14 && ph.hover_con_voz);
     pant_historial_dibujar(&ph, &ui, &s2);
     VER(pant_historial_paso(&ph, E_CLIC, E_CLIC, 0, 120, 534, &voz) == PH_VOZ && voz == 100042u);
@@ -835,6 +867,7 @@ int main(int argc, char **argv) {
     probar_guardar(hd, fuente);
     probar_opciones(hd, fuente);
     probar_historial(hd, fuente);
+    probar_pantalla_mz();
     probar_titulo(hd, fuente);
     printf("prueba_ui OK (seleccion 0x62, hipervinculo 0x46->0x47, si/no, pausa, barras, guardar/cargar, opciones, historial y titulo; hd=%s)\n",
            hd ? "real" : "memoria");

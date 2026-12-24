@@ -91,7 +91,7 @@ static void dibujar_texto(UiComun *u, Superficie *dst, const char *s, int x, int
                           int tam, uint32_t col, int max_w, int max_h) {
     if (!u || !u->fuente || !s || !s[0]) return;
     TextoCampo tc = { 0 };
-    ui_texto_crear(&tc, u->fuente, s, tam, 600, col, u->sombra, u->calidad, max_w, max_h);
+    ui_texto_crear(&tc, u->fuente, 1, s, tam, 600, col, u->sombra, u->calidad, max_w, max_h);
     if (tc.n_chars > 0) texto_dibujar(&tc, dst, x, y, 256, NULL);
     texto_soltar(&tc);
 }
