@@ -161,6 +161,8 @@ bool poner_fuente(Programa *p, const char *f);
 void conmutar_pantalla(Programa *p);
 bool eventos(Programa *p);
 void mostrar(Programa *p);
+bool texto_nitido(void);                                  /* las letras se dibujan a la resolucion de la ventana, sin el filtro (letras.h) */
+void texto_nitido_poner(Programa *p, bool si);            /* y lo guarda en xuse-rt.ini */
 void filtro_cambiar(Programa *p, int dir);                /* F8, o tres dedos */
 /* ---------- movil.c ---------- */
 void movil_abrir(Programa *p);                            /* con la ventana ya abierta */

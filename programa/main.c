@@ -7,11 +7,13 @@
  *   --fuente ARCHIVO  msgothic.ttc, la fuente del original; se recuerda para la proxima vez
  *   --texthooker PUERTO, --capturas N, --filtro NOMBRE, --shaders CARPETA    por esta vez, en lugar de lo que diga xuse-rt.ini (docs/texthooker.md)
  *   --mods CARPETA    los mods de esa carpeta y no los de siempre (docs/mods.md)     --mods-registro    que archivo se lee cada vez
- *   --probar-filtros ANCHOxALTO    dibuja sin ventana con cada filtro; solo imprime numeros */
+ *   --probar-filtros ANCHOxALTO    dibuja sin ventana con cada filtro; solo imprime numeros
+ *   --medir-texto ANCHOxALTO       con --prueba o --entrada: compara el texto aparte (letras.h) con el del cuadro; solo imprime numeros */
 #include "programa.h"
 #include "cartel.h"
 #include "ajustes.h"
 #include "ampliar.h"
+#include "letras.h"
 #include "mineria.h"
 #include "mods.h"
 #include "pruebas_mineria.h"
@@ -43,7 +45,7 @@ static const char *al_lado(void) {
     snprintf(r, sizeof r, "%.590s", b); snprintf(hd, sizeof hd, "%sHD/CDFiles", r); return SDL_GetPathInfo(hd, &i) && i.type == SDL_PATHTYPE_DIRECTORY ? r : NULL;
 }
 int main(int argc, char **argv) {
-    Programa *p = &P; const char *juego = getenv("JUEGO"), *fuente = getenv("XUSE_FUENTE"), *entrada = NULL; const char *filtro = NULL, *shaders = NULL, *mods = NULL; bool mods_reg = false; int puerto = -1, capturas = -1, fw = 0, fh = 0; bool seguir = false, con_escena = false, pro_f4 = false; long prueba = 0; int escena = 0; unsigned instr = 0; uint32_t semilla = 1;
+    Programa *p = &P; const char *juego = getenv("JUEGO"), *fuente = getenv("XUSE_FUENTE"), *entrada = NULL; const char *filtro = NULL, *shaders = NULL, *mods = NULL; bool mods_reg = false; int puerto = -1, capturas = -1, fw = 0, fh = 0; bool con_texto = false; bool seguir = false, con_escena = false, pro_f4 = false; long prueba = 0; int escena = 0; unsigned instr = 0; uint32_t semilla = 1;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--seguir")) seguir = true;
         else if (!strcmp(argv[i], "--fuente") && i + 1 < argc) fuente = argv[++i];
@@ -60,6 +62,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--mods") && i + 1 < argc) mods = argv[++i];
         else if (!strcmp(argv[i], "--mods-registro")) mods_reg = true;
         else if (!strcmp(argv[i], "--probar-filtros") && i + 1 < argc && sscanf(argv[i + 1], "%dx%d", &fw, &fh) == 2 && fw > 0 && fh > 0) { i++; prueba = 1; p->prueba = true; }
+        else if (!strcmp(argv[i], "--medir-texto") && i + 1 < argc && sscanf(argv[i + 1], "%dx%d", &fw, &fh) == 2 && fw > 0 && fh > 0) { i++; con_texto = true; p->prueba = true; if (!prueba) prueba = 1; }
         else if (argv[i][0] == '-') { fprintf(stderr, "uso: xuse-rt [--seguir] [--datos DIR] [--fuente msgothic.ttc] [--texthooker PUERTO] [--capturas N] [--filtro NOMBRE] [--shaders CARPETA] [--mods CARPETA] [--mods-registro] [--escena N] [--prueba N [--semilla N]] CARPETA\n"); return 2; }
         else juego = argv[i];
     }
@@ -78,6 +81,7 @@ int main(int argc, char **argv) {
     if (!(p->tex = SDL_CreateTexture(p->ren, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, PANT_W, PANT_H))) return fallo("No se pudo crear la textura.", SDL_GetError());
     char ini[600], f_ini[96], s_ini[500], s_datos[600], s_prog[600]; ruta_de(p, ini, "xuse-rt.ini"); ruta_de(p, s_datos, "shaders");
     if (!filtro) { ajuste(ini, "filtro", f_ini, sizeof f_ini); filtro = f_ini; }
+    letras_poner(ajuste_entero(ini, "texto_nitido", 0, 1, 1) != 0);
     if (!shaders) { ajuste(ini, "shaders", s_ini, sizeof s_ini); shaders = s_ini; }
     snprintf(s_prog, sizeof s_prog, "%.590sshaders", SDL_GetBasePath() ? SDL_GetBasePath() : "");
     ampliar_abrir(p->ren, filtro, (const char *const[]){ shaders, s_datos, s_prog }, 3);
@@ -118,7 +122,8 @@ int main(int argc, char **argv) {
     if (capturas < 0) capturas = ajuste_entero(ini, "capturas_historial", 0, MIN_CAPTURAS, 16);
     if (puerto && texthooker_abrir(puerto, capturas, &p->z, p->datos) && prueba) prueba_texthooker_empezar(p);
     int res = 0, c = R_CUADRO;
-    if (fw) res = probar_filtros(p);
+    if (con_texto) medir_texto_empezar();
+    if (fw && !con_texto) res = probar_filtros(p);
     else if (pro_f4) res = probar_fase4(p);
     else if (entrada) res = guion_entrada(p, entrada);
     else if (prueba) res = probar(p, prueba, semilla);
@@ -138,9 +143,10 @@ int main(int argc, char **argv) {
         else guardar_sistema(p);
     }
     if (prueba && texthooker_activo()) prueba_texthooker_terminar(p);
+    if (con_texto) res |= medir_texto_terminar();
     texthooker_cerrar(); movil_cerrar(p);
     if (p->audio) SDL_DestroyAudioStream(p->audio);
     mando_apagar(p); ui_sino_cerrar(&p->salir); p->z.traba = NULL; caphist_limpiar(&p->caphist); autopila_limpiar(&p->autopila); ui_fundido_soltar(&p->fundido); pant_creditos_cerrar(&p->p_creditos); pant_extra_cerrar(&p->p_extra); pant_capitulos_cerrar(&p->p_cap); ui_fundido_soltar(&p->cap.fun); cap_cartel_cerrar(&p->cap.cartel); cap_cartel_cerrar(&p->voz_cartel); pant_logo_cerrar(&p->p_logo); pant_entrada_cerrar(&p->p_entrada); pant_titulo_cerrar(&p->p_titulo); pant_historial_cerrar(&p->p_hist); pant_opciones_cerrar(&p->p_opciones); pant_guardar_cerrar(&p->p_guardar); ui_pausa_cerrar(&p->pausa); ui_comun_cerrar(&p->ui); exe_soltar(&p->exe); video_cerrar(&p->vid); mezcla_cerrar(&p->z); pantalla_cerrar(&p->pant); motor_cerrar(&p->m); bloque_soltar(&p->foto); bloque_soltar(&p->paso); bloque_soltar(&p->carga);
-    ampliar_cerrar(); if (p->tex_vid) SDL_DestroyTexture(p->tex_vid);
+    letras_olvidar(); ampliar_cerrar(); if (p->tex_vid) SDL_DestroyTexture(p->tex_vid);
     SDL_DestroyTexture(p->tex); SDL_DestroyRenderer(p->ren); SDL_DestroyWindow(p->ven); SDL_Quit(); return res;
 }

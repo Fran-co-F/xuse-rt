@@ -1,6 +1,7 @@
 /* pruebas.c - --prueba, --entrada y --probar-f4: el programa entero sin ventana. */
 #include "programa.h"
 #include "mineria.h"
+#include "pruebas_mineria.h"
 
 uint32_t suma(const Superficie *s) { uint32_t h = 2166136261u; for (int i = 0; i < s->w * s->h; i++) h = (h ^ (s->px[i] & 0xffffff)) * 16777619u; return h; }
 static int por_bucle(const void *a, const void *b) { return memcmp(a, b, sizeof(Bucle)); }
@@ -53,8 +54,8 @@ int probar(Programa *p, long n, uint32_t semilla) {
         if ((long)m->sub_prof > prof) prof = m->sub_prof;
         bool antes_vid = p->en_video; long cv = p->vid.cuadros; r = cuadro(p, MS_CUADRO); mineria_paso(p); enlaces += en_enlace && m->sub_prof == antes_prof + 1; vueltas += m->sub_prof < antes_prof; p->elegidas += antes_sel && !v->sel.activa; if (antes_vid && !p->en_video) { vistos++; cuadros_vid += cv; }
         if (r != R_CUADRO) break;
-        mostrar(p);
-        if (i % 50 == 0 && !p->en_video && !p->cartel_ms) {      /* lo que sale en la ventana es lo compuesto */
+        bool midio = medir_texto(p); if (!midio) mostrar(p);
+        if (i % 50 == 0 && !midio && !p->en_video && !p->cartel_ms) {      /* lo que sale en la ventana es lo compuesto */
             SDL_Surface *s = SDL_RenderReadPixels(p->ren, NULL), *c = s ? SDL_ConvertSurface(s, SDL_PIXELFORMAT_XRGB8888) : NULL; leidos++; bool mal = !c || c->w != PANT_W || c->h != PANT_H;
             for (int y = 0; !mal && y < PANT_H; y++) for (int x = 0; x < PANT_W; x++) if ((((uint32_t *)((uint8_t *)c->pixels + y * c->pitch))[x] ^ p->pant.cuadro.px[y * PANT_W + x]) & 0xffffff) { mal = true; break; }
             distintos += mal; SDL_DestroySurface(c); SDL_DestroySurface(s);
@@ -178,7 +179,7 @@ int guion_entrada(Programa *p, const char *ruta) {
         if (sscanf(l, "%ld %x %d %d %d %59s", &n, &e, &x, &y, &rueda, nom) < 5) continue;
         for (long i = 0; i < n && r == R_CUADRO; i++) {
             static float a[MS_CUADRO * 45 * 2]; p->input = e; p->flanco = e & ~antes; antes = e; p->mx = (float)x; p->my = (float)y; p->rueda = i ? 0 : rueda;
-            r = cuadro(p, MS_CUADRO); mineria_paso(p); mezcla_sacar(&p->z, a, sizeof a / 8); espia.cuadro++;
+            r = cuadro(p, MS_CUADRO); mineria_paso(p); medir_texto(p); mezcla_sacar(&p->z, a, sizeof a / 8); espia.cuadro++;
         }
         if (nom[0]) { snprintf(c, sizeof c, "%.500s%s.xrgb", p->datos, nom); SDL_SaveFile(c, p->pant.cuadro.px, (size_t)PANT_W * PANT_H * 4); }
         const Ventana *v = &p->pant.ven;

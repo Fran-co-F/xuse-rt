@@ -2,6 +2,8 @@
 #include "pruebas_mineria.h"
 #include "ajustes.h"
 #include "ampliar.h"
+#include "letras.h"
+#include "../src/nitido.h"
 #include "mineria.h"
 #include "texthooker.h"
 
@@ -32,6 +34,7 @@ static bool medir(const char *que, SDL_Surface *s, SDL_Surface *ref, int w, int 
     printf("  %s: %dx%d, distintos de la lineal %.2f%% (media %.2f, en el borde %.2f), negros %ld (%ld en el borde): %s\n", que, w, h, 100.0 * (double)otros / ((double)w * h), media, media_b, negros, borde, ok ? "bien" : "MAL"); return ok;
 }
 static void dibujo_de_prueba(Superficie *s) {                    /* nunca negro: lineas finas, degrades y diagonales */
+    nit_borrar(s);
     for (int y = 0; y < s->h; y++) for (int x = 0; x < s->w; x++) {
         uint32_t r = 64 + (uint32_t)x * 190 / (uint32_t)s->w, g = 64 + (uint32_t)y * 190 / (uint32_t)s->h, b = (x / 8 + y / 8) & 1 ? 230 : 90;
         if ((x + y) % 23 == 0 || (x * 3 + y) % 61 < 2) r = g = b = 250;
@@ -39,7 +42,7 @@ static void dibujo_de_prueba(Superficie *s) {                    /* nunca negro:
     }
 }
 int probar_filtros(Programa *p) {
-    int ow, oh, w, h, mal = 0, n = ampliar_cuantos(); double fr = (double)SDL_GetPerformanceFrequency();
+    int ow, oh, w, h, mal = 0, n = ampliar_cuantos(); double fr = (double)SDL_GetPerformanceFrequency(); letras_poner(false);      /* la imagen sola; el texto aparte se mide con --medir-texto */
     SDL_GetRenderOutputSize(p->ren, &ow, &oh); SDL_GetCurrentRenderOutputSize(p->ren, &w, &h); w = ow * 3 < oh * 4 ? ow : oh * 4 / 3; h = ow * 3 < oh * 4 ? ow * 3 / 4 : oh;
     printf("renderer %s, ventana %dx%d, area %dx%d, %d filtros\n", SDL_GetRendererName(p->ren), ow, oh, w, h, n);
     for (int que = 0; que < 4; que++) {                          /* 0: dibujo de prueba; 1: el juego; 2: un video; 3: como si fuera un video de otro tamano (los del juego son de 800x600) */

@@ -3,6 +3,8 @@
 #include "cartel.h"
 #include "ajustes.h"
 #include "ampliar.h"
+#include "letras.h"
+#include "../src/nitido.h"
 #include "mods.h"
 
 /* ---------- entrada (0x4adb90) ---------- */
@@ -32,16 +34,19 @@ static bool elegir_fuente(Programa *p, const char *f) {
     if (fuente_es_sustituta(p->pant.ven.fuente)) cartel(p, JP_CART_SUSTITUTA);
     return true;
 }
-bool poner_fuente(Programa *p, const char *f) { bool ok = elegir_fuente(p, f); mods_fuentes(p->pant.ven.fuente); return ok || fuente_tiene_freetype(p->pant.ven.fuente); }
+bool poner_fuente(Programa *p, const char *f) { bool ok = elegir_fuente(p, f); letras_olvidar(); mods_fuentes(p->pant.ven.fuente); return ok || fuente_tiene_freetype(p->pant.ven.fuente); }
 void conmutar_pantalla(Programa *p) { SDL_SetWindowFullscreen(p->ven, !(SDL_GetWindowFlags(p->ven) & SDL_WINDOW_FULLSCREEN)); }
 void filtro_cambiar(Programa *p, int dir) {
     char r[600], s[128]; const char *f = ampliar_ciclar(dir); ruta_de(p, r, "xuse-rt.ini"); ajuste_poner(r, "filtro", f);
     snprintf(s, sizeof s, JP_CART_FILTRO, f, f); cartel(p, s);
 }
+bool texto_nitido(void) { return letras_puestas(); }
+void texto_nitido_poner(Programa *p, bool si) { char r[600]; letras_poner(si); ruta_de(p, r, "xuse-rt.ini"); ajuste_poner(r, "texto_nitido", si ? "1" : "0"); }
 bool eventos(Programa *p) {
     SDL_Event e; p->flanco = 0; p->rueda = 0; p->letra = 0;
     while (SDL_PollEvent(&e)) {
-        SDL_ConvertEventToRenderCoordinates(p->ren, &e); uint32_t b; if (movil_evento(p, &e)) continue;
+        SDL_ConvertEventToRenderCoordinates(p->ren, &e); uint32_t b; if (e.type == SDL_EVENT_RENDER_TARGETS_RESET || e.type == SDL_EVENT_RENDER_DEVICE_RESET) letras_olvidar();
+        if (movil_evento(p, &e)) continue;
         switch (e.type) {
         case SDL_EVENT_QUIT: if (!pedir_salir(p)) return false; break;
         case SDL_EVENT_TERMINATING: return false;                                                          /* Android: la actividad ya se cerro */
@@ -77,11 +82,13 @@ bool eventos(Programa *p) {
 void mostrar(Programa *p) {
     SDL_Texture *t = p->tex;
     if (p->en_video) {
+        nit_borrar(&p->pant.cuadro);                             /* lo que venga despues del video se copia encima, sin letras */
         if (p->vid.nuevo && p->tex_vid) { SDL_UpdateTexture(p->tex_vid, NULL, p->vid.px, p->vid.w * 4); p->video_visto = true; }
         t = p->video_visto ? p->tex_vid : NULL;
-    } else SDL_UpdateTexture(p->tex, NULL, p->pant.cuadro.px, PANT_W * 4);
+    } else { letras_preparar(p->ren, &p->pant.cuadro, p->pant.ven.fuente); letras_subir(p->ren, p->tex, &p->pant.cuadro, p->pant.ven.fuente); }
     if (t) t = ampliar_pases(p->ren, t);
     SDL_SetRenderDrawColor(p->ren, 0, 0, 0, 255); SDL_RenderClear(p->ren);
     if (t) ampliar_dibujar(p->ren, t);
+    if (!p->en_video) letras_dibujar(p->ren);
     cartel_mostrar(p);
 }
