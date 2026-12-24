@@ -14,10 +14,11 @@ static const Campo CAMPOS[] = {
     UNO("eFC3", fuente_color3), UNO("eVEN", ventana), VARIOS("ePIL", pila), UNO("eNPI", n_pila), UNO("eSEC", capa_sec), VARIOS("eCAP", capas), VARIOS("eMOD", mods), VARIOS("ePRE", presets),
     UNO("tBAN", texto.banderas), UNO("tNOM", texto.con_nombre), UNO("tVOZ", texto.voz), UNO("tIND", texto.indice), UNO("tMOD", texto.modo), UNO("tEST", texto.estilo), UNO("tWX ", texto.win_x),
     UNO("tWY ", texto.win_y), UNO("tASP", texto.aspecto), UNO("tCFI", texto.cursor_fila), UNO("tCCO", texto.cursor_col), VARIOS("tENL", texto.enlaces), UNO("tNEN", texto.n_enlaces),
+    UNO("tLFI", texto.lineas_fijas), UNO("tCOF", texto.col_fija), VARIOS("eSON", sonidos), UNO("eNSO", n_sonidos),
 };
 enum { N_CAMPOS = sizeof CAMPOS / sizeof *CAMPOS, CAB = 16 };
 static const char FIRMA[8] = "XUSERT1";
-_Static_assert(sizeof(Estado) == 43464, "Estado cambio: sumar el campo nuevo a CAMPOS (si hay que guardarlo) y poner aca el tamano nuevo");
+_Static_assert(sizeof(Estado) == 43728, "Estado cambio: sumar el campo nuevo a CAMPOS (si hay que guardarlo) y poner aca el tamano nuevo");
 
 void bloque_soltar(Bloque *b) { free(b->b); memset(b, 0, sizeof *b); }
 static void meter(Bloque *b, const void *p, size_t n) {
@@ -74,7 +75,7 @@ bool partida_poner(Motor *m, Mezcla *z, const Bloque *b) {
         if (c[2] != q->tam || c[3] > q->n) { aviso("la partida es de otra version (%s)", q->marca); ok = false; break; }
         memcpy((uint8_t *)&e[c[1]] + q->donde, p, (size_t)c[2] * c[3]); vistos += !strcmp(q->marca, "eESC");
     }
-    for (uint32_t i = 0; ok && i <= prof; i++) ok = e[i].n_pila >= 0 && e[i].n_pila <= MAX_PILA && e[i].texto.n_enlaces <= MAX_ENLACES;
+    for (uint32_t i = 0; ok && i <= prof; i++) ok = e[i].n_pila >= 0 && e[i].n_pila <= MAX_PILA && e[i].texto.n_enlaces <= MAX_ENLACES && e[i].n_sonidos <= MAX_SONIDOS;
     if (ok && vistos != prof + 1) { aviso("a la partida le faltan estados"); ok = false; }
     /* primero la escena: si no carga, se vuelve a la que estaba y no se toco nada */
     int esc = m->esc.id; uint32_t pc = m->pc;

@@ -9,7 +9,7 @@ static int malas, hechas; static void ver(bool ok, const char *que, long k) { he
 /* bytes 0 o 1: cualquier campo distinto de 0 en alguna parte y los bool siempre validos */
 static void llenar(Estado *e, int escena, uint32_t offset) {
     for (size_t i = 0; i < sizeof *e; i++) ((uint8_t *)e)[i] = dado() & 1;
-    e->escena = escena; e->offset = offset; e->n_pila = 1 + (int)dado() % MAX_PILA; e->texto.n_enlaces = 1 + dado() % MAX_ENLACES;
+    e->escena = escena; e->offset = offset; e->n_pila = 1 + (int)dado() % MAX_PILA; e->texto.n_enlaces = 1 + dado() % MAX_ENLACES; e->n_sonidos = 1 + dado() % MAX_SONIDOS;
 }
 /* el relleno entre campos no se guarda: son estos 7 bytes y ninguno mas */
 static bool relleno(size_t i) {
