@@ -131,19 +131,44 @@ static bool guardar(Programa *p, const char *nombre) {
     ok &= guardar_sistema(p);
     return ok;
 }
+static void cerrar_modales(Programa *p);
+static bool en_juego_guardable(const Programa *p) {
+    return !p->en_titulo && p->inicio == INI_NADA && !p->en_video && !p->p_creditos.activo &&
+           !p->pausa.pausado && p->m.modo_juego == 0 && p->foto.n > 0;
+}
+/* Camino UNICO para entrar al juego desde una partida (F9, ranura, autoguardado, salto de capitulo, --seguir):
+ * cierra logo, entrada, video, titulo, submenu extra, creditos y cualquier pantalla modal abierta. */
 static bool poner(Programa *p, const Bloque *b) {
     if (!partida_poner(&p->m, &p->z, b)) return false;
     p->fundido.activo = false;
+    cerrar_modales(p);
+    pant_logo_cerrar(&p->p_logo);
+    pant_entrada_cerrar(&p->p_entrada);
+    pant_titulo_cerrar(&p->p_titulo);
+    pant_extra_cerrar(&p->p_extra);
     pant_creditos_cerrar(&p->p_creditos);
+    video_cerrar(&p->vid); p->en_video = false;
+    p->en_titulo = false; p->volver_titulo = false; p->inicio = INI_NADA;
     if (!p->cap_mantener_hist) partida_leer_caphist(b, &p->caphist);
     p->cap_mantener_hist = false;
     autopila_limpiar(&p->autopila);
     if (partida_tomar(&p->m, &p->z, &p->paso)) autopila_empujar(&p->autopila, 0, &p->paso, &p->caphist);
-    p->pant.capturar = false; p->pant.pasos = 0; video_cerrar(&p->vid); p->en_video = false; p->auto_armado = false; p->texto_bytes = 0; p->foto_esc = -1;
+    p->pant.capturar = false; p->pant.pasos = 0; p->auto_armado = false; p->texto_bytes = 0; p->foto_esc = -1;
     historial_limpiar(&p->hist);                                 /* 0x46bb40 / 0x46ea80 -> 0x420ec0 */
-    ui_pausa_salir(&p->pausa, &p->pant.ven);
     ventana_reiniciar(&p->pant.ven, &p->m);                      /* 0x46e6f0 con la pagina vacia: ventanas_ocultar */
+    p->m.dt = 0; pantalla_componer(&p->pant, &p->m);
     return true;
+}
+static bool guardar_rapida(Programa *p) {
+    if (!en_juego_guardable(p)) return false;
+    return guardar(p, "rapida.xrt");
+}
+static bool cargar_autoguardado(Programa *p, int idx) {
+    Bloque b = { 0 };
+    if (!autopila_tomar(&p->autopila, idx, &b)) return false;
+    bool ok = poner(p, &b);
+    bloque_soltar(&b);
+    return ok;
 }
 static bool guardar_ranura(Programa *p, int ranura) {
     Bloque b = { 0 };
@@ -413,7 +438,7 @@ static bool eventos(Programa *p) {
             }
             if (e.key.repeat) break;
             if (e.key.key == SDLK_F11 || (e.key.key == SDLK_RETURN && e.key.mod & SDL_KMOD_ALT)) { SDL_SetWindowFullscreen(p->ven, !(SDL_GetWindowFlags(p->ven) & SDL_WINDOW_FULLSCREEN)); break; }
-            if (e.key.key == SDLK_F5) { cartel(p, guardar(p, "rapida.xrt") ? "Guardado" : "No se pudo guardar"); break; }
+            if (e.key.key == SDLK_F5) { if (en_juego_guardable(p)) cartel(p, guardar_rapida(p) ? "Guardado" : "No se pudo guardar"); break; }
             if (e.key.key == SDLK_F9) { cartel(p, cargar(p, "rapida.xrt") ? "Cargado" : "No hay partida para cargar"); break; }
             b = tecla(e.key.key); p->input |= b; p->flanco |= b; break;
         default: break;
@@ -557,10 +582,7 @@ static int cuadro(Programa *p, uint32_t dt) {
                 if (acc == PG_CERRAR) cerrar_modales_fundido(p);
                 else if (acc == PG_CARGAR && ranura >= 0) {
                     if (cargar_ranura(p, ranura)) {
-                        pant_guardar_cerrar(&p->p_guardar);
-                        pant_titulo_cerrar(&p->p_titulo);
-                        p->en_titulo = false;
-                        mezcla_paso(&p->z, dt); m->dt = 0; pantalla_componer(&p->pant, m);
+                        mezcla_paso(&p->z, dt);
                         return R_CUADRO;
                     } else { cartel(p, "Partida danada"); pant_guardar_refrescar(&p->p_guardar, &p->ui, ranura, false); }
                 } else if (acc == PG_NUEVA) {
@@ -645,7 +667,7 @@ static int cuadro(Programa *p, uint32_t dt) {
             } else if (acc == PC_SALTAR && idx >= 0 && idx < p->caphist.cuenta) {
                 p->cap_mantener_hist = true;                     /* 0x467ba0: mantiene el historial intacto */
                 p->caphist.cursor = idx + 1;                     /* 0x4650a0: mueve cursor al capitulo elegido */
-                if (poner(p, &p->caphist.e[idx].foto)) pant_capitulos_cerrar(&p->p_cap);
+                poner(p, &p->caphist.e[idx].foto);
             }
             mezcla_paso(&p->z, dt);
             if (p->pausa.pausado) componer_modal(p);
@@ -701,8 +723,7 @@ static int cuadro(Programa *p, uint32_t dt) {
                 if (guardar_ranura(p, ranura)) pant_guardar_refrescar(&p->p_guardar, &p->ui, ranura, true);
                 else cartel(p, "No se pudo guardar");
             } else if (acc == PG_CARGAR && ranura >= 0) {
-                if (cargar_ranura(p, ranura)) pant_guardar_cerrar(&p->p_guardar);
-                else { cartel(p, "Partida danada"); pant_guardar_refrescar(&p->p_guardar, &p->ui, ranura, false); }
+                if (!cargar_ranura(p, ranura)) { cartel(p, "Partida danada"); pant_guardar_refrescar(&p->p_guardar, &p->ui, ranura, false); }
             } else if (acc == PG_NUEVA) {
                 cerrar_modales(p);
                 if (!empezar_desde_titulo(p)) return R_ERROR;
@@ -959,14 +980,97 @@ static int guion_entrada(Programa *p, const char *ruta) {
     fclose(f); printf("%s: termino con %d en %d:%u\n", ruta, r, p->m.esc.id, p->m.pc); return r == R_ERROR;
 }
 
+/* Fase 4: prueba exhaustiva de F5 y F9 en todos los estados (logo, entrada, video, animacion titulo,
+ * menu titulo, submenu extra, 4 pantallas extra, modales abiertos, en juego, ranura y autoguardado). */
+static int probar_fase4(Programa *p) {
+    int fallos = 0, casos = 0;
+    #define F4_VER(cond) do { if (!(cond)) { fprintf(stderr, "FALLO fase4:%d: %s\n", __LINE__, #cond); fallos++; } } while (0)
+    /* 1) Avanzar en el juego hasta tener una foto valida y guardar rapida.xrt con F5 */
+    F4_VER(motor_empezar(&p->m, 4));
+    for (int f = 0; f < 120 && !p->foto.n; f++) { p->flanco = p->input = (f % 8 == 4) ? E_CLIC : 0; cuadro(p, MS_CUADRO); }
+    p->flanco = p->input = 0;
+    F4_VER(en_juego_guardable(p) && guardar_rapida(p));
+    Bloque ref_rap = { 0 }; char r_rap[600]; ruta_de(p, r_rap, "rapida.xrt");
+    F4_VER(bloque_leer(&ref_rap, r_rap));
+    F4_VER(cargar(p, "rapida.xrt"));
+    int ref_esc = p->m.esc.id; uint32_t ref_pc = p->m.pc; uint32_t ref_hash = suma(&p->pant.cuadro);
+
+    /* Comprueba: F5 no guarda ni pisa rapida.xrt; F9 cierra todo y vuelve exactamente a la partida */
+    #define CHECK_ESTADO(nombre) do { \
+        casos++; \
+        F4_VER(!en_juego_guardable(p) && !guardar_rapida(p)); \
+        Bloque chk = { 0 }; F4_VER(bloque_leer(&chk, r_rap) && chk.n == ref_rap.n && !memcmp(chk.b, ref_rap.b, ref_rap.n)); \
+        bloque_soltar(&chk); \
+        F4_VER(cargar(p, "rapida.xrt")); \
+        F4_VER(!p->en_titulo && p->inicio == INI_NADA && !p->en_video && !p->pausa.pausado && !p->p_titulo.activo && !p->p_extra.activo && !p->p_logo.activo && !p->p_entrada.graf_ok); \
+        F4_VER(p->m.esc.id == ref_esc && p->m.pc == ref_pc && suma(&p->pant.cuadro) == ref_hash); \
+    } while (0)
+
+    /* Estado 1: Logo */
+    entrar_inicio_logo(p); cuadro(p, MS_CUADRO);
+    CHECK_ESTADO("logo");
+    /* Estado 2: Entrada */
+    entrar_inicio(p); cuadro(p, MS_CUADRO); cuadro(p, MS_CUADRO);
+    CHECK_ESTADO("entrada");
+    /* Estado 3: Video */
+    s_video(p, 0, true); cuadro(p, MS_CUADRO);
+    CHECK_ESTADO("video");
+    /* Estado 4: Animacion del titulo */
+    entrar_titulo(p); cuadro(p, MS_CUADRO);
+    CHECK_ESTADO("titulo_anim");
+    /* Estado 5: Menu del titulo */
+    entrar_titulo(p);
+    for (int f = 0; f < 12; f++) { p->flanco = p->input = (f == 0) ? E_CLIC : 0; cuadro(p, MS_CUADRO); }
+    p->flanco = p->input = 0;
+    CHECK_ESTADO("titulo_menu");
+    /* Estado 6: Submenu Extra del titulo */
+    entrar_titulo(p);
+    p->m.banderas_extra |= 6u; pant_titulo_desbloqueos(&p->p_titulo, p->m.banderas_extra);
+    pant_titulo_abrir_extra(&p->p_titulo, &p->ui, &p->m.azar, p->m.banderas_extra);
+    for (int f = 0; f < 80; f++) cuadro(p, MS_CUADRO);
+    CHECK_ESTADO("extra_submenu");
+    /* Estados 7..10: Cada una de las 4 pantallas de Extra */
+    for (int em = EXTRA_CG; em <= EXTRA_VOZ; em++) {
+        entrar_titulo(p);
+        pant_titulo_cerrar(&p->p_titulo);
+        pant_extra_abrir(&p->p_extra, &p->ui, &p->m, em, -1, false);
+        cuadro(p, MS_CUADRO);
+        CHECK_ESTADO("pantalla_extra");
+    }
+    /* Estados 11..16: Cada pantalla modal abierta (Cargar desde titulo, Guardar, Opciones, Historial, Menu, Ocultar) */
+    entrar_titulo(p); abrir_guardar(p, false); cuadro(p, MS_CUADRO); CHECK_ESTADO("modal_cargar_titulo");
+    abrir_guardar(p, true); cuadro(p, MS_CUADRO); CHECK_ESTADO("modal_guardar");
+    abrir_opciones(p); cuadro(p, MS_CUADRO); CHECK_ESTADO("modal_opciones");
+    abrir_historial(p); cuadro(p, MS_CUADRO); CHECK_ESTADO("modal_historial");
+    pausar(p, PANT_MENU); ui_menu_abrir(&p->pausa.menu, &p->ui, 100, 100, true, true, true); cuadro(p, MS_CUADRO); CHECK_ESTADO("modal_menu");
+    pausar(p, PANT_OCULTAR); cuadro(p, MS_CUADRO); CHECK_ESTADO("modal_ocultar");
+    /* Estado 17: En juego -> F5 guarda y F9 carga */
+    for (int f = 0; f < 10 && !p->foto.n; f++) cuadro(p, MS_CUADRO);
+    F4_VER(en_juego_guardable(p) && guardar_rapida(p) && cargar(p, "rapida.xrt"));
+    /* Estado 18: Autoguardado desde titulo pasa por el mismo camino poner() */
+    entrar_titulo(p);
+    F4_VER(autopila_cuenta(&p->autopila) >= 1 && cargar_autoguardado(p, 0));
+    F4_VER(!p->en_titulo && p->m.esc.id == ref_esc && p->m.pc == ref_pc);
+    /* Estado 19: Cargar ranura desde titulo pasa por el mismo camino poner() */
+    F4_VER(guardar_ranura(p, 0));
+    entrar_titulo(p);
+    F4_VER(cargar_ranura(p, 0) && !p->en_titulo && p->m.esc.id == ref_esc && p->m.pc == ref_pc);
+    #undef CHECK_ESTADO
+    #undef F4_VER
+    bloque_soltar(&ref_rap);
+    printf("fase4 OK (%d estados probados, %d fallos)\n", casos, fallos);
+    return fallos != 0;
+}
+
 static int fallo(const char *que, const char *detalle) { fprintf(stderr, "xuse-rt: %s %s\n", que, detalle); if (!P.prueba) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "xuse-rt", que, P.ven); return 1; }
 int main(int argc, char **argv) {
-    Programa *p = &P; const char *juego = getenv("JUEGO"), *fuente = getenv("XUSE_FUENTE"), *entrada = NULL; bool seguir = false, con_escena = false; long prueba = 0; int escena = 0; uint32_t semilla = 1;
+    Programa *p = &P; const char *juego = getenv("JUEGO"), *fuente = getenv("XUSE_FUENTE"), *entrada = NULL; bool seguir = false, con_escena = false, pro_f4 = false; long prueba = 0; int escena = 0; uint32_t semilla = 1;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--seguir")) seguir = true;
         else if (!strcmp(argv[i], "--fuente") && i + 1 < argc) fuente = argv[++i];
         else if (!strcmp(argv[i], "--datos") && i + 1 < argc) snprintf(p->datos, sizeof p->datos, "%s/", argv[++i]);
         else if (!strcmp(argv[i], "--prueba") && i + 1 < argc) { prueba = atol(argv[++i]); p->prueba = true; }
+        else if (!strcmp(argv[i], "--probar-f4")) { pro_f4 = true; prueba = 1; p->prueba = true; }
         else if (!strcmp(argv[i], "--escena") && i + 1 < argc) { escena = atoi(argv[++i]); con_escena = true; }
         else if (!strcmp(argv[i], "--entrada") && i + 1 < argc) { entrada = argv[++i]; prueba = 1; p->prueba = true; }
         else if (!strcmp(argv[i], "--semilla") && i + 1 < argc) semilla = (uint32_t)atoi(argv[++i]);
@@ -1013,7 +1117,8 @@ int main(int argc, char **argv) {
         if ((p->audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &e, pedir_audio, p))) SDL_ResumeAudioStreamDevice(p->audio); else aviso("sin sonido: %s", SDL_GetError());
     }
     int res = 0, c = R_CUADRO;
-    if (entrada) res = guion_entrada(p, entrada);
+    if (pro_f4) res = probar_fase4(p);
+    else if (entrada) res = guion_entrada(p, entrada);
     else if (prueba) res = probar(p, prueba, semilla);
     else {
         uint64_t antes = SDL_GetTicks();
