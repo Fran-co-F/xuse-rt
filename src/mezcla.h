@@ -27,4 +27,6 @@ void mezcla_paso(Mezcla *z, uint32_t dt);                        /* una vez por 
 void mezcla_sacar(Mezcla *z, float *lr, size_t cuadros);         /* estereo intercalado a MEZCLA_HZ */
 size_t mezcla_bucles(Mezcla *z, Bucle *v, size_t tope);
 float mezcla_ganancia(int32_t volumen, int32_t nivel);           /* 0x47e300 */
+/* 0x4ae300, 0x4ae400: esa entrada entera como WAV, igual al que escribe el original. *d se suelta con free */
+bool mezcla_wav(const char *ruta, uint32_t idx0, uint8_t **d, size_t *n);
 #endif

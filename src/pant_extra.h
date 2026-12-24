@@ -20,6 +20,8 @@ enum {
     PE_CG_VOZ      = 3, /* tocar *param1 en CANAL_CG (volumen voz) */
     PE_VOZ_WSS     = 4, /* tocar entrada 0-based *param1 de wss.bin en CANAL_VOZ */
     PE_VOZ_PARAR   = 5, /* callar CANAL_VOZ / CANAL_CG */
+    PE_VOZ_GUARDAR = 9, /* la entrada *param1 de wss.bin a un WAV (0x45e520) */
+    PE_VOZ_SISTEMA = 10, /* y a los sonidos de Windows (0x45e420) */
     PE_CG_CALLAR   = 7, /* apagar CANAL_CG en 500 ms (0x44da90) */
     PE_RM_SALE     = 8, /* apagar la musica que suena en 1000 ms: despues viene PE_REPRODUCIR */
     PE_REPRODUCIR  = 6, /* iniciar escena *param1 en offset *param2 con modo_juego=1 */
@@ -106,7 +108,8 @@ typedef struct {
     int vm_pag;                          /* 0 o 1 si bit 3 de banderas_extra */
     int vm_linea;                        /* 0..13 */
     bool vm_suena;                       /* lo pone quien llama */
-    UiBoton vm_ctrl[4];                  /* 0=play, 1=stop, 2..3=deshab (Win32 WAV/Reg) */
+    UiBoton vm_ctrl[4];                  /* tocar, parar, guardar el WAV y ponerlo en Windows */
+    bool vm_sis[14];                     /* lo pone quien llama: que esa linea se puede poner en Windows (0x45c350) */
     UiBoton vm_lbtn[14];
 } PantExtra;
 

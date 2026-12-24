@@ -25,8 +25,7 @@ void cerrar_modales(Programa *p) {
     ui_pausa_salir(&p->pausa, &p->pant.ven);
 }
 void cerrar_modales_fundido(Programa *p) {
-    uint32_t ms = p->pausa.pantalla == PANT_HISTORIAL ? 200u : 300u; /* 0x4207d0 / 0x408070 */
-    fundir_pant(p, ms);
+    fundir_pant(p, 300);                                         /* 0x408070 */
     cerrar_modales(p);
 }
 /* dibuja la pantalla modal activa sobre pant.cuadro */
@@ -36,6 +35,7 @@ void componer_modal(Programa *p) {
         p->m.dt = 0; pantalla_componer(&p->pant, &p->m);
         return;
     }
+    if (p->pausa.pantalla == PANT_HISTORIAL) { componer_historial(p); return; }
     if (p->pausa.fondo.px && p->pausa.fondo.w == PANT_W && p->pausa.fondo.h == PANT_H)
         memcpy(p->pant.cuadro.px, p->pausa.fondo.px, (size_t)PANT_W * PANT_H * 4);
     if (p->pausa.pantalla == PANT_MENU) ui_menu_dibujar(&p->pausa.menu, &p->ui, &p->pant.cuadro);
@@ -43,8 +43,6 @@ void componer_modal(Programa *p) {
         pant_guardar_dibujar(&p->p_guardar, &p->ui, &p->pant.cuadro);
     if (p->pausa.pantalla == PANT_OPCIONES)
         pant_opciones_dibujar(&p->p_opciones, &p->ui, &p->pant.cuadro);
-    if (p->pausa.pantalla == PANT_HISTORIAL)
-        pant_historial_dibujar(&p->p_hist, &p->ui, &p->pant.cuadro);
     if (p->pausa.pantalla == PANT_CAPITULOS)
         pant_capitulos_dibujar(&p->p_cap, &p->ui, &p->pant.cuadro);
     if (p->pausa.sino.activo) ui_sino_dibujar(&p->pausa.sino, &p->ui, &p->pant.cuadro);

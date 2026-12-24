@@ -50,7 +50,8 @@ int probar(Programa *p, long n, uint32_t semilla) {
         bloques++; mudos += callado;
         /* Abrir y cerrar pantallas modales al azar: al volver tienen que coincidir Estado, bucles e imagen */
         if (i % 75 == 40 && !p->en_video && !p->pausa.pausado && !m->trans && !m->golpe && !m->sacudida && !m->destello && !v->sel.activa) {
-            static Espejo e0, e1; uint32_t modo = dado(&semilla, 7); bool guardando = modo == 3 || modo == 4; if (guardando && !espera_jugador(p)) continue;       /* 0x477d90: solo mientras espera */
+            static Espejo e0, e1; uint32_t modo = dado(&semilla, 8), pc = m->pc; bool guardando = modo == 3 || modo == 4; if ((guardando || modo == 0 || modo >= 6) && !espera_jugador(p)) continue;       /* 0x477d90, 0x408860: ocultar, guardar, cargar, historial y capitulos, solo mientras espera */
+            bool viva = modo == 0 || modo >= 6, vis = v->visible, vis_e = v->wait_visible;     /* en esas la escena sigue moviendose: no se compara la imagen */
             espejar(p, &e0); uint32_t h0 = guardando ? suma_sin_icono(p) : suma(&p->pant.cuadro);
             pausas++;
             if (modo == 0) {
@@ -77,17 +78,21 @@ int probar(Programa *p, long n, uint32_t semilla) {
                 abrir_opciones(p);
                 for (int f = 0; f < 25 && p->fundido.activo; f++) { p->flanco = p->input = 0; cuadro(p, MS_CUADRO); }
                 p->flanco = p->input = E_ESC; cuadro(p, MS_CUADRO);
+            } else if (modo == 7) {
+                abrir_capitulos(p, false);
+                for (int f = 0; f < 60 && p->cap.fase; f++) { p->flanco = p->input = f == 5 ? E_CLIC_DER : 0; cuadro(p, MS_CUADRO); if (f > 50) mal_pausa++; }
             } else {
                 abrir_historial(p);
-                for (int f = 0; f < 20 && p->fundido.activo; f++) { p->flanco = p->input = 0; cuadro(p, MS_CUADRO); }
+                for (int f = 0; f < 60 && p->p_hist.est != HE_ACTIVO; f++) { p->flanco = p->input = 0; cuadro(p, MS_CUADRO); }
                 p->flanco = p->input = E_ESC; cuadro(p, MS_CUADRO);
+                p->flanco = p->input = 0; cuadro(p, MS_CUADRO);
             }
             for (int f = 0; f < 25 && p->fundido.activo; f++) { p->flanco = p->input = 0; cuadro(p, MS_CUADRO); }
             p->flanco = p->input = 0;
             espejar(p, &e1);
-            uint32_t h1 = guardando ? suma_sin_icono(p) : suma(&p->pant.cuadro);
-            if (getenv("XUSE_DIF") && (memcmp(&e0, &e1, sizeof e0) || h0 != h1 || p->pausa.pausado)) fprintf(stderr, "pausa modo %u en %d:%u: estado %d imagen %d pausado %d espera %d\n", modo, m->esc.id, m->pc, !memcmp(&e0, &e1, sizeof e0), h0 == h1, p->pausa.pausado, m->texto_espera);
-            mal_pausa += p->pausa.pausado || p->fundido.activo || memcmp(&e0, &e1, sizeof e0) != 0 || h0 != h1;
+            uint32_t h1 = guardando ? suma_sin_icono(p) : suma(&p->pant.cuadro); bool igual_est = !memcmp(&e0, &e1, sizeof e0), igual_img = viva ? v->visible == vis && v->wait_visible == vis_e && m->pc == pc : h0 == h1;
+            if (getenv("XUSE_DIF") && (!igual_est || !igual_img || p->pausa.pausado)) fprintf(stderr, "pausa modo %u en %d:%u: estado %d imagen %d pausado %d espera %d\n", modo, m->esc.id, m->pc, igual_est, igual_img, p->pausa.pausado, m->texto_espera);
+            mal_pausa += p->pausa.pausado || p->fundido.activo || !igual_est || !igual_img;
         }
         Bloque mom = { 0 };
         if (i >= otro_momento && !p->en_video && !p->pausa.pausado && !p->gc && p->foto.n && tomar_momento(p, &mom)) {                    /* mientras espera al jugador se guarda ese momento: al cargar se reescribe la pagina y queda todo igual */
@@ -133,11 +138,13 @@ static void desbloquear(Programa *p) {
 }
 int guion_entrada(Programa *p, const char *ruta) {
     FILE *f = fopen(ruta, "r"); char l[200]; if (!f) return 1;
+    p->sin_repetir = true; p->lineas_rueda = 1;                  /* como el gancho del original: sin repeticion ni mensajes de la rueda */
     uint32_t antes = 0; int r = R_CUADRO; bool primera = true; char rs[700]; snprintf(rs, sizeof rs, "%.500ssonidos.txt", p->datos);
     espia.f = fopen(rs, "w"); espia.cuadro = 1; p->z.espia = anotar_sonido;
     while (r == R_CUADRO && fgets(l, sizeof l, f)) {
         long n; unsigned e; int x, y, rueda, esc; char nom[60] = "", c[700]; char *q = strchr(l, '#'); if (q) *q = 0;
-        if (primera) { if (sscanf(l, " escena %d", &esc) == 1) { if (!motor_empezar(&p->m, esc)) { r = R_ERROR; break; } primera = false; } else if (strstr(l, "titulo")) { entrar_titulo(p); primera = false; } else if (strstr(l, "logo")) { entrar_inicio_logo(p); primera = false; } else if (strstr(l, "entrada")) { entrar_inicio(p); primera = false; } continue; }
+        if (primera) { int ins = 0; if (sscanf(l, " escena %d %d", &esc, &ins) >= 1) { if (!motor_empezar(&p->m, esc)) { r = R_ERROR; break; } if (ins) { saltar(&p->m, (uint32_t)esc, (uint32_t)ins * 12u); poner_op(&p->m, p->m.guion); } primera = false; } else if (strstr(l, "titulo")) { entrar_titulo(p); primera = false; } else if (strstr(l, "logo")) { entrar_inicio_logo(p); primera = false; } else if (strstr(l, "entrada")) { entrar_inicio(p); primera = false; } continue; }
+        if (strstr(l, "voz_sistema")) { p->voz_simula = true; continue; }
         if (strstr(l, "desbloquear")) { desbloquear(p); continue; }
         unsigned vi; int vv; if (sscanf(l, "var %x %d", &vi, &vv) == 2) { if ((vi & 0x7fffu) < (vi & 0x8000u ? N_VAR_LOCAL : N_VAR_GLOBAL)) (vi & 0x8000u ? p->m.vars_local : p->m.vars_global)[vi & 0x7fffu] = vv; continue; }
         if (strstr(l, "al_titulo")) {                            /* como el menu, 0x9c49: 600 cuadros y los sonidos de la vuelta no se anotan */
@@ -254,6 +261,42 @@ int probar_fase4(Programa *p) {
         F4_VER(cargar(p, "rapida.xrt") && !p->gc && !p->gc_carga && !p->carga.n && !p->pausa.pausado && !p->fundido.activo && p->m.esc.id == ref_esc && suma(&p->pant.cuadro) == ref_hash); casos++;
         if (k > 1) continue;
         abrir_guardar(p, false); correr(p, 0, 12, pantalla_lista); F4_VER(!en_juego_guardable(p) && !guardar_rapida(p)); correr(p, E_ESC, 60, en_juego); F4_VER(en_juego(p) && en_juego_guardable(p));
+    }
+    /* Estado 22: los botones de la pantalla de voces: guardar el WAV con una respuesta simulada del dialogo, y ponerlo en Windows sin tocar nada */
+    if (p->exe.ok) {
+        #define PASO(e, x, y) do { p->flanco = (e) & ~p->input; p->input = (e); p->mx = (x); p->my = (y); cuadro(p, MS_CUADRO); } while (0)
+        #define ELEGIR(x, y) do { PASO(0, x, y); PASO(E_CLIC, x, y); PASO(0, x, y); } while (0)
+        char wav[720], sin[700]; SDL_PathInfo inf; snprintf(sin, sizeof sin, "%svoz_prueba", p->datos); snprintf(wav, sizeof wav, "%s.wav", sin); SDL_RemovePath(wav);
+        entrar_titulo(p); pant_titulo_cerrar(&p->p_titulo); desbloquear(p); p->voz_simula = true;
+        pant_extra_abrir(&p->p_extra, &p->ui, &p->m, EXTRA_VOZ, 1, false); voces_abrir(p);
+        for (int f = 0; f < 200; f++) PASO(0, 400, 590);
+        char nom[300]; F4_VER(voz_nombre(p, 0, nom, sizeof nom) && strlen(nom) > 8 && !strcmp(nom + strlen(nom) - 4, ".wav") && !voz_nombre(p, 13 * 14, nom, sizeof nom));
+        p->voz_respuesta = NULL; p->cartel_ms = 0; ELEGIR(473, 478); PASO(0, 473, 478);              /* cancelar: nada */
+        F4_VER(!SDL_GetPathInfo(wav, NULL) && !p->cartel_ms);
+        p->voz_respuesta = sin; ELEGIR(473, 478); F4_VER(!SDL_GetPathInfo(wav, NULL));               /* contesto, y recien se escribe en el cuadro que sigue */
+        PASO(0, 473, 478); F4_VER(SDL_GetPathInfo(wav, &inf) && inf.size > 46 && p->cartel_ms);
+        size_t n = 0; uint8_t *d = SDL_LoadFile(wav, &n); int16_t pico = 0;
+        for (size_t k = 46; d && k + 1 < n; k += 2) { int16_t v = (int16_t)(d[k] | d[k + 1] << 8); if (v > pico) pico = v; }
+        F4_VER(d && !memcmp(d, "RIFF", 4) && (d[4] | d[5] << 8 | d[6] << 16) == (int)n - 8 && (d[42] | d[43] << 8 | d[44] << 16) == (int)n - 46 && pico > 1000);
+        SDL_free(d); SDL_RemovePath(wav);
+        char mal[700]; snprintf(mal, sizeof mal, "%sno_existe/x.wav", p->datos); p->voz_respuesta = mal; p->cartel_ms = 0; ELEGIR(473, 478); PASO(0, 473, 478);
+        F4_VER(p->cartel_ms && !SDL_GetPathInfo(mal, NULL)); p->voz_respuesta = NULL;                /* no se pudo: avisa y sigue */
+        ELEGIR(536, 478); PASO(0, 536, 478); F4_VER(p->voz_cartel.est && !p->voz_cartel.aviso);       /* pregunta; Esc es que no */
+        for (int f = 0; f < 30; f++) PASO(0, 536, 478);
+        PASO(E_ESC, 536, 478); for (int f = 0; f < 30; f++) PASO(0, 536, 478);
+        F4_VER(!p->voz_cartel.est && !p->voz_cartel.si && p->p_extra.activo);
+        ELEGIR(536, 478); for (int f = 0; f < 30; f++) PASO(0, 536, 478);
+        ELEGIR(360, 322); for (int f = 0; f < 40; f++) PASO(0, 360, 322);
+        F4_VER(p->voz_cartel.est && p->voz_cartel.aviso);                                            /* listo */
+        CHECK_ESTADO("voces_aviso");                                                                 /* cargar con el aviso puesto */
+        pant_titulo_cerrar(&p->p_titulo); p->en_titulo = true; p->voz_simula = false;
+        pant_extra_abrir(&p->p_extra, &p->ui, &p->m, EXTRA_VOZ, 1, false); voces_abrir(p);
+        for (int f = 0; f < 200; f++) PASO(0, 400, 590);
+        F4_VER(!p->voz_cartel.est && p->p_extra.vm_ctrl[2].st == 0 && p->p_extra.vm_ctrl[3].st == 3);  /* sin Windows: guardar si, ponerlo no */
+        ELEGIR(536, 478); PASO(0, 536, 478); F4_VER(!p->voz_cartel.est);
+        #undef ELEGIR
+        #undef PASO
+        entrar_titulo(p);
     }
     #undef CHECK_ESTADO
     #undef F4_VER

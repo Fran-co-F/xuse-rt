@@ -1,372 +1,308 @@
-/* pant_historial.c - historial de texto / backlog (BackLog.cpp / TextHistory.cpp). Sin SDL. */
+/* pant_historial.c - historial de textos: ver pant_historial.h. Sin SDL. */
 #include "pant_historial.h"
-#include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
-/* Geometria exacta de BackLog.cpp (0x41f4b0, 0x41fd90, 0x41ffa0, 0x420280) */
 enum {
-    SB_X       = 0x316, /* 790 */
-    SB_W       = 10,
-    SB_UP_Y    = 0x1f,  /* 31 */
-    SB_UP_H    = 11,
-    SB_DN_Y    = 0x22e, /* 558 */
-    SB_DN_H    = 11,
-    SB_TRK_Y0  = 0x29,  /* 41 */
-    SB_TRK_Y1  = 0x230, /* 560 */
-    SB_TRK_H   = SB_TRK_Y1 - SB_TRK_Y0, /* 519 (0x207) */
-    SB_MIN_TH  = 16,
-
-    ROW_X      = 0x34,  /* 52 */
-    ROW_Y0     = 0x31,  /* 49 */
-    ROW_STEP   = 0x23,  /* 35 */
-    ROW_HIT_X1 = 0x250, /* 592 (0x420280) */
-    ROW_HIT_Y0 = 0x22,  /* 34 */
+    BARRA_X = 0x316, BARRA_W = 10,       /* 0x41f4b0: las flechas miden 10 de alto y la pista va de 41 a 560 */
+    ARRIBA_Y = 0x1f, ABAJO_Y = 0x22e, FLECHA_H = 10, PISTA_Y = 0x29, PISTA_H = 0x207, PULGAR_MIN = 10,     /* 0x49fc70 */
+    CERRAR_X = 0x2dc, CERRAR_Y = 0x244, CERRAR_W = 0x33, CERRAR_H = 0x12,
+    FILA_X = 0x34, FILA_Y = 0x31, FILA_H = 0x23, FILA_X1 = 0x250, FILA_Y_CLIC = 0x22,                      /* 0x41ffa0, 0x420280 */
+    BLANCO = 0xffffff, CON_VOZ = 0x80ffff,                       /* 0x420300 */
+    REPITE_MS = 400,                     /* 0x520264 */
 };
+enum { K_APRETADA = 1, K_REPITE = 2, K_FLANCO = 4 };             /* 0x49dda0 */
 
-static bool es_lead_cp932(uint8_t c) {
-    return (c >= 0x81u && c <= 0x9fu) || (c >= 0xe0u && c <= 0xfcu);
-}
+static bool es_lead_cp932(uint8_t c) { return (c >= 0x81u && c <= 0x9fu) || (c >= 0xe0u && c <= 0xfcu); }
+static uint32_t le32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
+static bool en_rect(int mx, int my, int x, int y, int w, int h) { return mx >= x && my >= y && mx < x + w && my < y + h; }
 
-static uint32_t le32(const uint8_t *p) {
-    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
-}
-
-static bool en_rect(int mx, int my, int x, int y, int w, int h) {
-    return mx >= x && my >= y && mx < x + w && my < y + h;
-}
-
-static void rellenar(Superficie *dst, int x, int y, int w, int h, uint32_t col) {
-    int x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y;
-    int x1 = x + w > dst->w ? dst->w : x + w, y1 = y + h > dst->h ? dst->h : y + h;
-    for (int py = y0; py < y1; py++) {
-        uint32_t *row = dst->px + (size_t)py * (size_t)dst->w;
-        for (int px = x0; px < x1; px++) row[px] = col;
-    }
-}
-
-static void blitear_recorte(Superficie *dst, const Superficie *src, int dx, int dy,
-                            int sx, int sy, int w, int h, int peso) {
-    if (!src || !src->px || !dst || !dst->px || w <= 0 || h <= 0) return;
-    Recorte sr = { sx, sy, sx + w, sy + h };
-    if (sr.x0 < 0) { dx -= sr.x0; sr.x0 = 0; }
-    if (sr.y0 < 0) { dy -= sr.y0; sr.y0 = 0; }
-    if (sr.x1 > src->w) sr.x1 = src->w;
-    if (sr.y1 > src->h) sr.y1 = src->h;
-    if (sr.x1 > sr.x0 && sr.y1 > sr.y0)
-        sup_mezclar_sub(dst, dx, dy, src, &sr, peso, MZ_NORMAL, NULL);
-}
-
-/* ---------- Historial (CTextRecord, 0x420ec0 / 0x420f10 / 0x421250 / 0x4213d0) ---------- */
+/* ---------- CTextRecord (0x51f848) ---------- */
 
 void historial_limpiar(Historial *h) {
     if (!h) return;
-    h->inicio = 0;
-    h->cuenta = 0;
-    h->prox_bloque = 1;
+    h->inicio = h->cuenta = 0; h->prox_bloque = 1;
+}
+const HistLinea *historial_linea(const Historial *h, uint32_t idx) { return !h || idx >= h->cuenta ? NULL : &h->lineas[(h->inicio + idx) % (HIST_MAX_LINEAS + 1)]; }
+
+static void sacar_vieja(Historial *h) { h->inicio = (h->inicio + 1u) % (HIST_MAX_LINEAS + 1); h->cuenta--; }
+static HistLinea *nueva_linea(Historial *h, uint8_t clase, uint16_t bloque, int32_t voz) {
+    if (h->cuenta >= HIST_MAX_LINEAS) sacar_vieja(h);
+    HistLinea *l = &h->lineas[(h->inicio + h->cuenta++) % (HIST_MAX_LINEAS + 1)];
+    memset(l, 0, sizeof *l); l->clase = clase; l->bloque = bloque; l->voz = voz;
+    return l;
+}
+static void podar(Historial *h) {                                /* 0x4211d0: la mas vieja siempre es la primera de un texto */
+    while (h->cuenta && h->lineas[h->inicio].clase != 1) sacar_vieja(h);
 }
 
-static void empujar_linea(Historial *h, const uint8_t *txt, size_t len, uint32_t voz,
-                          uint16_t bloque, bool es_nombre) {
-    if (!h) return;
-    if (len > HIST_MAX_BYTES) len = HIST_MAX_BYTES;
-    uint32_t pos;
-    if (h->cuenta < HIST_MAX_LINEAS) {
-        pos = (h->inicio + h->cuenta) % HIST_MAX_LINEAS;
-        h->cuenta++;
-    } else {
-        /* 0x420f10 / 0x4213d0: FIFO al llegar a 500 lineas */
-        pos = h->inicio;
-        h->inicio = (h->inicio + 1u) % HIST_MAX_LINEAS;
-    }
-    HistLinea *l = &h->lineas[pos];
-    if (len > 0 && txt) memcpy(l->texto, txt, len);
-    l->texto[len] = 0;
-    l->len = (uint16_t)len;
-    l->voz = voz;
-    l->bloque = bloque;
-    l->es_nombre = es_nombre;
-}
-
-const HistLinea *historial_linea(const Historial *h, uint32_t idx) {
-    if (!h || idx >= h->cuenta) return NULL;
-    return &h->lineas[(h->inicio + idx) % HIST_MAX_LINEAS];
-}
-
-/* 0x420f10: decodifica RegTexto (XOR 0x53), parte a 0x48 bytes cuidando lead bytes CP932 */
-void historial_agregar(Historial *h, const RegTexto *r, uint32_t voz_raw) {
-    if (!h || !r || !r->cadenas || r->n == 0) return;
-    if (h->prox_bloque == 0) h->prox_bloque = 1;
-    if (h->cuenta) empujar_linea(h, NULL, 0, 0, 0, false);      /* 0x421250: un renglon vacio antes de cada texto */
-    uint16_t blq = h->prox_bloque++;
-    size_t o = 0;
-    uint8_t dec[1024];
-    for (uint32_t k = 0; k < r->n; k++) {
-        if (o + 4 > r->tam) break;
-        uint32_t slen = le32(r->cadenas + o);
-        o += 4;
-        if (slen > r->tam - o) slen = (uint32_t)(r->tam - o);
-        size_t n = slen < sizeof dec - 1 ? slen : sizeof dec - 1;
-        for (size_t i = 0; i < n; i++) dec[i] = (uint8_t)(r->cadenas[o + i] ^ 0x53u);
-        dec[n] = 0;
-        o += slen;
-
-        bool es_nom = (k == 0 && (r->flags & 1u) != 0);
-        if (n == 0) {
-            empujar_linea(h, dec, 0, voz_raw, blq, es_nom);
-            continue;
-        }
-        size_t p = 0;
-        while (p < n) {
-            size_t rem = n - p;
-            size_t chunk = rem > HIST_MAX_BYTES ? HIST_MAX_BYTES : rem;
-            if (chunk < rem) {
-                /* 0x420f10: si el ultimo byte del corte es lead byte CP932 sin su segundo byte, retrocede 1 */
-                size_t q = 0;
-                while (q < chunk) {
-                    size_t step = es_lead_cp932(dec[p + q]) ? 2u : 1u;
-                    if (q + step > chunk) break;
-                    q += step;
-                }
-                if (q > 0) chunk = q;
+void historial_agregar(Historial *h, const RegTexto *r, int32_t voz, uint16_t fila, uint16_t col, const PendRuby *rubis, size_t n_rubis) {
+    if (!h || !r || !r->cadenas || !r->n) return;
+    nueva_linea(h, 2, 0, 0); podar(h);                           /* 0x421250 */
+    if (!h->prox_bloque) h->prox_bloque = 1;
+    uint16_t bloque = h->prox_bloque; bool primera = true, con_nombre = r->flags & 1u; size_t o = 0;
+    for (uint32_t k = 0; k < r->n && r->tam - o >= 4; k++) {     /* 0x420f10 */
+        uint32_t n = le32(r->cadenas + o); o += 4;
+        if (n > r->tam - o) n = (uint32_t)(r->tam - o);
+        const uint8_t *q = r->cadenas + o; o += n; uint32_t p = 0;
+        do {
+            uint32_t t = n - p;
+            if (t > HIST_MAX_BYTES) { t = HIST_MAX_BYTES; if (es_lead_cp932(q[p + t - 1] ^ 0x53u)) t--; }      /* mira solo el ultimo byte: si es un segundo byte con ese valor, corta igual */
+            HistLinea *l = nueva_linea(h, primera, bloque, voz); primera = false;
+            for (uint32_t i = 0; i < t; i++) l->texto[i] = q[p + i] ^ 0x53u;
+            l->len = (uint16_t)t;
+            for (size_t i = 0; i < n_rubis && l->n_rubis < HIST_RUBIS; i++) {                                  /* 0x420be0: los de esta fila, en los dos pedazos si se partio */
+                const PendRuby *b = &rubis[i];
+                if ((int)b->fila - fila != (int)k - con_nombre || !b->largo || !b->tam || b->tam > HIST_RUBI_BYTES) continue;
+                HistRubi *d = &l->rubi[l->n_rubis++];
+                *d = (HistRubi){ .col = (uint16_t)(b->col - (b->fila == fila ? col : 0)), .largo = b->largo, .modo = b->modo, .tam = (uint8_t)b->tam };
+                memcpy(d->texto, b->texto, b->tam);
             }
-            empujar_linea(h, dec + p, chunk, voz_raw, blq, es_nom && p == 0);
-            p += chunk;
+            p += t;
+        } while (p < n);
+    }
+    podar(h);
+    h->prox_bloque++;
+}
+
+/* ---------- la barra (0x49f930) ---------- */
+
+static void barra_correr(Barra *b) {                             /* 0x49fce0, 0x4a05cf: de la posicion a donde va el pulgar */
+    int rango = b->total - b->pagina, p = b->pos < rango ? b->pos : rango;
+    b->corr = rango ? (int)(((int64_t)p << 16) / rango * b->viaje >> 16) : 0;
+}
+static void barra_leer(Barra *b, int corr) {                     /* 0x49fef0, 0x49fd60: al reves */
+    b->corr = corr < 0 ? 0 : corr > b->viaje ? b->viaje : corr;
+    int rango = b->total - b->pagina;
+    b->pos = b->viaje && rango ? (int)(((int64_t)((b->viaje / rango >> 1) + b->corr) << 16) / b->viaje * rango >> 16) : 0;
+}
+static void barra_mover(Barra *b, int d) {
+    int tope = b->total - b->pagina, p = b->pos + d;
+    b->pos = p < 0 ? 0 : p > tope ? tope : p; barra_correr(b);
+}
+static void barra_abrir(Barra *b, int lineas) {                  /* 0x41f4b0 */
+    memset(b, 0, sizeof *b); b->zona = BR_NADA; b->est = BR_FUERA;
+    b->total = lineas < 1 ? 1 : lineas; b->pagina = b->total < HIST_VISIBLES ? b->total : HIST_VISIBLES;
+    b->largo = (int)(((int64_t)b->pagina << 16) / b->total * PISTA_H >> 16); if (b->largo < PULGAR_MIN) b->largo = PULGAR_MIN;
+    b->viaje = PISTA_H - b->largo;
+    b->pos = lineas > HIST_VISIBLES ? lineas - HIST_VISIBLES : 0; barra_correr(b);
+}
+static int barra_zona(const Barra *b, int mx, int my) {
+    int y = PISTA_Y + b->corr;
+    if (mx < BARRA_X || mx >= BARRA_X + BARRA_W) return BR_NADA;
+    if (my >= ABAJO_Y && my < ABAJO_Y + FLECHA_H) return BR_ABAJO;
+    if (my >= ARRIBA_Y && my < ARRIBA_Y + FLECHA_H) return BR_ARRIBA;
+    if (my >= y && my < y + b->largo) return BR_PULGAR;
+    if (my >= y + b->largo && my < PISTA_Y + PISTA_H) return BR_PAG_ABAJO;
+    return my >= PISTA_Y && my < y ? BR_PAG_ARRIBA : BR_NADA;
+}
+static void barra_avisa(PantHistorial *ph, int que, int zona) {  /* 0x41fb00 */
+    if (zona >= BR_NADA || que > 3) return;
+    ph->sucia = true;
+    ph->barra.st[zona] = que == 0 ? 1 : que == 1 ? 2 : 0;
+    if (!que && ph->se_sys) ph->se_sys(ph->se_u, UI_SE_PASAR);
+}
+static void barra_empuja(Barra *b) { static const int D[5] = { 1, -1, 0, HIST_VISIBLES, -HIST_VISIBLES }; barra_mover(b, b->zona == BR_PAG_ABAJO || b->zona == BR_PAG_ARRIBA ? (D[b->zona] < 0 ? -b->pagina : b->pagina) : D[b->zona]); }
+static void barra_fuera(Barra *b) { b->est = BR_FUERA; b->zona = BR_NADA; b->modo = 0; b->mirar = true; }
+
+static void barra_flechas(PantHistorial *ph, int abajo, int arriba) {    /* 0x4a0090 */
+    Barra *b = &ph->barra; int z = abajo & K_APRETADA ? BR_ABAJO : arriba & K_APRETADA ? BR_ARRIBA : BR_NADA;
+    if (z == BR_NADA) {
+        if (b->modo == 3) { barra_avisa(ph, 3, b->zona); b->zona = BR_NADA; b->modo = 0; b->mirar = true; }
+        return;
+    }
+    if (b->zona != z) { barra_avisa(ph, 3, b->zona); barra_avisa(ph, 0, z); b->zona = z; b->est = BR_ENCIMA; barra_avisa(ph, 1, z); }
+    b->modo = 3;
+    if ((z == BR_ABAJO ? abajo : arriba) & K_REPITE) barra_mover(b, z == BR_ABAJO ? 1 : -1);
+}
+static void barra_mouse(PantHistorial *ph, int z, int my, int boton) {
+    Barra *b = &ph->barra; bool ap = boton & K_APRETADA;
+    switch (b->est) {
+    case BR_FUERA:                                               /* 0x4a0230 */
+        if (z != BR_NADA && (!ap || boton & K_FLANCO)) { b->zona = z; barra_avisa(ph, 0, z); b->est = BR_ENCIMA; b->modo = 1; }
+        break;
+    case BR_ENCIMA:                                              /* 0x4a0280 */
+        if (z != b->zona) { barra_avisa(ph, 3, b->zona); barra_avisa(ph, 0, z); b->zona = z; }
+        b->modo = 1;
+        if (z == BR_NADA) barra_fuera(b);
+        else if (ap) {
+            barra_avisa(ph, 1, z);
+            if (z == BR_PULGAR) { b->ancla_y = my; b->ancla_corr = b->corr; barra_leer(b, b->corr); b->est = BR_ARRASTRA; }
+            else { barra_empuja(b); b->est = BR_APRETADA; }
         }
+        break;
+    case BR_APRETADA:                                            /* 0x4a0430 */
+        if (z != b->zona) { barra_avisa(ph, 2, b->zona); b->est = BR_SALIO; }
+        else if (!ap) { barra_avisa(ph, 3, b->zona); barra_fuera(b); }
+        else if (boton & K_REPITE) barra_empuja(b);
+        break;
+    case BR_SALIO:                                               /* 0x4a0530 */
+        if (z == b->zona) { barra_avisa(ph, 1, z); b->est = BR_APRETADA; }
+        else if (!ap) { barra_avisa(ph, 3, b->zona); barra_fuera(b); }
+        break;
+    default:                                                     /* 0x4a05b0 */
+        if (ap) { barra_leer(b, b->ancla_corr + my - b->ancla_y); break; }
+        barra_correr(b); barra_avisa(ph, 3, b->zona); b->est = BR_FUERA;
+    }
+}
+static void barra_paso(PantHistorial *ph, int rueda, int mx, int my, bool movio, int boton, int abajo, int arriba) {       /* 0x49ff60 */
+    Barra *b = &ph->barra;
+    if (b->mirar) { b->mirar = false; movio = true; } else if (b->modo == 3) { movio = false; rueda = 0; }
+    if (b->modo != 1 || b->est < BR_APRETADA) {
+        if (rueda) barra_mover(b, -rueda * (ph->lineas_rueda == -1 ? b->pagina : ph->lineas_rueda));
+        barra_flechas(ph, abajo, arriba);
+        if (b->modo == 3) movio = false;
+    }
+    if (movio || b->modo == 1) barra_mouse(ph, barra_zona(b, mx, my), my, boton);
+}
+
+/* ---------- el boton de cerrar (0x4990f0, 0x41fbc0) ---------- */
+static void cerrar_paso(PantHistorial *ph, int mx, int my, bool movio, int boton) {
+    bool en = en_rect(mx, my, CERRAR_X, CERRAR_Y, CERRAR_W, CERRAR_H), ap = boton & K_APRETADA;
+    if (!movio && ph->cerrar_est < 3) return;
+    switch (ph->cerrar_est) {
+    case 1: if (en && (!ap || boton & K_FLANCO)) { ph->cerrar_st = 1; ph->cerrar_est = 2; if (ph->se_sys) ph->se_sys(ph->se_u, UI_SE_PASAR); } break;       /* 0x499370 */
+    case 2: if (!en) { ph->cerrar_st = 0; ph->cerrar_est = 1; } else if (ap) { ph->cerrar_st = 2; ph->cerrar_est = 3; } break;                              /* 0x499500 */
+    case 3:                                                      /* 0x499660 */
+        if (!en) { ph->cerrar_st = 0; ph->cerrar_est = 4; }
+        else if (!ap) { ph->cerrar = true; ph->cerrar_st = 2; ph->cerrar_est = 2; if (ph->se_sys) ph->se_sys(ph->se_u, UI_SE_ACEPTAR); }
+        break;
+    default:                                                     /* 0x4997a0 */
+        if (en) { ph->cerrar_st = 2; ph->cerrar_est = 3; } else if (!ap) { ph->cerrar_st = 0; ph->cerrar_est = 1; }
     }
 }
 
-/* ---------- PantHistorial (BackLog.cpp) ---------- */
-
-static int max_top_de(const PantHistorial *ph) {
-    if (!ph || !ph->hist || ph->hist->cuenta <= HIST_VISIBLES) return 0;
-    return (int)ph->hist->cuenta - HIST_VISIBLES;
+/* ---------- las lineas a la vista ---------- */
+static void armar_lugar(PantHistorial *ph, UiComun *u, int i, uint32_t color) {      /* 0x420070, 0x48ae50 */
+    const HistLinea *l = historial_linea(ph->hist, (uint32_t)ph->lugar[i]); TextoCampo *t = &ph->vis[i];
+    ph->color[i] = ph->quiere[i] = color; texto_soltar(t);
+    if (!l || !l->len || !u || !u->fuente) return;
+    LetraEstilo e = { .color = color, .banderas = LETRA_SOMBRA, .calidad = u->calidad, .sombra_x = 2, .sombra_y = 2, .sombra_alfa = 0x100 };
+    texto_iniciar(t, u->fuente, 0x2d0, 0x14, 0, 0);
+    texto_agregar(t, l->texto, l->len, 0, 20, 0, &e, 0);
+    for (int k = 0; k < l->n_rubis; k++) texto_agregar_ruby(t, 0, l->rubi[k].col, l->rubi[k].largo, l->rubi[k].modo | 0x10u, l->rubi[k].texto, l->rubi[k].tam, 0, 8, 0, &e);       /* 0x494e20 */
+    texto_armar(t);
+}
+static void pintar_bloque(PantHistorial *ph, int bloque, uint32_t color) {     /* 0x4203c0 */
+    for (int n = ph->top; n < ph->top + HIST_VISIBLES && n < (int)ph->hist->cuenta; n++) {
+        int i = n % HIST_VISIBLES;
+        if (historial_linea(ph->hist, (uint32_t)n)->bloque == bloque) ph->quiere[i] = color;
+    }
+}
+static void resaltar(PantHistorial *ph, int bloque, int32_t voz) {             /* 0x420300 */
+    if (ph->bloque == bloque) return;
+    if (ph->bloque != -1) pintar_bloque(ph, ph->bloque, BLANCO);
+    if (bloque != -1) pintar_bloque(ph, bloque, voz > 0 ? CON_VOZ : BLANCO);
+    ph->bloque = bloque;
 }
 
-static void calc_thumb(const PantHistorial *ph, int *ty, int *th) {
-    int tot = ph && ph->hist ? (int)ph->hist->cuenta : 0;
-    int h = tot <= HIST_VISIBLES ? SB_TRK_H : (HIST_VISIBLES * SB_TRK_H) / tot;
-    if (h < SB_MIN_TH) h = SB_MIN_TH;
-    if (h > SB_TRK_H) h = SB_TRK_H;
-    int mtop = max_top_de(ph);
-    int travel = SB_TRK_H - h;
-    int y = SB_TRK_Y0 + (mtop > 0 ? (ph->top * travel) / mtop : 0);
-    *ty = y;
-    *th = h;
-}
-
-static void acotar_top(PantHistorial *ph) {
-    int mtop = max_top_de(ph);
-    if (ph->top < 0) ph->top = 0;
-    if (ph->top > mtop) ph->top = mtop;
-}
-
+/* ---------- la pantalla ---------- */
 void pant_historial_abrir(PantHistorial *ph, UiComun *u, const Historial *h) {
     pant_historial_cerrar(ph);
-    ph->activo = true;
-    ph->hist = h;
-    ph->top = max_top_de(ph); /* 0x41f4b0: empieza al final (lineas mas recientes) */
-    ph->hover_fila = -1;
-    ph->hover_bloque = -1;
-    ph->sb_hover = -1;
-    ph->cache_top = -1;
-    ph->cache_hover_bloque = -2;
-    ph->btn_cerrar = (UiBoton){ 0x2dc, 0x244, 0x33, 0x12, 0, true, false };
-    ph->foco_cerrar = ph->ult_mx = ph->ult_my = -1;
-    ph->se_sys = u ? u->se_sys : NULL;
-    ph->se_u = u ? u->se_u : NULL;
-    if (u && u->hd[0]) {
-        ui_cargar_celdas(u->hd, "wnd.arc", "LogWnd.004", ph->cel, 6);
-        ph->graf_ok = ph->cel[0].px != NULL && ph->cel[1].px != NULL;
-    }
+    ph->activo = true; ph->hist = h; ph->lineas_rueda = 3;
+    if (u) { ph->se_sys = u->se_sys; ph->se_u = u->se_u; }
+    if (u && u->hd[0]) { ui_cargar_celdas(u->hd, "wnd.arc", "LogWnd.004", ph->cel, 6); ph->graf_ok = ph->cel[0].px && ph->cel[1].px; }
 }
-
 void pant_historial_cerrar(PantHistorial *ph) {
     if (!ph) return;
     for (int i = 0; i < HIST_VISIBLES; i++) texto_soltar(&ph->vis[i]);
     for (int i = 0; i < 6; i++) sup_soltar(&ph->cel[i]);
+    ui_fundido_soltar(&ph->fun);
     memset(ph, 0, sizeof *ph);
-    ph->hover_fila = ph->hover_bloque = ph->sb_hover = ph->cache_top = ph->foco_cerrar = ph->ult_mx = ph->ult_my = -1;
+    ph->bloque = ph->top = ph->fila = -1; ph->cerrar_est = 1; for (int i = 0; i < HIST_VISIBLES; i++) ph->lugar[i] = -1;
+}
+bool pant_historial_vive_escena(const PantHistorial *ph) { return ph->est <= HE_ESPERA; }
+bool pant_historial_ve_escena(const PantHistorial *ph) { return ph->est <= HE_FOTO; }
+
+/* 0x4add78: a los 400 ms de apretada empieza a repetir, y de ahi en mas en todos los cuadros (la marca queda 200 ms adelante y la resta da la vuelta) */
+static int tecla(PantHistorial *ph, uint32_t dt, int bit, uint32_t input, uint32_t flanco) {
+    uint32_t b = 1u << bit; int k = 0;
+    if (flanco & b || !(input & b)) ph->apretado_ms[bit] = 0; else ph->apretado_ms[bit] += dt;
+    if (input & b) k |= K_APRETADA;
+    if (flanco & b) k |= K_FLANCO | K_REPITE;
+    if (ph->apretado_ms[bit] >= REPITE_MS && !ph->sin_repetir) k |= K_REPITE;
+    return k;
+}
+static int activo(PantHistorial *ph, bool rueda_cierra, uint32_t input, uint32_t flanco, int rueda, int mx, int my, bool movio,
+                  bool voz_suena, uint32_t *voz_out, int boton, int abajo, int arriba) {       /* 0x420680 -> 0x41f8e0 */
+    int r = PH_SIGUE; (void)input;
+    if (ph->voz_espera && voz_suena) return r;                   /* hasta que calle la anterior no atiende nada */
+    if (ph->voz_espera) { if (voz_out) *voz_out = (uint32_t)ph->voz_espera; ph->voz_espera = 0; r |= PH_VOZ; }
+    const HistLinea *l = NULL; int fila = -1;
+    if (ph->top >= 0 && mx >= FILA_X && mx < FILA_X1 && my >= FILA_Y_CLIC && my < FILA_Y_CLIC + HIST_VISIBLES * FILA_H) {    /* 0x420280 */
+        fila = (my - FILA_Y_CLIC) / FILA_H; if (!(l = historial_linea(ph->hist, (uint32_t)(ph->top + fila)))) fila = -1;
+    }
+    if (ph->fila != fila) { ph->fila = fila; ph->sucia = true; }
+    if (l && flanco & E_AVANZA && l->voz > 0) { ph->voz_espera = l->voz; if (voz_suena || r & PH_VOZ) r |= PH_CALLAR; }
+    if (ph->top >= 0) { if (l) resaltar(ph, l->bloque, l->voz); else resaltar(ph, -1, 0); }
+    const Barra *b = &ph->barra;
+    if (flanco & (E_ESC | 0x80000u) || (rueda_cierra && rueda < 0 && b->pos + b->pagina >= b->total)) { ph->cerrar = true; return r; }     /* Backspace y D son 0x80000; 0x51ed59 */
+    int pos = b->pos, corr = b->corr, st = ph->cerrar_st;
+    barra_paso(ph, rueda, mx, my, movio, boton, abajo, arriba);
+    cerrar_paso(ph, mx, my, movio, boton);
+    if (pos != b->pos || corr != b->corr || st != ph->cerrar_st) ph->sucia = true;
+    return r;
 }
 
-int pant_historial_paso(PantHistorial *ph, uint32_t input, uint32_t flanco, int rueda,
-                        int mx, int my, uint32_t *voz_out) {
+/* 0x476550 se llama en el cuadro k y no cambia nada. Despues, un estado por cuadro:
+ * k + 1 HE_FUNDE    0x476510: fundido de 200 ms (siempre, aunque esten apagados los efectos)
+ * k + 2 HE_ESCONDE  0x4764e0: se van la ventana y las barras; la escena sigue viva
+ *       HE_ESPERA   0x4764a0: cuando termino el fundido, 0x420840 crea la pantalla y apaga la voz
+ *       HE_FOTO     0x4207d0: desde aca corre sola; copia la pantalla y empieza el fundido de 300 ms (solo con efectos)
+ *       HE_VELA     0x420730: la copia se suaviza y se oscurece, y aparece la lista
+ *       HE_ENTRA    0x449c10: espera el fundido; no lo corta ninguna entrada
+ *       HE_ACTIVO   0x420680
+ * Al cerrar no hay fundido: 0x476470 devuelve la ventana en el cuadro siguiente y el guion sigue en ese mismo. */
+int pant_historial_paso(PantHistorial *ph, uint32_t dt, bool efectos, bool rueda_cierra, uint32_t input, uint32_t flanco, int rueda,
+                        int mx, int my, bool voz_suena, uint32_t *voz_out) {
     if (!ph || !ph->activo) return PH_SIGUE;
     if (voz_out) *voz_out = 0;
-
-    /* 0x41f8e0 / 0x420680: Esc, clic derecho, Backspace/D cierran */
-    if (flanco & (E_ESC | E_CLIC_DER | 0x80000u)) return PH_CERRAR;
-
-    int mtop = max_top_de(ph);
-
-    /* 0x41f8e0: rueda abajo estando ya en el fondo cierra el historial */
-    if (rueda < 0 && ph->top >= mtop) return PH_CERRAR;
-    if (rueda != 0) {
-        ph->top -= rueda;
-        acotar_top(ph);
-    }
-
-    /* Teclas de navegacion */
-    if (flanco & E_ARRIBA) { ph->top--; acotar_top(ph); }
-    if (flanco & E_ABAJO)  { ph->top++; acotar_top(ph); }
-    if (flanco & 0x80u)    { ph->top -= HIST_VISIBLES; acotar_top(ph); } /* PageUp */
-    if (flanco & 0x100u)   { ph->top += HIST_VISIBLES; acotar_top(ph); } /* PageDown */
-    if (flanco & 0x400u)   { ph->top = 0; }                              /* Home */
-    if (flanco & 0x800u)   { ph->top = mtop; }                           /* End */
-
-    bool pulsado = (input & E_CLIC) != 0;
-    bool clic = (flanco & E_CLIC) != 0;
-    if (!pulsado) ph->arrastrando = false;
-
-    int ty = 0, th = 0;
-    calc_thumb(ph, &ty, &th);
-
-    /* Arrastre del pulgar de la barra de desplazamiento */
-    if (ph->arrastrando && pulsado) {
-        int travel = SB_TRK_H - th;
-        if (travel > 0 && mtop > 0) {
-            int pos = my - ph->drag_dy - SB_TRK_Y0;
-            if (pos < 0) pos = 0;
-            if (pos > travel) pos = travel;
-            ph->top = (pos * mtop + travel / 2) / travel;
-            acotar_top(ph);
-        }
-        ph->thumb_st = 2;
-        return PH_SIGUE;
-    }
-
-    /* Estados hover/pulsado de barra y boton cerrar (0x41fbc0 actua al soltar) */
-    bool en_up = en_rect(mx, my, SB_X, SB_UP_Y, SB_W, SB_UP_H);
-    bool en_dn = en_rect(mx, my, SB_X, SB_DN_Y, SB_W, SB_DN_H);
-    bool en_th = en_rect(mx, my, SB_X, ty, SB_W, th);
-
-    int sb_hit = en_up ? 0 : en_dn ? 1 : en_th ? 2 : -1;
-    if (!pulsado && sb_hit != ph->sb_hover) {
-        ph->sb_hover = sb_hit;
-        if (sb_hit >= 0 && ph->se_sys) ph->se_sys(ph->se_u, UI_SE_PASAR); /* 0x41fb00 */
-    }
-    ph->btn_arriba_st = en_up ? (pulsado ? 2 : 1) : 0;
-    ph->btn_abajo_st  = en_dn ? (pulsado ? 2 : 1) : 0;
-    ph->thumb_st      = en_th ? (pulsado ? 2 : 1) : 0;
-
-    if (ui_botones_paso_se(&ph->btn_cerrar, 1, &ph->foco_cerrar, &ph->ult_mx, &ph->ult_my,
-                           input, flanco & ~(E_ARRIBA | E_ABAJO | E_IZQ | E_DER | E_ENTER),
-                           mx, my, false, ph->se_sys, ph->se_u) == 0)
-        return PH_CERRAR;
-
-    /* 0x420280: fila bajo el raton y bloque asociado */
-    ph->hover_fila = -1;
-    ph->hover_bloque = -1;
-    ph->hover_con_voz = false;
-    if (ph->hist && mx >= ROW_X && mx < ROW_HIT_X1 && my >= ROW_HIT_Y0) {
-        int fila = (my - ROW_HIT_Y0) / ROW_STEP;
-        if (fila >= 0 && fila < HIST_VISIBLES) {
-            const HistLinea *l = historial_linea(ph->hist, (uint32_t)(ph->top + fila));
-            if (l && l->len > 0) {
-                ph->hover_fila = fila;
-                ph->hover_bloque = l->bloque;
-                ph->hover_con_voz = l->voz > 0;
-            }
-        }
-    }
-
-    if (!clic) return PH_SIGUE;
-
-    /* Clic en flechas, pulgar o pista de la barra de desplazamiento */
-    if (en_up) { ph->top--; acotar_top(ph); return PH_SIGUE; }
-    if (en_dn) { ph->top++; acotar_top(ph); return PH_SIGUE; }
-    if (en_th) { ph->arrastrando = true; ph->drag_dy = my - ty; ph->thumb_st = 2; return PH_SIGUE; }
-    if (en_rect(mx, my, SB_X, SB_TRK_Y0, SB_W, SB_TRK_H)) {
-        if (my < ty) ph->top -= HIST_VISIBLES;
-        else ph->top += HIST_VISIBLES;
-        acotar_top(ph);
-        return PH_SIGUE;
-    }
-
-    /* 0x41f8e0: clic en una linea con voz reproduce su voz */
-    if (ph->hover_fila >= 0 && ph->hist) {
-        const HistLinea *l = historial_linea(ph->hist, (uint32_t)(ph->top + ph->hover_fila));
-        if (l && l->voz > 0) {
-            if (voz_out) *voz_out = l->voz;
-            return PH_VOZ;
-        }
-    }
-
-    return PH_SIGUE;
-}
-
-/* 0x420070: construye TextoCampo para las 15 filas visibles cuando cambia top o hover */
-static void refrescar_cache(PantHistorial *ph, UiComun *u) {
-    if (!ph->hist || !u || !u->fuente) return;
-    if (ph->cache_top == ph->top && ph->cache_hover_bloque == ph->hover_bloque &&
-        ph->cache_hover_voz == ph->hover_con_voz &&
-        ph->cache_calidad == u->calidad && ph->cache_sombra == u->sombra)
-        return;
-
-    ph->cache_top = ph->top;
-    ph->cache_hover_bloque = ph->hover_bloque;
-    ph->cache_hover_voz = ph->hover_con_voz;
-    ph->cache_calidad = u->calidad;
-    ph->cache_sombra = u->sombra;
-
-    for (int i = 0; i < HIST_VISIBLES; i++) {
-        texto_soltar(&ph->vis[i]);
-        const HistLinea *l = historial_linea(ph->hist, (uint32_t)(ph->top + i));
-        if (!l || l->len == 0) continue;
-        texto_iniciar(&ph->vis[i], u->fuente, 0x2d0, 0x23, 0, 0);
-        uint32_t col = 0xffffffu; /* COLORREF 0x00BBGGRR */
-        if (ph->hover_bloque > 0 && l->bloque == (uint16_t)ph->hover_bloque && l->voz > 0)
-            col = 0xffff80u; /* 0x420300: RGB 0x80ffff (cian) al pasar sobre linea con voz */
-        LetraEstilo est = { .color = col, .banderas = u->sombra ? LETRA_SOMBRA : 0u,
-                            .calidad = u->calidad, .sombra_x = 2, .sombra_y = 2,
-                            .sombra_color = 0, .sombra_alfa = 256 };
-        texto_agregar(&ph->vis[i], l->texto, l->len, 0, 20, 400, &est, 0);
-        texto_armar(&ph->vis[i]);
+    ui_fundido_paso(&ph->fun, dt, 0, 0, 0, false);
+    bool movio = input & 3u || (!(input & 0xfffefffcu) && (mx != ph->ult_mx || my != ph->ult_my));     /* 0x406f30 */
+    ph->ult_mx = mx; ph->ult_my = my;
+    int boton = tecla(ph, dt, 0, input, flanco), arriba = tecla(ph, dt, 3, input, flanco), abajo = tecla(ph, dt, 4, input, flanco), r;
+    switch (ph->est) {
+    case HE_FUNDE: ui_fundido_iniciar(&ph->fun, 200); ph->est++; return PH_SIGUE;
+    case HE_ESCONDE: ph->est++; return PH_ESCONDER;
+    case HE_ESPERA:
+        if (ph->fun.activo) return PH_SIGUE;
+        barra_abrir(&ph->barra, ph->hist ? (int)ph->hist->cuenta : 0); ph->est++;
+        return voz_suena ? PH_CALLAR : PH_SIGUE;
+    case HE_FOTO: if (efectos) ui_fundido_iniciar(&ph->fun, 300); ph->est++; return PH_FOTO;
+    case HE_VELA: ph->est++; return PH_VELAR;
+    case HE_ENTRA: if (!ph->fun.activo) ph->est++; return PH_SIGUE;
+    case HE_ACTIVO:
+        r = activo(ph, rueda_cierra, input, flanco, rueda, mx, my, movio, voz_suena, voz_out, boton, abajo, arriba);
+        if (!(flanco & E_CLIC_DER) && !ph->cerrar) return r;
+        ph->est = HE_VUELVE;
+        return r | PH_CERRAR | (voz_suena || r & PH_VOZ ? PH_CALLAR : 0);
+    default: return PH_SIGUE;
     }
 }
 
+static void celda(Superficie *dst, const Superficie *s, int x, int y, int sx, int sy, int w, int h, int peso) {
+    Recorte r = { sx, sy, sx + w, sy + h };
+    if (!s->px) return;
+    if (r.x1 > s->w) r.x1 = s->w;
+    if (r.y1 > s->h) r.y1 = s->h;
+    if (r.x1 > r.x0 && r.y1 > r.y0) sup_mezclar_sub(dst, x, y, s, &r, peso, MZ_NORMAL, NULL);
+}
 void pant_historial_dibujar(PantHistorial *ph, UiComun *u, Superficie *dst) {
-    if (!ph || !ph->activo || !dst || !dst->px) return;
-
-    /* 0x41fcf0: fondo (celda 0 con bg_alfa) y marco (celda 1) */
-    if (ph->graf_ok) {
-        blitear_recorte(dst, &ph->cel[0], 0, 0, 0, 0, ph->cel[0].w, ph->cel[0].h, u ? u->bg_alfa : 128);
-        blitear_recorte(dst, &ph->cel[1], 0, 0, 0, 0, ph->cel[1].w, ph->cel[1].h, 256);
-    } else {
-        rellenar(dst, 0, 0, dst->w, dst->h, 0xff121824u);
-        rellenar(dst, SB_X, SB_TRK_Y0, SB_W, SB_TRK_H, 0xff1e2636u);
+    if (!ph || !ph->activo || ph->est <= HE_VELA || !dst || !dst->px || !ph->hist) return;
+    celda(dst, &ph->cel[0], 0, 0, 0, 0, ph->cel[0].w, ph->cel[0].h, u ? u->bg_alfa : 128);     /* 0x41fcf0 */
+    celda(dst, &ph->cel[1], 0, 0, 0, 0, ph->cel[1].w, ph->cel[1].h, 0x100);
+    const Barra *b = &ph->barra; int y = PISTA_Y + b->corr;                                    /* 0x41fd90 */
+    celda(dst, &ph->cel[4], BARRA_X, ARRIBA_Y, b->st[BR_ARRIBA] * 10, 0, 10, 11, 0x100);
+    celda(dst, &ph->cel[2], BARRA_X, y, b->st[BR_PULGAR] * 10, 0, 10, b->largo - 2, 0x100);
+    celda(dst, &ph->cel[2], BARRA_X, y + b->largo - 2, b->st[BR_PULGAR] * 10, 0x205, 10, 4, 0x100);
+    celda(dst, &ph->cel[3], BARRA_X, ABAJO_Y + 1, b->st[BR_ABAJO] * 10, 0, 10, 11, 0x100);
+    celda(dst, &ph->cel[5], CERRAR_X, CERRAR_Y, ph->cerrar_st * CERRAR_W, 0, CERRAR_W, CERRAR_H, 0x100);
+    if (u && ph->calidad != u->calidad) { ph->calidad = u->calidad; for (int i = 0; i < HIST_VISIBLES; i++) ph->lugar[i] = -1; }
+    ph->top = b->pos;
+    for (int n = ph->top; n < ph->top + HIST_VISIBLES && n < (int)ph->hist->cuenta; n++) {     /* 0x420070, 0x41ffa0 */
+        int i = n % HIST_VISIBLES;
+        if (ph->lugar[i] != n) { ph->lugar[i] = n; armar_lugar(ph, u, i, BLANCO); }
+        else if (ph->sucia && ph->quiere[i] != ph->color[i]) armar_lugar(ph, u, i, ph->quiere[i]);
+        if (ph->vis[i].n_chars) texto_dibujar(&ph->vis[i], dst, FILA_X, FILA_Y + (n - ph->top) * FILA_H, 0x100, NULL);
     }
-
-    /* 0x41fd90: barra de desplazamiento (arriba=celda 4, pulgar=celda 2, abajo=celda 3) */
-    int ty = 0, th = 0;
-    calc_thumb(ph, &ty, &th);
-    if (ph->cel[3].px && ph->cel[4].px && ph->cel[2].px) {
-        blitear_recorte(dst, &ph->cel[4], SB_X, SB_UP_Y,     ph->btn_arriba_st * 10, 0, 10, 11, 256);
-        int body_h = th > 2 ? th - 2 : 1;
-        blitear_recorte(dst, &ph->cel[2], SB_X, ty, ph->thumb_st * 10, 0, 10, body_h, 256);
-        blitear_recorte(dst, &ph->cel[2], SB_X, ty + th - 2, ph->thumb_st * 10, 0x205, 10, 4, 256);
-        blitear_recorte(dst, &ph->cel[3], SB_X, SB_DN_Y + 1, ph->btn_abajo_st * 10,  0, 10, 11, 256);
-    } else {
-        rellenar(dst, SB_X, SB_UP_Y, SB_W, SB_UP_H, ph->btn_arriba_st ? 0xff7aa0d0u : 0xff465870u);
-        rellenar(dst, SB_X, SB_DN_Y, SB_W, SB_DN_H, ph->btn_abajo_st  ? 0xff7aa0d0u : 0xff465870u);
-        rellenar(dst, SB_X, ty, SB_W, th, ph->thumb_st ? 0xff9ec4f8u : 0xff6284b0u);
-    }
-
-    /* Boton Cerrar (celda 5 en 0x2dc, 0x244, 0x33x0x12) */
-    if (ph->cel[5].px) {
-        blitear_recorte(dst, &ph->cel[5], ph->btn_cerrar.x, ph->btn_cerrar.y,
-                        ph->btn_cerrar.st * 0x33, 0, 0x33, 0x12, 256);
-    } else {
-        rellenar(dst, ph->btn_cerrar.x, ph->btn_cerrar.y, ph->btn_cerrar.w, ph->btn_cerrar.h,
-                 ph->btn_cerrar.st ? 0xff6080b0u : 0xff364860u);
-    }
-
-    /* 0x41ffa0: 15 lineas visibles en (0x34, 0x31 + i*0x23) */
-    refrescar_cache(ph, u);
-    for (int i = 0; i < HIST_VISIBLES; i++) {
-        const HistLinea *l = ph->hist ? historial_linea(ph->hist, (uint32_t)(ph->top + i)) : NULL;
-        if (!l || l->len == 0) continue;
-        if (ph->vis[i].n_chars > 0)
-            texto_dibujar(&ph->vis[i], dst, ROW_X, ROW_Y0 + i * ROW_STEP, 256, NULL);
-    }
+    ph->sucia = false;
 }

@@ -8,6 +8,7 @@ prueba_ops
 prueba_texto
 prueba_ui
 prueba_guardar
+prueba_lectura
 comparar_traza
 __pycache__/
 *.trz

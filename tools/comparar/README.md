@@ -42,7 +42,13 @@ grabado del original). La primera línea del guion también puede ser `logo` (de
 todos los extras, `var N V` pone una variable del guion, `al_titulo` vuelve al título desde el juego (600 cuadros, sin anotar sonidos), la entrada `40000001` es un doble clic y `tapar X0 Y0 X1 Y1` deja un rectángulo sin comparar. Lo que se tapa o sigue distinto, y por qué:
 
 - el contador de visitas de la entrada y el resplandor de los botones de Extra: son al azar y el original gasta el mismo azar en otras cosas;
-- `x_voz`, `y_voz`: las líneas entran desde posiciones al azar; el botón de guardar el WAV sale apagado porque no está hecho (PENDIENTE);
+- `x_voz`, `y_voz`: las líneas entran desde posiciones al azar;
+- la voz y la música del original corren con el reloj real y no con el de los cuadros: el botón de parar de la pantalla de voces se apaga más
+  tarde, y en nuestro registro sobra algún `canal 2 100` de una voz que en el original ya se había callado;
+- `limpiar_todo` y poner una partida anotan `canal N 0` en el nuestro; el original borra esos sonidos por fuera de lo que espía el gancho;
+- una escena arranca un cuadro después en el nuestro (la primera música, en el cuadro 3 y no en el 2);
+- `cap_*`: la barra del capítulo y una letra de la lista al empezar la escena 4, por un `_mbsstr` de Wine que encuentra un 0x7c en la mitad de una letra;
+- `cap_salto`, `cap_futuro`: 1 o 2 píxeles de una letra del cartel (diferencia de 11 o menos); `hist_auto`: la fase del ícono de espera en 3 fotos;
 - `q6`..`q8` de `x_*`: mientras el cartel del modo se desliza (200 ms) el original lo repinta encima de sí mismo sin limpiar y queda más marcado;
 - `t1`..`t4` de `tit1`: el video corre en el original con el reloj real y el último cuadro no es el mismo;
 - `g_*` (guardar y cargar): la hora; el nombre del capítulo, que Wine corta (ver `docs/ESPEC.md`); dos o tres píxeles de un trazo de las preguntas. El cuadro del comentario
@@ -55,4 +61,11 @@ Todavía sin igualar (PENDIENTE):
 
 - última foto de `g_cargar`: al empezar de cero desde el juego, el icono de espera sigue en el original con la vuelta que traía y el nuestro arranca de nuevo;
 - `g_enlace`: el original sigue un enlace al soltar el botón y el nuestro al apretarlo (tres cuadros en ese guion);
-- `historial`: el original tarda más en abrir (unos 45 cuadros, con otra transición), vuelve de golpe al cerrar y corta la voz con 100 ms al avanzar.
+- después de cambiar de escena desde un cartel, la primera línea del texto empieza a escribirse un cuadro antes que en el original (pasa también sin el cartel).
+
+`escena N INSTRUCCION` en la primera línea arranca la escena en esa instrucción. En los créditos el gancho
+cambia `timeGetTime` por el reloj de los cuadros, así la posición y los cortes se comparan cuadro a cuadro.
+
+`guiones/aparte/voz_sistema.txt` aprieta el botón de poner una voz como sonido de Windows. El original escribe un WAV en Documentos y una clave
+del registro, así que se corre a mano y con una **copia propia** del prefijo aislado (`XUSE_OG_DIR=copia python3 tools/comparar/guion.py ...`), nunca con
+los que comparte `par.py`; en `user.reg` tiene que existir `AppEvents\Schemes\Apps\.Default\SystemStart\.current`, que Wine no crea.

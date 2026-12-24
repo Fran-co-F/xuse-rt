@@ -44,7 +44,7 @@ int main(int argc, char **argv) {
     ventana_motor(&p->pant.ven, &p->m); if (!poner_fuente(p, fuente)) cartel(p, "Falta la fuente: --fuente msgothic.ttc");
     if (!exe_cargar(&p->exe, p->juego, &p->m.etiquetas)) aviso("sin Farthest2015.exe (bin/ o la carpeta del juego), o de otra version: los extras y los creditos quedan apagados");
     ui_comun_abrir(&p->ui, p->hd, p->pant.ven.fuente); p->ui.exe = &p->exe; ui_pausa_iniciar(&p->pausa);
-    p->ui.se_sys = s_sys; p->ui.se_u = p;
+    p->ui.se_sys = s_sys; p->ui.se_u = p; p->lineas_rueda = renglones_rueda();
     p->pant.ven.se_sys = s_sys; p->pant.ven.se_u = p;
     p->m.cap_inicio_cb = cb_cap_inicio; p->m.cap_borrar_cb = cb_cap_borrar; p->m.auto_cb = cb_auto; p->m.hooks_u = p;
     autopila_limpiar(&p->autopila);
@@ -84,7 +84,7 @@ int main(int argc, char **argv) {
         else guardar_sistema(p);
     }
     if (p->audio) SDL_DestroyAudioStream(p->audio);
-    p->z.traba = NULL; caphist_limpiar(&p->caphist); autopila_limpiar(&p->autopila); ui_fundido_soltar(&p->fundido); pant_creditos_cerrar(&p->p_creditos); pant_extra_cerrar(&p->p_extra); pant_capitulos_cerrar(&p->p_cap); pant_logo_cerrar(&p->p_logo); pant_entrada_cerrar(&p->p_entrada); pant_titulo_cerrar(&p->p_titulo); pant_historial_cerrar(&p->p_hist); pant_opciones_cerrar(&p->p_opciones); pant_guardar_cerrar(&p->p_guardar); ui_pausa_cerrar(&p->pausa); ui_comun_cerrar(&p->ui); exe_soltar(&p->exe); video_cerrar(&p->vid); mezcla_cerrar(&p->z); pantalla_cerrar(&p->pant); motor_cerrar(&p->m); bloque_soltar(&p->foto); bloque_soltar(&p->paso); bloque_soltar(&p->carga);
+    p->z.traba = NULL; caphist_limpiar(&p->caphist); autopila_limpiar(&p->autopila); ui_fundido_soltar(&p->fundido); pant_creditos_cerrar(&p->p_creditos); pant_extra_cerrar(&p->p_extra); pant_capitulos_cerrar(&p->p_cap); ui_fundido_soltar(&p->cap.fun); cap_cartel_cerrar(&p->cap.cartel); cap_cartel_cerrar(&p->voz_cartel); pant_logo_cerrar(&p->p_logo); pant_entrada_cerrar(&p->p_entrada); pant_titulo_cerrar(&p->p_titulo); pant_historial_cerrar(&p->p_hist); pant_opciones_cerrar(&p->p_opciones); pant_guardar_cerrar(&p->p_guardar); ui_pausa_cerrar(&p->pausa); ui_comun_cerrar(&p->ui); exe_soltar(&p->exe); video_cerrar(&p->vid); mezcla_cerrar(&p->z); pantalla_cerrar(&p->pant); motor_cerrar(&p->m); bloque_soltar(&p->foto); bloque_soltar(&p->paso); bloque_soltar(&p->carga);
     if (p->tex_vid) SDL_DestroyTexture(p->tex_vid);
     SDL_DestroyTexture(p->tex); SDL_DestroyRenderer(p->ren); SDL_DestroyWindow(p->ven); SDL_Quit(); return res;
 }

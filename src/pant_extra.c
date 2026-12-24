@@ -369,7 +369,7 @@ static void voz_armar(PantExtra *pe, Motor *m) {
     pe->vm_linea = 0; pe->ver_lista = true;
     for (int i = 0; i < 18; i++) {
         UiBoton b = i < 4 ? (UiBoton){ 316 + i * 63, 466, 63, 25, 0, false, false } : (UiBoton){ 118, 154 + (i - 4) * 21, 227, 19, 0, false, false };
-        b.habilitado = hab && (i < 1 || i > 3);                  /* parar se prende al sonar; guardar el WAV y ponerlo en Windows no estan */
+        b.habilitado = hab && i != 1 && (i != 3 || pe->vm_sis[0]);       /* parar se prende al sonar */
         b.st = b.habilitado ? 0 : 3;
         int x = b.x + (int)(azar_msvc(&m->azar) % 9) - 4, y = b.y + (int)(azar_msvc(&m->azar) % 9) - 4;
         if (i < 4) pe->vm_ctrl[i] = b; else pe->vm_lbtn[i - 4] = b;
@@ -733,10 +733,13 @@ int pant_extra_paso(PantExtra *pe, UiComun *u, Motor *m, uint32_t dt,
 
     /* VoiceMode */
     if (pe->modo == EXTRA_VOZ) {
-        if (act >= 310 && act < 324) pe->vm_linea = act - 310;   /* 0x45c350 y despues 0x45c410: elegirla ya la toca */
+        if (act >= 310 && act < 324) {                           /* 0x45c350 y despues 0x45c410: elegirla ya la toca */
+            pe->vm_linea = act - 310; pe->vm_ctrl[3].habilitado = pe->vm_sis[pe->vm_linea]; pe->vm_ctrl[3].st = pe->vm_sis[pe->vm_linea] ? 0 : 3;
+        }
         if (act != 301 && pe->char_sel >= 0 && pe->char_sel < 24 && pe->exe->voz_banco[pe->char_sel] >= 0) {
             uint32_t idx0 = (uint32_t)(pe->exe->voz_banco[pe->char_sel] * 14 + pe->exe->voz_linea[pe->vm_linea][1]); /* 0x45be20 */
             if (param1) *param1 = idx0;
+            if (act >= 302 && act < 304) return act == 302 ? PE_VOZ_GUARDAR : PE_VOZ_SISTEMA;
             pe->vm_ctrl[1].habilitado = true; pe->vm_ctrl[1].st = 0; /* 0x45c410 */
             return PE_VOZ_WSS;
         }

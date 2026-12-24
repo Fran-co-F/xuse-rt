@@ -24,8 +24,10 @@
 #define JP_COM_MSG "\203\132\201\133\203\165\203\146\201\133\203\136\202\314\203\122\203\201\203\223\203\147\202\360\223\374\227\315\202\265\202\304\211\272\202\263\202\242\201\151\221\123\212\160\225\266\216\232\202\305\202\122\202\121\225\266\216\232\202\334\202\305\201\152"
 #define JP_COM_OK "\214\210\222\350"
 #define JP_COM_CAN "\216\346\202\350\217\301\202\265"
-#define JP_CAP_CARGAR "\202\261\202\314\203\140\203\203\203\166\203\136\202\326\210\332\223\256\202\265\202\334\202\267\201\102\012\202\346\202\353\202\265\202\242\202\305\202\267\202\251\201\110"
-#define JP_CAP_SOBRE "\203\140\203\203\203\166\203\136\227\232\227\360\202\360\217\343\217\221\202\253\202\265\202\334\202\267\201\102\012\202\346\202\353\202\265\202\242\202\305\202\267\202\251\201\110"
+#define JP_CAP_CARGAR "\203\140\203\203\203\166\203\136 \"%s\" \202\311\210\332\223\256\202\265\202\334\202\267\201\102\n\202\346\202\353\202\265\202\242\202\305\202\267\202\251\201\110"    /* 0x509954 */
+#define JP_CAP_SEGUIR "\216\237\202\314\203\140\203\203\203\166\203\136\202\311\223\374\202\350\202\334\202\265\202\275\201\102\n\203\140\203\203\203\166\203\136\227\232\227\360\202\314\223\340\227\145\202\360\217\343\217\221\202\253\202\271\202\270\202\311\221\274\202\314\203\140\203\203\203\166\203\136\202\311\210\332\223\256\202\265\202\334\202\267\202\251\201\110"    /* 0x50a408 */
+#define JP_CAP_SOBRE "\217\343\217\221\202\253"    /* 0x50a400 */
+#define JP_CAP_MOVER "\203\140\203\203\203\166\203\136\210\332\223\256"    /* 0x50a3f0 */
 
 /* Pantallas modales (0x477d90) */
 enum {
@@ -94,15 +96,19 @@ typedef struct {
     void (*se_sys)(void *u, int id);     /* 0x480a60 */
     void *se_u;
 
+    bool aviso_cargado;
+    Superficie aviso_cel[2];             /* MessageDialog.004 celdas 0..1 (wnd.arc, 0x49f270) */
     bool sino_cargado;
     Superficie sino_cel[4];              /* YesNoDialog.004 celdas 0..3 (wnd.arc, 0x4a7060) */
     bool sub_cargado[UI_SUBMODE_MAX];
     Superficie sub_cel[UI_SUBMODE_MAX];  /* SubModeCommon.004 celdas 0..54 (gd.arc, 0x456440) */
 } UiComun;
 
-/* Cartel de si/no (YesNoDialog.cpp: 0x4a6410, 0x4a6120, 0x4a6270, 0x4a6770, 0x4a6920, 0x4a6b40) */
+/* Cartel de si/no (YesNoDialog.cpp: 0x4a6410, 0x4a6120, 0x4a6270, 0x4a6770, 0x4a6920, 0x4a6b40)
+ * y aviso sin botones (MessageDialog.cpp: 0x49f770, 0x49eb40, 0x49eeb0, 0x49f590) */
 typedef struct {
     bool activo;
+    bool aviso, apretado;                /* sin botones: se cierra al soltar el clic, o con Enter o Esc */
     bool cancelable;                     /* bit 0 de param_5: Esc / clic der = No (0x4a6770) */
     int box_x, box_y, box_w, box_h;
     int dos_lineas;                      /* +0x200 */
@@ -173,6 +179,7 @@ int ui_botones_paso_se(UiBoton *btns, int n, int *foco, int *ult_mx, int *ult_my
 
 /* ---- UiSiNo ---- */
 void ui_sino_abrir(UiSiNo *d, UiComun *u, const char *msg, const char *txt_si, const char *txt_no, bool cancelable);
+void ui_aviso_abrir(UiSiNo *d, UiComun *u, const char *msg);  /* ui_sino_paso da SINO_SI al cerrarlo */
 void ui_sino_cerrar(UiSiNo *d);
 int ui_sino_paso(UiSiNo *d, uint32_t input, uint32_t flanco, int mx, int my);
 void ui_sino_dibujar(UiSiNo *d, UiComun *u, Superficie *dst);

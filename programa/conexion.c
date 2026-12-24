@@ -14,9 +14,9 @@ void s_sys(void *u, int id) { mezcla_sistema(&((Programa *)u)->z, id); }
 /* ---------- texto: lo dibuja ventana.c; aca solo se cuenta para el modo automatico ---------- */
 void s_texto(void *u, const RegTexto *t) {
     Programa *p = u;
+    const Ventana *v = &p->pant.ven;                     /* 0x475f40: primero el historial, con la voz aunque ahora no suene y los rubis que esperan a este texto */
+    historial_agregar(&p->hist, t, (int32_t)p->m.est.texto.voz, p->m.est.texto.cursor_fila, p->m.est.texto.cursor_col, v->pend_ruby, v->n_pend_ruby);
     ventana_cb_texto(&p->pant.ven, t);
-    uint32_t voz = t->voz ? t->voz : (p->m.skip ? p->m.est.texto.voz : 0u);
-    historial_agregar(&p->hist, t, voz);
     p->textos++; p->texto_bytes += (uint32_t)(t->tam > 4 * (size_t)t->n ? t->tam - 4 * (size_t)t->n : 0); p->auto_armado = false;
 }
 void s_completar(void *u) { Programa *p = u; ventana_cb_texto_completar(&p->pant.ven); p->auto_armado = true; p->auto_falta = 0; }
@@ -32,9 +32,8 @@ bool s_listo(void *u) {
 /* ---------- pantallas externas ---------- */
 void s_creditos(void *u, int32_t t) {                     /* op 0x91 -> 0x454a60 */
     Programa *p = u;
-    if (p->prueba) return;
-    if (pant_creditos_abrir(&p->p_creditos, p->hd, &p->exe, t) && p->p_creditos.bgm_id)
-        mezcla_sonar(&p->z, CANAL_BGM, p->p_creditos.bgm_id, 0, false);
+    if (p->prueba && !p->sin_repetir) return;           /* la prueba al azar no los espera; --entrada si */
+    pant_creditos_abrir(&p->p_creditos, p->hd, &p->exe, t);
 }
 void s_extra(void *u, uint8_t modo) {                     /* op 0x94 -> 0x46f150 -> 0x4524c0 */
     Programa *p = u;

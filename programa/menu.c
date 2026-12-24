@@ -43,7 +43,7 @@ int paso_menu(Programa *p, uint32_t dt) {
     } else if (acc == MENU_HISTORIAL) {
         ui_pausa_salir(&p->pausa, &p->pant.ven);
         m->dt = 0; pantalla_componer(&p->pant, m);
-        abrir_historial(p);
+        abrir_historial(p); p->p_hist.desde_menu = true;
     } else if (acc == MENU_OCULTAR) {
         ui_pausa_salir(&p->pausa, &p->pant.ven);
         pausar(p, PANT_OCULTAR);

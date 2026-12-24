@@ -81,6 +81,7 @@ bool empezar_desde_titulo(Programa *p) {
 int paso_extra(Programa *p, uint32_t dt) {
     Motor *m = &p->m;
     uint32_t ep1 = 0, ep2 = 0;
+    if (voz_sistema_paso(p, dt)) { mezcla_paso(&p->z, dt); pant_extra_dibujar(&p->p_extra, &p->ui, m, &p->pant.cuadro); cap_cartel_dibujar(&p->voz_cartel, &p->ui, &p->pant.cuadro); return R_CUADRO; }
     p->p_extra.vm_suena = mezcla_suena(&p->z, CANAL_VOZ);
     if (p->p_extra.bgm_espera && !mezcla_suena(&p->z, CANAL_BGM)) { /* 0x44af70, 0x456550 */
         mezcla_callar(&p->z, CANAL_BGM, 0, 0); mezcla_sonar(&p->z, CANAL_BGM, p->p_extra.bgm_espera, 0, true); p->p_extra.bgm_espera = 0; p->p_extra.bgm_sono = true;
@@ -106,7 +107,9 @@ int paso_extra(Programa *p, uint32_t dt) {
     } else if (eacc == PE_VOZ_PARAR) {
         if (mezcla_suena(&p->z, CANAL_VOZ)) mezcla_callar(&p->z, CANAL_VOZ, 0, 100);
         if (mezcla_suena(&p->z, CANAL_CG)) mezcla_callar(&p->z, CANAL_CG, 0, 100);
-    } else if (eacc == PE_CG_CALLAR) mezcla_callar(&p->z, CANAL_CG, 0, 500);
+    } else if (eacc == PE_VOZ_GUARDAR) voz_guardar(p, ep1);
+    else if (eacc == PE_VOZ_SISTEMA) voz_sistema(p, ep1);
+    else if (eacc == PE_CG_CALLAR) mezcla_callar(&p->z, CANAL_CG, 0, 500);
     else if (eacc == PE_RM_SALE) { if (p->extra_bgm) mezcla_callar(&p->z, CANAL_BGM, p->extra_bgm, 1000); }
     else if (eacc == PE_REPRODUCIR) {
         p->rm_char_volver = p->p_extra.char_sel;
@@ -156,7 +159,7 @@ int paso_titulo(Programa *p, uint32_t dt) {
     if (act == PT_SALIR) return R_SALIR;
     if (act >= PT_EXTRA_CG && act <= PT_EXTRA_VOZ) {
         pant_titulo_cerrar(&p->p_titulo);
-        pant_extra_abrir(&p->p_extra, &p->ui, &p->m, act - PT_EXTRA_CG, p->extra_char, false);
+        pant_extra_abrir(&p->p_extra, &p->ui, &p->m, act - PT_EXTRA_CG, p->extra_char, false); voces_abrir(p);
         for (int i = 0; i < 22; i++) if (p->exe.bgm_pista[i] == (int32_t)p->extra_bgm) p->p_extra.bgm_actual = i;
         mezcla_paso(&p->z, dt);
         return R_CUADRO;

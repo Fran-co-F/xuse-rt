@@ -1,6 +1,7 @@
 /* gancho.c - se inyecta en el Farthest2015.exe original (ver og.py) para registrar lo que hace cada tarea.
  * Se compila a binario plano de 32 bits en BASE, el hueco del final de .text (0x4f630b..0x4f7000).
  *   gancho_tarea   reemplaza la llamada de 0x409333 (la unica que ejecuta la accion de una tarea)
+ *   gancho_hora    reemplaza timeGetTime() en los creditos (0x453eda..0x454933): 16 ms por cuadro y no la hora de verdad
  *   gancho_cuadro  se antepone a tareas_cuadro (0x409810): cuenta cuadros y pone la entrada sintetica
  *   gancho_azar    reemplaza las llamadas a rand() de MeltDown (0x445497) y del ruido (0x4195ec): serie propia que arranca en 1 con cada grabacion
  *   espia_*        al principio de sonido_tocar (0x47fe30), sonido_parar (0x480080), sonido_parar_canal (0x480170) y el sonido de sistema (0x480a60)
@@ -90,6 +91,7 @@ __attribute__((section(".text.2"))) void gancho_reloj(void) {        /* 0x4bb8c0
 }
 
 __attribute__((section(".text.3"))) int gancho_azar(void) { C->azar = C->azar * 214013u + 2531011u; return (int)(C->azar >> 16 & 0x7fff); }
+__attribute__((section(".text.3"))) uint32_t gancho_hora(void) { return C->cuadro * C->dt; }
 
 /* las cuatro empiezan con push ebp; mov ebp,esp; and esp,-8 (6 bytes): og.py los pisa con el salto y aca se repiten */
 #define ESPIA(sec, nom, i, sigue) __attribute__((section(sec), naked)) void nom(void) { \

@@ -20,6 +20,7 @@
 #include <time.h>
 
 enum { MS_CUADRO = 16, AUTO_BASE = 2500, AUTO_LETRA = 50 };      /* 0x4fb4e8[2]; 0x51ed3c; 0x51ed68 */
+typedef struct { int fase, falta, idx, respuesta; bool forzado; UiFundido fun; CapCartel cartel; } CapSalto;      /* lectura.c: por donde va el salto de capitulos */
 typedef struct {
     Pantalla pant;                                               /* primero: pantalla_trans_* reciben este puntero */
     Motor m; Mezcla z; Video vid;
@@ -31,7 +32,7 @@ typedef struct {
     long elegidas;
     Bloque foto, paso; int foto_esc; uint32_t foto_pc, foto_suma; bool con_suma;           /* la ultima pagina que empezo */
     UiComun ui; ExeDatos exe; UiPausa pausa; UiFundido fundido; PantGuardar p_guardar; PantOpciones p_opciones; PantHistorial p_hist; PantTitulo p_titulo; PantLogo p_logo; PantEntrada p_entrada; PantExtra p_extra; PantCreditos p_creditos; PantCapitulos p_cap;
-    CapHist caphist; AutoPila autopila;
+    CapHist caphist; AutoPila autopila; CapSalto cap;
     int rm_char_volver, extra_char;      /* extra_char (+0x191c): lo comparten las pantallas de Extra */
     uint32_t extra_bgm;                  /* +0x1924: la que suena en Extra */
     int espera_titulo;
@@ -42,6 +43,8 @@ typedef struct {
     OpcionesJuego opc;
     int ultima_ranura, ultima_guardada;
     char cartel[64]; uint32_t cartel_ms;
+    CapCartel voz_cartel; uint32_t voz_idx; bool voz_simula; const char *voz_respuesta;     /* voces.c; las dos ultimas, para las pruebas */
+    bool sin_repetir; int lineas_rueda;  /* sin repeticion de teclas (--entrada); 0x518a08: renglones por paso de la rueda */
     bool prueba, sin_titulo; long textos, voces_mal;
     int gc, gc_falta, gc_carga; bool gc_guardar; Bloque carga;    /* partidas.c: por donde va la pantalla de guardar y cargar, y lo leido */
 } Programa;
@@ -96,6 +99,10 @@ bool entrar_cargada(Programa *p);
 /* ---------- lectura.c ---------- */
 void abrir_historial(Programa *p);
 int paso_historial(Programa *p, uint32_t dt);
+void componer_historial(Programa *p);
+int renglones_rueda(void);
+void vivir(Programa *p, uint32_t dt);                                 /* 0x518a08: lo que diga el sistema */
+bool historial_vuelve(Programa *p);                       /* se cerro en el cuadro anterior: este ya es del guion */
 void abrir_capitulos(Programa *p, bool forzado);
 int paso_capitulos(Programa *p, uint32_t dt);
 /* ---------- menu.c ---------- */
@@ -123,6 +130,14 @@ void cartel(Programa *p, const char *s);
 bool poner_fuente(Programa *p, const char *f);
 bool eventos(Programa *p);
 void mostrar(Programa *p);
+/* ---------- voces.c ---------- */
+bool voz_nombre(const Programa *p, uint32_t idx0, char *s, size_t n);       /* en UTF-8 */
+bool voz_escribir(Programa *p, uint32_t idx0, const char *ruta);
+void voz_guardar(Programa *p, uint32_t idx0);                    /* pide donde y vuelve enseguida */
+void voces_paso(Programa *p);                                    /* una vez por cuadro: escribe cuando ya contesto */
+void voces_abrir(Programa *p);
+void voz_sistema(Programa *p, uint32_t idx0);
+bool voz_sistema_paso(Programa *p, uint32_t dt);                 /* true mientras esta el cartel */
 /* ---------- pruebas.c ---------- */
 uint32_t suma(const Superficie *s);
 void espejar(Programa *p, Espejo *e);
