@@ -62,7 +62,7 @@ bool medir_texto(Programa *p) {
             for (int h = 0; h < 3; h++) { if (en) da += fabs((double)(c->px[k] >> (16 - 8 * h) & 255) - (double)(sin->px[k] >> (16 - 8 * h) & 255)); db += fabs((double)(M.a[k].v[h] - M.b[k].v[h])); }
             ma += da; mb += db; ax += da * x; ay += da * y; bx += db * x; by += db * y;
         }
-        if (l->tipo == NIT_RAYA || ma < 255 * 3) { M.veladas++; continue; }      /* menos de un pixel lleno: no se ve */
+        if (l->tipo == NIT_RAYA || ma < 255 * 6) { M.veladas++; continue; }      /* menos de dos pixeles llenos: no se ve */
         double dx = bx / fmax(mb, 1) - ax / ma, dy = by / fmax(mb, 1) - ay / ma, d = hypot(dx, dy), q = mb / ma;
         if (M.detalle && (q < 0.6 || q > 1.6 || d > 1)) fprintf(stderr, "cuadro %ld banco %d letra %d: fuente %d de %d, peso %d, en %d,%d, caja %dx%d; tinta %.0f y %.0f, corrida %.2f,%.2f\n", n, b, i, l->fuente_id, l->tam, l->peso, l->x, l->y, l->caja.x1 - l->caja.x0, l->caja.y1 - l->caja.y0, ma / 765, mb / 765, dx, dy);
         M.letras++; if (q < 0.35) { M.faltan++; continue; }
