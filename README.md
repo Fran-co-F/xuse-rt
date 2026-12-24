@@ -45,6 +45,8 @@ make asan
 ./manifiesto /ruta/al/iso > salida.tsv
 ```
 
+Para Windows (se compila desde Linux): `tools/deps_win.sh` y `make windows`. Ver `docs/windows.md`.
+
 También se puede pasar `JUEGO=/ruta/al/iso` a `make test` y `make asan` para incluir copias en memoria de archivos reales en `corromper`.
 
 ## Créditos

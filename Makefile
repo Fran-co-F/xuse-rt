@@ -249,3 +249,6 @@ clean:
 	rm -rf build manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui prueba_lectura prueba_guardar comparar_traza comparar_fotos xuse-rt prueba_mezcla prueba_partida prueba_video prueba_opciones prueba_mineria
 
 .PHONY: probar_opciones probar_opciones_asan all programa probar_programa probar_mineria comparar fotos test asan clean
+
+# Windows (docs/windows.md): make windows, make probar_windows
+include win/win.mk

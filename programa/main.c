@@ -1,5 +1,5 @@
 /* main.c - el programa: ventana, entrada, sonido y partidas alrededor del interprete (0x406f30).
- *   xuse-rt [opciones] CARPETA    (la que tiene HD/ y CD/; si falta, la variable JUEGO)
+ *   xuse-rt [opciones] CARPETA    (la que tiene HD/ y CD/; si falta, la variable JUEGO o la carpeta del programa)
  *   --seguir          empieza en la partida guardada al salir     --datos DIR     donde van las partidas
  *   --escena N[:I]    empieza en esa escena, o en su instruccion I (para pruebas)
  *   --entrada GUION   corre un guion de tools/comparar/guion.py sin esperar y deja sus fotos en la carpeta --datos (titulo o escena segun la primera linea)
@@ -19,6 +19,19 @@
 Programa P;
 
 static int fallo(const char *que, const char *detalle) { fprintf(stderr, "xuse-rt: %s %s\n", que, detalle); if (!P.prueba) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "xuse-rt", que, P.ven); return 1; }
+/* --probar-filtros no abre nada, pero necesita Vulkan. En Windows «offscreen» no puede (falta VK_EXT_headless_surface): va una ventana escondida */
+#ifdef _WIN32
+#define FILTROS_DRIVER "windows"
+#define FILTROS_VENTANA SDL_WINDOW_HIDDEN
+#else
+#define FILTROS_DRIVER "offscreen"
+#define FILTROS_VENTANA 0
+#endif
+/* sin CARPETA: vale tener el programa dentro de la del juego (en Windows se abre con doble clic) */
+static const char *al_lado(void) {
+    static char r[600]; char hd[620]; const char *b = SDL_GetBasePath(); SDL_PathInfo i; if (!b) return NULL;
+    snprintf(r, sizeof r, "%.590s", b); snprintf(hd, sizeof hd, "%sHD/CDFiles", r); return SDL_GetPathInfo(hd, &i) && i.type == SDL_PATHTYPE_DIRECTORY ? r : NULL;
+}
 int main(int argc, char **argv) {
     Programa *p = &P; const char *juego = getenv("JUEGO"), *fuente = getenv("XUSE_FUENTE"), *entrada = NULL; const char *filtro = NULL, *shaders = NULL; int puerto = -1, capturas = -1, fw = 0, fh = 0; bool seguir = false, con_escena = false, pro_f4 = false; long prueba = 0; int escena = 0; unsigned instr = 0; uint32_t semilla = 1;
     for (int i = 1; i < argc; i++) {
@@ -38,15 +51,16 @@ int main(int argc, char **argv) {
         else if (argv[i][0] == '-') { fprintf(stderr, "uso: xuse-rt [--seguir] [--datos DIR] [--fuente msgothic.ttc] [--texthooker PUERTO] [--capturas N] [--filtro NOMBRE] [--shaders CARPETA] [--escena N] [--prueba N [--semilla N]] CARPETA\n"); return 2; }
         else juego = argv[i];
     }
-    if (!juego) return fallo("Falta la carpeta del juego (la que tiene HD y CD).", "");
+    if (!juego || !*juego) juego = al_lado();
+    if (!juego) return fallo("Falta la carpeta del juego (la que tiene HD y CD): va como parametro, o arrastrada sobre el programa.", "");
     char cd[420], guion[440]; if ((size_t)snprintf(p->juego, sizeof p->juego, "%s", juego) >= sizeof p->juego) return fallo("La ruta del juego es demasiado larga.", "");
     snprintf(p->hd, sizeof p->hd, "%.399s/HD", p->juego); snprintf(cd, sizeof cd, "%.399s/CD", p->juego); snprintf(guion, sizeof guion, "%.410s/CDFiles", p->hd);
     SDL_SetAppMetadata("xuse-rt", "0.1", "xuse-rt");
     if (prueba) { SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE); SDL_SetHintWithPriority(SDL_HINT_RENDER_DRIVER, "software", SDL_HINT_OVERRIDE); } /* las pruebas nunca abren una ventana en la pantalla de quien trabaja */
-    if (fw) { SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "offscreen", SDL_HINT_OVERRIDE); SDL_ResetHint(SDL_HINT_RENDER_DRIVER); }      /* tampoco abre nada, pero tiene Vulkan */
+    if (fw) { SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, FILTROS_DRIVER, SDL_HINT_OVERRIDE); SDL_ResetHint(SDL_HINT_RENDER_DRIVER); }
     if (!SDL_Init(SDL_INIT_VIDEO | (prueba ? 0 : SDL_INIT_AUDIO))) return fallo("No se pudo iniciar SDL.", SDL_GetError());
     if (!p->datos[0]) { char *d = SDL_GetPrefPath(NULL, "xuse-rt"); if (!d) return fallo("No hay donde guardar las partidas.", SDL_GetError()); snprintf(p->datos, sizeof p->datos, "%s", d); SDL_free(d); }
-    if (!ampliar_ventana("xuse-rt", fw ? fw : PANT_W, fw ? fh : PANT_H, prueba ? 0 : SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY, &p->ven, &p->ren)) return fallo("No se pudo abrir la ventana.", SDL_GetError());
+    if (!ampliar_ventana("xuse-rt", fw ? fw : PANT_W, fw ? fh : PANT_H, fw ? FILTROS_VENTANA : prueba ? 0 : SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY, &p->ven, &p->ren)) return fallo("No se pudo abrir la ventana.", SDL_GetError());
     SDL_SetRenderLogicalPresentation(p->ren, PANT_W, PANT_H, SDL_LOGICAL_PRESENTATION_LETTERBOX);
     if (!(p->tex = SDL_CreateTexture(p->ren, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, PANT_W, PANT_H))) return fallo("No se pudo crear la textura.", SDL_GetError());
     char ini[600], f_ini[96], s_ini[500], s_datos[600], s_prog[600]; ruta_de(p, ini, "xuse-rt.ini"); ruta_de(p, s_datos, "shaders");
