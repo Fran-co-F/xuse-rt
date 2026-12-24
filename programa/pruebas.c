@@ -116,10 +116,11 @@ int probar(Programa *p, long n, uint32_t semilla) {
         }
         Bloque mom = { 0 };
         if (i >= otro_momento && !p->en_video && !p->pausa.pausado && !p->gc && p->foto.n && tomar_momento(p, &mom)) {                    /* mientras espera al jugador se guarda ese momento: al cargar se reescribe la pagina y queda todo igual */
-            static Espejo e0, e1, e2; otro_momento = i + 40; bloque_soltar(&mom); espejar(p, &e0); uint32_t h0 = suma_sin_icono(p); bool ok = guardar(p, "prueba.xrt"); momentos++;
+            static Espejo e0, e1, e2; otro_momento = i + 40; bloque_soltar(&mom); espejar(p, &e0); bool sonido = op_actual(m)->op == 0x69; uint32_t h0 = suma_sin_icono(p); bool ok = guardar(p, "prueba.xrt"); momentos++;
             ok = ok && cargar(p, "prueba.xrt"); espejar(p, &e1); if (ok) correr(p, 0, 1500, espera_jugador);
             /* el texto, cuando termina de escribirse; lo demas, apenas se cargo (los efectos en bucle siguen andando), y la imagen si nada se movio */
-            espejar(p, &e2); e1.est.texto = e2.est.texto; e0.azar = e1.azar = 0; bool igual = !memcmp(&e0, &e1, sizeof e0), quieta = !memcmp(&e0.est, &e2.est, sizeof e0.est), ve = !quieta || h0 == suma_sin_icono(p); vistas += quieta;
+            espejar(p, &e2); if (!sonido) e1.est.texto = e2.est.texto;          /* 0x69 espera que termine un sonido: cargada ya no suena y sigue de largo a la pagina que viene */
+            e0.azar = e1.azar = 0; bool igual = !memcmp(&e0, &e1, sizeof e0), quieta = !memcmp(&e0.est, &e2.est, sizeof e0.est), ve = !quieta || h0 == suma_sin_icono(p); vistas += quieta;
             if (getenv("XUSE_DIF") && (!ok || !igual || !ve)) { fprintf(stderr, "momento %ld en %d:%u: ok %d estado %d imagen %d;", i, m->esc.id, m->pc, ok, igual, ve); for (size_t k = 0, d = 0; k < sizeof e0 && d < 8; k++) if (((uint8_t *)&e0)[k] != ((uint8_t *)&e1)[k]) { d++; fprintf(stderr, " %zu(%d->%d)", k, ((uint8_t *)&e0)[k], ((uint8_t *)&e1)[k]); } fputc('\n', stderr); }
             mal_momento += !ok || !igual || !ve;
         }
