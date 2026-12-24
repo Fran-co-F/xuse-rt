@@ -7,7 +7,7 @@ A reimplementation in C of the **Xuse** engine for the visual novel **最果て�
 > **Made with AI.** The code, the reverse engineering and the test tools were written with an AI assistant (Claude), directed and tested by a person. That is why every behaviour cites the
 > address of the original function it comes from and is compared with the real game: it can be reviewed without trusting whoever wrote it.
 
-The code, its comments and the commit messages are in Spanish. The guides are in English; the engine notes, in Spanish.
+The documentation is in English. The code, its comments and the commit messages are in Spanish.
 
 ## Guides
 
@@ -34,7 +34,7 @@ It is compared with the original running under Wine:
 | Pictures | 2,092 of 2,169 frames taken all over the script are identical, pixel by pixel. Most of the others differ in one letter that Wine cuts wrong |
 
 Sound, typing speed and auto mode are only compared in short recordings. The small differences that remain are listed in
-[tools/comparar/README.md](tools/comparar/README.md) (Spanish).
+[tools/comparar/README.md](tools/comparar/README.md).
 
 ## Quick start (Linux)
 
@@ -53,7 +53,7 @@ make programa
 | `android/`, `win/` | packaging |
 | `shaders/`, `terceros/` | third-party code |
 
-Engine notes, in Spanish: [ESPEC.md](docs/ESPEC.md) (everything known about the engine, with addresses), [OPCIONES.md](docs/OPCIONES.md) (each option), [mineria.md](docs/mineria.md) (texthooker protocol),
+Engine notes: [engine.md](docs/engine.md) (everything known about the engine, with addresses), [options.md](docs/options.md) (each option), [texthooker.md](docs/texthooker.md) (texthooker protocol and image filters),
 [android.md](docs/android.md) and [windows.md](docs/windows.md).
 
 ## Credits

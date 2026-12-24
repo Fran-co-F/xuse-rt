@@ -1,11 +1,11 @@
-Ademas de las bibliotecas que tienen su propio archivo en esta carpeta, xuse-rt.exe incluye:
+Besides the libraries that have their own file in this folder, xuse-rt.exe includes:
 
 - pl_mpeg, Copyright (c) Dominic Szablewski (https://phoboslab.org)
-- el esquema de claves y descifrado de GARbro, Copyright (c) 2014-2020 morkt (https://github.com/morkt/GARbro)
+- the key scheme and decryption of GARbro, Copyright (c) 2014-2020 morkt (https://github.com/morkt/GARbro)
 - winpthreads, Copyright (c) 2011 mingw-w64 project
-Los tres, con la licencia MIT, que esta abajo. Los shaders Anime4K tienen la suya en shaders/LICENSE-Anime4K.
-La biblioteca de ejecucion de GCC (GPL con la excepcion para bibliotecas de ejecucion) y la de mingw-w64 (dominio publico
-y ZPL) no le agregan condiciones al programa.
+All three under the MIT license, which is below. The Anime4K shaders have theirs in shaders/LICENSE-Anime4K.
+The GCC runtime library (GPL with the runtime library exception) and that of mingw-w64 (public domain
+and ZPL) add no conditions to the program.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation
 files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy,

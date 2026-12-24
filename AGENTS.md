@@ -1,12 +1,12 @@
-# Reglas para trabajar en xuse-rt
+# Rules for working on xuse-rt
 
-1. **No adivinar.** Todo comportamiento sale del exe original (desensamblado o descompilado, que no va al repo) o de una medición.
-2. **Citar** la función o dirección del original en cada handler. Lo que no se sabe se marca `PENDIENTE` y dice qué falta mirar.
-3. **Sin spoilers**: quien lo dirige no jugó el juego. Ni texto del guion, ni nombres de escenas o archivos internos, ni descripciones
-   de imágenes; tampoco en logs, commits o informes. Solo números.
-4. **Sin archivos del juego** en el repo, ni tablas copiadas de él: se leen de la instalación.
-5. C11, sin avisos con `-Wall -Wextra`. Sin POSIX ni Win32 en `src/`. Comentarios, mensajes y commits en español.
-6. `Estado` no lleva punteros: se copia entero al abrir una subescena y al guardar.
-7. Antes de dar algo por terminado: `make test`, `make asan` y `make comparar`, y los números en el informe. `make comparar` ejecuta el
-   intérprete contra trazas grabadas del original: una diferencia es un error nuestro hasta demostrar lo contrario.
-8. No abrir el juego original ni el control de quien trabaja en la máquina. Commits locales; el push lo decide quien dirige el proyecto.
+1. **Do not guess.** Every behaviour comes from the original exe (disassembled or decompiled, which does not go in the repo) or from a measurement.
+2. **Cite** the original's function or address in each handler. What is not known is marked `PENDIENTE` and says what is left to look at.
+3. **No spoilers**: whoever directs the project has not played the game. No script text, no names of scenes or internal files, no descriptions
+   of images; not in logs, commits or reports either. Only numbers.
+4. **No game files** in the repo, nor tables copied from it: they are read from the installation.
+5. C11, without warnings with `-Wall -Wextra`. No POSIX or Win32 in `src/`. Code comments, messages and commits in Spanish; documentation in English.
+6. `Estado` holds no pointers: it is copied whole when opening a sub-scene and when saving.
+7. Before calling something done: `make test`, `make asan` and `make comparar`, with the numbers in the report. `make comparar` runs the
+   interpreter against traces recorded from the original: a difference is our error until proven otherwise.
+8. Do not open the original game or the gamepad of whoever works on the machine. Local commits; whoever directs the project decides the push.

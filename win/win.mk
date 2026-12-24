@@ -28,12 +28,12 @@ build/win/recursos.o: win/xuse-rt.rc win/xuse-rt.manifest
 	$(WIN_T)windres -I win -O coff -o $@ $<
 
 windows: $(WIN_DIST)/xuse-rt.exe
-$(WIN_DIST)/xuse-rt.exe: $(WIN_PROG) $(WIN_COMUN) $(wildcard shaders/*) win/LEEME.txt win/licencias.txt
-	rm -rf $(WIN_DIST); mkdir -p $(WIN_DIST)/licencias
+$(WIN_DIST)/xuse-rt.exe: $(WIN_PROG) $(WIN_COMUN) $(wildcard shaders/*) win/README.txt win/licenses.txt
+	rm -rf $(WIN_DIST); mkdir -p $(WIN_DIST)/licenses
 	cp $(WIN)/sdl/x86_64-w64-mingw32/bin/SDL3.dll $(WIN_DIST)/
 	cp -r shaders $(WIN_DIST)/
-	cp $(WIN)/licencias/*.txt $(WIN_DIST)/licencias/; cp win/licencias.txt $(WIN_DIST)/licencias/otras.txt
-	sed 's/$$/\r/' win/LEEME.txt > $(WIN_DIST)/LEEME.txt
+	cp $(WIN)/licencias/*.txt $(WIN_DIST)/licenses/; cp win/licenses.txt $(WIN_DIST)/licenses/others.txt
+	sed 's/$$/\r/' win/README.txt > $(WIN_DIST)/README.txt
 	$(WIN_T)gcc -mwindows $(WIN_LDFLAGS) -o $@ $(WIN_PROG) $(WIN_COMUN) $(WIN_LIBS)
 
 # las pruebas de make test y make probar_programa, cada una con todo lo que podria usar: el enlazador saca lo que sobra

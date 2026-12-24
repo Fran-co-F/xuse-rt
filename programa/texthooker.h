@@ -1,4 +1,4 @@
-/* texthooker.h - servidor WebSocket en 127.0.0.1 con el texto del juego, para Yomitan, texthooker-ui y yomiocr. Protocolo: docs/mineria.md, el mismo
+/* texthooker.h - servidor WebSocket en 127.0.0.1 con el texto del juego, para Yomitan, texthooker-ui y yomiocr. Protocolo: docs/texthooker.md, el mismo
  * de ccrt (src/texthooker.c), de donde sale. Diferencia: aca corre en su propio hilo. El del juego solo deja la linea o la imagen y sigue;
  * nunca espera a un cliente, ni a que se escriba un PNG o un WAV. */
 #ifndef XUSE_TEXTHOOKER_H

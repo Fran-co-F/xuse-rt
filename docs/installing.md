@@ -52,7 +52,7 @@ Android 7 or newer, 64-bit.
 If you refuse the permission it still works, but saves stay inside the application and cannot be synced.
 
 > The APK builds and the engine passes its tests with Android's C library, but it has not been opened on a phone yet. The list of what to check is in
-> [android.md](android.md) (Spanish).
+> [android.md](android.md).
 
 ## Controls
 
@@ -121,7 +121,7 @@ versions of [Anime4K](https://github.com/bloc97/Anime4K), from `S` (light) to `V
 
 **Text for Yomitan.** While the game is open, each line goes out through `ws://127.0.0.1:6677`, only on this machine. Open
 [texthooker-ui](https://github.com/Renji-XD/texthooker-ui) with Yomitan and it connects by itself. The JSON channel with voices and screenshots is described in
-[mineria.md](mineria.md) (Spanish).
+[texthooker.md](texthooker.md).
 
 ## Problems
 

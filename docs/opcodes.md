@@ -13,7 +13,7 @@ against the running game. Addresses are those of the original handlers, so every
 
 **Status.** The opcode table (`0x4fb270`) has 158 entries, `00` to `9d`. The game's script uses 82 of them in 84,713 instructions,
 and all 82 are implemented (`src/ops_*.c`). What is not known is marked *unknown*; nothing here is a guess. The full engine notes,
-with drawing, sound and every screen, are in [ESPEC.md](ESPEC.md) (Spanish).
+with drawing, sound and every screen, are in [engine.md](engine.md).
 
 ## Script files
 

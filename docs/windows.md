@@ -1,65 +1,65 @@
-# xuse-rt en Windows
+# xuse-rt on Windows
 
-Un solo programa de 64 bits (`xuse-rt.exe` y `SDL3.dll`) para Windows 10 o más nuevo, compilado desde Linux con mingw-w64. Está probado con Wine,
-**no en un Windows real** (abajo, qué falta).
+A single 64-bit program (`xuse-rt.exe` and `SDL3.dll`) for Windows 10 or newer, cross-compiled from Linux with mingw-w64. It is tested with Wine,
+**not on a real Windows** (below, what is left).
 
-## Compilar
+## Building
 
-Hacen falta `x86_64-w64-mingw32-gcc` y `g++` (con UCRT), `cmake`, `curl` y `python3`. No instala nada en el sistema.
+You need `x86_64-w64-mingw32-gcc` and `g++` (with UCRT), `cmake`, `curl` and `python3`. Nothing is installed in the system.
 
 ```sh
-tools/deps_win.sh     # una vez, unos minutos: baja y compila las dependencias en terceros/win64/ (fuera de git)
-make windows          # deja dist/xuse-rt-windows/, lista para copiar
-make probar_windows JUEGO=/ruta/al/iso      # con Wine, sin ventana
+tools/deps_win.sh     # once, a few minutes: downloads and builds the dependencies in terceros/win64/ (outside git)
+make windows          # leaves dist/xuse-rt-windows/, ready to copy
+make probar_windows JUEGO=/path/to/game      # with Wine, without a window
 ```
 
-`tools/deps_win.sh` usa versiones fijas, comprobadas con su SHA-256: SDL3 (la dll oficial) y, enlazadas dentro del exe, zlib, ogg, vorbis, FreeType
-y shaderc. Con `SHADERC=0` no baja shaderc, que es lo que más tarda: quedan los filtros lineal y cercano, sin bicúbico ni Anime4K.
+`tools/deps_win.sh` uses fixed versions, checked by their SHA-256: SDL3 (the official dll) and, linked inside the exe, zlib, ogg, vorbis, FreeType
+and shaderc. With `SHADERC=0` it does not download shaderc, which takes the longest: the linear and nearest filters remain, without bicubic or Anime4K.
 
-La carpeta trae `xuse-rt.exe`, `SDL3.dll`, `shaders/`, `licencias/` y `LEEME.txt`. Nada del juego.
+The folder has `xuse-rt.exe`, `SDL3.dll`, `shaders/`, `licenses/` and `README.txt`. Nothing of the game.
 
-## Usar
+## Using it
 
-Copiar todo a la carpeta del juego (la que tiene `HD` y `CD`) y hacer doble clic, o arrastrar esa carpeta sobre `xuse-rt.exe`, o
-`xuse-rt.exe "D:\ruta\al juego"`. Las opciones son las mismas que en Linux.
+Copy everything to the game folder (the one with `HD` and `CD`) and double-click, or drag that folder onto `xuse-rt.exe`, or
+`xuse-rt.exe "D:\path\to\game"`. The options are the same as on Linux.
 
-- **Partidas y `xuse-rt.ini`**: en `%APPDATA%\xuse-rt`. El formato es el mismo que en Linux: se pueden copiar de uno a otro.
-- **Fuente**: `C:\Windows\Fonts\msgothic.ttc`. Si Windows no la tiene, está en las «fuentes complementarias en japonés» (Características opcionales),
-  o se indica otra con `--fuente` (se recuerda).
-- **Mejorar la imagen (upscaler)**: F8 pasa al filtro siguiente (Mayús+F8, al anterior) y queda guardado. Bicúbico y Anime4K necesitan Vulkan; si la
-  placa no lo tiene, solo aparecen lineal y cercano. Ver `docs/mineria.md`.
-- **Avisos**: van a la consola desde donde se lo abrió; con doble clic, a `%TEMP%\xuse-rt.log`. Como es un programa de ventana, `cmd` no espera a que
-  termine: `start /wait xuse-rt.exe ...`.
+- **Saves and `xuse-rt.ini`**: in `%APPDATA%\xuse-rt`. The format is the same as on Linux: they can be copied from one to the other.
+- **Font**: `C:\Windows\Fonts\msgothic.ttc`. If Windows does not have it, it is in the "Japanese Supplemental Fonts" (Optional features),
+  or another one is given with `--fuente` (it is remembered).
+- **Improving the picture (upscaler)**: F8 goes to the next filter (Shift+F8, to the previous one) and it is remembered. Bicubic and Anime4K need Vulkan; if the
+  graphics card does not have it, only linear and nearest appear. See [texthooker.md](texthooker.md#filters).
+- **Messages**: they go to the console it was opened from; with a double click, to `%TEMP%\xuse-rt.log`. As it is a windowed program, `cmd` does not wait for it to
+  end: `start /wait xuse-rt.exe ...`.
 
-## Qué cambia respecto de Linux
+## What changes compared with Linux
 
-Todo lo propio de Windows está en `programa/windows.c`, `programa/red.c` (sockets), `programa/voces.c` (sonidos del sistema) y `win/`.
+Everything specific to Windows is in `programa/windows.c`, `programa/red.c` (sockets), `programa/voces.c` (system sounds) and `win/`.
 
-- **Rutas**: el código usa `fopen`, `rename`, `remove` y `getenv` comunes con texto en UTF-8. Al enlazar, `--wrap` los manda a `programa/windows.c`,
-  que llama a las versiones anchas; así vale también para FreeType y para código nuevo, sin tocar nada. Otras funciones de archivos
-  (`opendir`, `stat`, `mkdir`) no pasan por ahí: en `programa/` conviene usar las de SDL, que ya son UTF-8.
-- **`fopen`** siempre abre en binario. **`rename`** pisa el destino en un paso e insiste 200 ms si otro programa (un antivirus) lo tiene abierto.
-- **`long` es de 32 bits**: para números que pueden pasar de 2^31, `long long` o `int64_t`.
-- **Pila** de 8 MB, como en Linux.
-- El manifiesto (`win/xuse-rt.manifest`) pide UTF-8 para los parámetros y el tamaño real de la pantalla (sin agrandado borroso).
+- **Paths**: the code uses the ordinary `fopen`, `rename`, `remove` and `getenv` with UTF-8 text. When linking, `--wrap` sends them to `programa/windows.c`,
+  which calls the wide versions; that way it works for FreeType and for new code too, without touching anything. Other file functions
+  (`opendir`, `stat`, `mkdir`) do not go through there: in `programa/` it is better to use SDL's, which are already UTF-8.
+- **`fopen`** always opens in binary. **`rename`** replaces the destination in one step and insists for 200 ms if another program (an antivirus) has it open.
+- **`long` is 32 bits**: for numbers that can go over 2^31, `long long` or `int64_t`.
+- An 8 MB **stack**, as on Linux.
+- The manifest (`win/xuse-rt.manifest`) asks for UTF-8 for the parameters and the real size of the screen (without blurry enlargement).
 
-## La prueba con Wine
+## The test with Wine
 
-`tools/probar_windows.py` corre lo mismo en Linux y en el exe y exige el mismo resultado: las pruebas de `make test`, 8 partidas al azar, los guiones
-de entrada con sus fotos y sonidos, las partidas de uno abiertas en el otro, rutas con espacios y japonés, una traducción como mod, el texthooker, los
-filtros con Vulkan, la ventana en el driver «null» de Wine, y las trazas del original si está `TRAZAS`. Usa un prefijo propio (`build/win/prefijo`),
-sin pantalla, sonido ni mandos. Se puede pedir una parte (`python3 -I tools/probar_windows.py rutas`), y con `PARES=1` ocupa la mitad de la máquina.
-`filtros` usa la placa de video.
+`tools/probar_windows.py` runs the same thing on Linux and in the exe and demands the same result: the tests of `make test`, 8 random games, the input
+scripts with their pictures and sounds, saves of one opened in the other, paths with spaces and Japanese, a translation as a mod, the texthooker, the
+filters with Vulkan, the window on Wine's "null" driver, and the original's traces if `TRAZAS` is set. It uses its own prefix (`build/win/prefijo`),
+without screen, sound or gamepads. A part can be asked for (`python3 -I tools/probar_windows.py rutas`), and with `PARES=1` it takes half the machine.
+`filtros` uses the graphics card.
 
-Las partidas de ranura llevan la hora, que también se ve en pantalla: esas diferencias se cuentan aparte, y las dos horas tienen que ser casi la
-misma. Sus miniaturas se comparan descomprimidas: zlib (Windows) y zlib-ng (Linux) comprimen distinto.
+Slot saves carry the time, which is also seen on screen: those differences are counted separately, and the two times have to be nearly the
+same. Their thumbnails are compared uncompressed: zlib (Windows) and zlib-ng (Linux) compress differently.
 
-## Falta probar en un Windows real
+## Left to try on a real Windows
 
-- La ventana en una pantalla: abrir, F11, cambio de tamaño, pantallas con escala de 125 % o más, dos monitores.
-- Sonido por la placa y videos sincronizados; mando; teclado japonés (IME) al escribir el comentario de una partida.
-- Bicúbico y Anime4K con los controladores de Vulkan de Windows.
-- «Guardar la voz» (cuadro de Windows) y «ponerla como sonido del sistema» (escribe en el registro; en las pruebas se simula).
-- Que las funciones matemáticas de la biblioteca de Microsoft den el mismo último decimal que las de Wine: podría cambiar algún píxel en 1.
-- Texthooker: que se corte la conexión del cliente que pide y nunca lee. Con Wine 11 `closesocket` termina bien, pero la conexión sigue viva.
-- Antivirus y SmartScreen: el exe no está firmado, así que Windows puede avisar la primera vez.
+- The window on a screen: opening, F11, changing the size, screens with a scale of 125 % or more, two monitors.
+- Sound through the sound card and videos in sync; gamepad; Japanese keyboard (IME) when typing a save's comment.
+- Bicubic and Anime4K with Windows' Vulkan drivers.
+- "Save the voice" (Windows dialog) and "set it as a system sound" (it writes to the registry; simulated in the tests).
+- That the maths functions of Microsoft's library give the same last decimal as Wine's: some pixel could change by 1.
+- Texthooker: that the connection of a client that asks and never reads is cut. With Wine 11 `closesocket` ends well, but the connection stays alive.
+- Antivirus and SmartScreen: the exe is not signed, so Windows may warn the first time.

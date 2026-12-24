@@ -1,82 +1,82 @@
 # Android
 
-APK para arm64-v8a y x86_64, Android 7 (API 24) o más nuevo. No lleva nada del juego: hace falta la copia propia.
+APK for arm64-v8a and x86_64, Android 7 (API 24) or newer. It carries nothing of the game: you need your own copy.
 
-**Estado**: compila para los dos procesadores y el motor pasa sus pruebas con la libc de Android (ver [Pruebas](#pruebas)), pero **todavía no se abrió en un teléfono**. Al final está la lista de qué mirar.
+**Status**: it builds for both processors and the engine passes its tests with Android's libc (see [Tests](#tests)), but **it has not been opened on a phone yet**. At the end is the list of what to look at.
 
-## Compilar
+## Building
 
-Hace falta el NDK r27, el SDK (build-tools 35.0.0 y platforms/android-35), Java, `cmake` y `zip`. Las rutas van en `tools/local.sh` (ver `tools/local.sh.example`).
+You need the NDK r27, the SDK (build-tools 35.0.0 and platforms/android-35), Java, `cmake` and `zip`. The paths go in `tools/local.sh` (see `tools/local.sh.example`).
 
 ```sh
 . tools/local.sh
-tools/deps_android.sh      # una vez: baja SDL3, ogg, vorbis, FreeType y shaderc, comprueba las sumas SHA-256 y los compila en terceros/android/
-make android               # deja dist/xuse-rt.apk
+tools/deps_android.sh      # once: downloads SDL3, ogg, vorbis, FreeType and shaderc, checks the SHA-256 sums and builds them in terceros/android/
+make android               # leaves dist/xuse-rt.apk
 ```
 
-`SHADERC=0 tools/deps_android.sh` saltea shaderc, que es lo que más tarda: quedan solo los filtros lineal y cercano. La firma es una clave de prueba que
-se crea la primera vez en `terceros/android/prueba.keystore`. Otra clave no actualiza la aplicación instalada: hay que desinstalarla, así que conviene guardarla.
+`SHADERC=0 tools/deps_android.sh` leaves out shaderc, which takes the longest: only the linear and nearest filters remain. The signature is a test key that
+is created the first time in `terceros/android/prueba.keystore`. Another key does not update the installed application: it has to be uninstalled, so it is worth keeping.
 
-## Instalar y poner el juego
+## Installing and adding the game
 
-1. Copiar `dist/xuse-rt.apk` al teléfono y abrirlo, o `adb install dist/xuse-rt.apk`.
-2. Abrir xuse-rt una vez. Pide «Acceso a todos los archivos» y crea la carpeta `xuse-rt/` en el almacenamiento interno.
-3. Copiar la carpeta del juego (la que tiene `HD`, `CD` y `bin`) dentro de `xuse-rt/juego/`. Las mayúsculas y minúsculas de los nombres no importan. Si ya está en otro lado, por ejemplo
-   en la tarjeta, sirve «Elegir...» y tocar cualquier archivo de adentro: queda recordada.
+1. Copy `dist/xuse-rt.apk` to the phone and open it, or `adb install dist/xuse-rt.apk`.
+2. Open xuse-rt once. It asks for "All files access" and creates the folder `xuse-rt/` in the internal storage.
+3. Copy the game folder (the one with `HD`, `CD` and `bin`) inside `xuse-rt/juego/`. Upper and lower case in the names do not matter. If it is already somewhere else, for example
+   on the card, choose "Elegir..." and tap any file inside it: it is remembered.
 
-| En `xuse-rt/` | Qué es |
+| In `xuse-rt/` | What it is |
 | --- | --- |
-| `juego/` | el juego; solo se lee |
-| `partidas/` | partidas, opciones y `xuse-rt.ini`, en el mismo formato que en Linux y Windows: se puede sincronizar (Syncthing) con `--datos` en la PC |
-| `partidas/msgothic.ttc` | la fuente, si se la pone (también vale en la carpeta del juego) |
-| `args.txt` | opcional: parámetros de la línea de comandos, por ejemplo `--escena 4` |
-| `xuse-rt.log` | los avisos de la última vez |
+| `juego/` | the game; it is only read |
+| `partidas/` | saves, options and `xuse-rt.ini`, in the same format as on Linux and Windows: it can be synced (Syncthing) with `--datos` on the PC |
+| `partidas/msgothic.ttc` | the font, if you add it (the game folder works too) |
+| `args.txt` | optional: command-line parameters, for example `--escena 4` |
+| `xuse-rt.log` | the messages of the last run |
 
-Sin el permiso anda igual, con todo en la carpeta privada de la aplicación (`Android/data/io.github.fran_co_f.xusert/files/juego`): las partidas quedan adentro y no se pueden sincronizar.
-Al dar el permiso más adelante se copian a `partidas/`, si ahí no hay otras. No conviene tener el juego abierto en dos aparatos que sincronizan a la vez.
+Without the permission it works the same, with everything in the application's private folder (`Android/data/io.github.fran_co_f.xusert/files/juego`): the saves stay inside and cannot be synced.
+When the permission is given later they are copied to `partidas/`, if there are no others there. It is not a good idea to have the game open on two devices that sync at the same time.
 
-## Fuente
+## Font
 
-El original usa MS Gothic (`msgothic.ttc`), que es de Windows y no se puede repartir. Está en `C:\Windows\Fonts` de una PC con Windows. Si no está, se usa la japonesa de Android (Noto Sans CJK)
-y sale un cartel al empezar: cada letra ocupa lo mismo que en el original, así que los renglones se cortan igual, pero el dibujo de la letra es otro.
+The original uses MS Gothic (`msgothic.ttc`), which belongs to Windows and cannot be redistributed. It is in `C:\Windows\Fonts` of a PC with Windows. If it is missing, Android's Japanese font (Noto Sans CJK) is used
+and a notice appears at the start: each letter takes the same space as in the original, so lines break in the same places, but the letters look different.
 
-## Gestos
+## Gestures
 
-| Gesto | Qué hace |
+| Gesture | What it does |
 | --- | --- |
-| tocar | clic: actúa al levantar el dedo, donde se levanta |
-| apoyar, mover y levantar | en los menús, corregir antes de soltar |
-| mantener medio segundo, o tocar con dos dedos | menú contextual (clic derecho) |
-| deslizar hacia arriba | historial; adentro, el texto sigue al dedo |
-| deslizar hacia abajo | esconder la ventana; tocar la trae de vuelta |
-| dos dedos apoyados | saltar texto mientras estén (Ctrl) |
-| tres dedos | siguiente filtro de imagen |
-| Atrás | Esc |
+| tap | click: it acts on lifting the finger, where it is lifted |
+| press, move and lift | in menus, correct before releasing |
+| hold half a second, or tap with two fingers | context menu (right click) |
+| swipe up | history; inside, the text follows the finger |
+| swipe down | hide the window; a tap brings it back |
+| two fingers resting | skip text while they are there (Ctrl) |
+| three fingers | next image filter |
+| Back | Esc |
 
-En las opciones y en Extra, arrastrar mueve los deslizadores. Con las barras que se esconden solas, el primer toque en su lugar las muestra unos segundos y el segundo aprieta. Los botones de
-las barras aceptan el toque un poco afuera, y los renglones del menú son más altos que con mouse. También andan un mouse, un teclado o un mando conectados.
+In the options and in Extra, dragging moves the sliders. With the bars that hide themselves, the first tap in their place shows them for a few seconds and the second one presses. The
+bars' buttons accept a tap slightly outside, and the menu's rows are taller than with a mouse. A connected mouse, keyboard or gamepad also works.
 
-## Lo que cambia
+## What changes
 
-- Siempre en horizontal y en pantalla completa, con franjas negras a los costados: la imagen es de 4:3. Tocar en las franjas vale.
-- Al pasar a segundo plano se detienen el juego y el sonido y se guarda `al_salir.xrt`. Si Android cierra la aplicación mientras tanto, la próxima vez sigue ahí en lugar de ir al título.
-- El texthooker viene apagado; `texthooker=6677` en `xuse-rt.ini` lo prende.
-- Dibuja con OpenGL ES, con los filtros lineal y cercano. `render=gpu` en `xuse-rt.ini` usa Vulkan y suma bicúbico y Anime4K: no se probó en ningún teléfono, por eso no viene puesto.
+- Always landscape and full screen, with black bars at the sides: the picture is 4:3. Tapping on the bars counts.
+- On going to the background the game and the sound stop and `al_salir.xrt` is saved. If Android closes the application meanwhile, next time it goes on from there instead of going to the title.
+- The texthooker is off by default; `texthooker=6677` in `xuse-rt.ini` turns it on.
+- It draws with OpenGL ES, with the linear and nearest filters. `render=gpu` in `xuse-rt.ini` uses Vulkan and adds bicubic and Anime4K: it was not tried on any phone, which is why it is not the default.
 
-## Pruebas
+## Tests
 
-- `make probar_gestos`: la traducción de gestos (`src/gestos.c`), las rutas (`programa/rutas.c`) y la fuente japonesa contra MS Gothic. Va con `make test`.
-- `make probar_movil JUEGO=...`: el programa entero con dedos simulados, segundo plano, texturas perdidas y teclado. Va con `make test JUEGO=...`.
-- `make probar_bionic JUEGO=...`: las pruebas del motor compiladas para Android x86_64 y corridas en la PC con la libc de Android, sin emulador. arm64 solo se compila.
+- `make probar_gestos`: the translation of gestures (`src/gestos.c`), the paths (`programa/rutas.c`) and the Japanese font against MS Gothic. It is part of `make test`.
+- `make probar_movil JUEGO=...`: the whole program with simulated fingers, background, lost textures and keyboard. It is part of `make test JUEGO=...`.
+- `make probar_bionic JUEGO=...`: the engine's tests compiled for Android x86_64 and run on the PC with Android's libc, without an emulator. arm64 is only compiled.
 
-Lo que ninguna prueba toca es `programa/android.c` (permiso, elegir la carpeta, cierre) y lo que pone el sistema. En el teléfono hay que mirar:
+What no test touches is `programa/android.c` (permission, choosing the folder, closing) and what the system adds. On the phone, look at:
 
-1. Primera vez: pide el permiso, abre el ajuste, y al volver sigue; aparece `xuse-rt/juego/`. «Ahora no» también tiene que dejar seguir.
-2. Sin el juego: el cartel; «Elegir...» con un archivo del juego y con uno que no es.
-3. Que arranque el logo, el título, un video y el juego, con sonido y sin cortes; que no queden visibles las barras de Android.
-4. Cada gesto de la tabla, y las barras fijas y escondidas: si 10 píxeles alcanzan para el dedo.
-5. Guardar con comentario: que el teclado no tape el renglón, y escribir en japonés.
-6. Ir al inicio y volver en el juego, en un video y con el comentario abierto: sonido parado, imagen bien al volver. Después, forzar la detención desde segundo plano y volver a abrir.
-7. Salir desde el menú y volver a abrir enseguida. Girar el teléfono 180 grados. Una llamada o bajar las notificaciones.
-8. Con y sin `msgothic.ttc`: el cartel y el texto. En `xuse-rt.log` no tendría que haber avisos.
-9. `render=gpu`: si abre, los filtros con tres dedos y a cuántos cuadros va.
+1. First time: it asks for the permission, opens the setting, and goes on when coming back; `xuse-rt/juego/` appears. "Ahora no" (not now) must let you go on too.
+2. Without the game: the notice; "Elegir..." with a file of the game and with one that is not.
+3. That the logo, the title, a video and the game start, with sound and without breaks; that Android's bars do not stay visible.
+4. Each gesture of the table, and the bars pinned and hidden: whether 10 pixels are enough for the finger.
+5. Saving with a comment: that the keyboard does not cover the line, and typing in Japanese.
+6. Going home and coming back in the game, in a video and with the comment open: sound stopped, picture right on return. Then force the application to stop from the background and open it again.
+7. Quitting from the menu and opening again right away. Turning the phone 180 degrees. A call or pulling down the notifications.
+8. With and without `msgothic.ttc`: the notice and the text. There should be no messages in `xuse-rt.log`.
+9. `render=gpu`: whether it opens, the filters with three fingers and at how many frames it runs.

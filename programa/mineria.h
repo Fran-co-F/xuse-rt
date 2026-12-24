@@ -1,4 +1,4 @@
-/* mineria.h - junta el texto que el interprete le da a la ventana y decide cuando es una linea para el texthooker (docs/mineria.md). */
+/* mineria.h - junta el texto que el interprete le da a la ventana y decide cuando es una linea para el texthooker (docs/texthooker.md). */
 #ifndef XUSE_PROG_MINERIA_H
 #define XUSE_PROG_MINERIA_H
 #include "programa.h"

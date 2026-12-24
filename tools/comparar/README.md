@@ -1,93 +1,94 @@
-# Comparar con el original
+# Comparing with the original
 
-El original corre sin ventana, se graba lo que hace la tarea del guion y nuestro intérprete repite la traza con la misma entrada.
+The original runs without a window, what the script task does is recorded, and our interpreter repeats the trace with the same input.
 
-    tools/comparar/tanda.sh CARPETA SEGUNDOS CLIC ESCENA[:INSTRUCCION]...   # graba, en paralelo si hay varios prefijos
-    make comparar JUEGO=... TRAZAS=CARPETA                                  # compara (no hace falta el original)
-    ./comparar_traza CDFILES traza.trz -v 40                                # con el detalle de las primeras 40 diferencias
+    tools/comparar/tanda.sh FOLDER SECONDS CLICK SCENE[:INSTRUCTION]...     # records, in parallel if there are several prefixes
+    make comparar JUEGO=... TRAZAS=FOLDER                                   # compares (the original is not needed)
+    ./comparar_traza CDFILES trace.trz -v 40                                # with the detail of the first 40 differences
 
-- `gancho.c` se inyecta en `Farthest2015.exe` en memoria: registra cada llamada (acción, valor devuelto, PC, pila, banderas, capas y
-  variables), fija `dt` en 16 ms y pone la entrada. No cambia el archivo del juego. No guarda texto ni nombres.
-- CLIC = un clic cada N cuadros. Con 2 casi todo se corta; con 45 las transiciones terminan solas. Conviene probar los dos.
-- `comparar_traza` iguala el estado tras cada op, así un error no arrastra a las siguientes. Las ops en `NULL` copian el estado del original
-  ("copiadas"); al implementarlas pasan solas a compararse.
-- Prefijo: copia del que tiene el juego instalado en `XUSE_OG_DIR/pfx`, con `Documents` como carpeta real y propia (`og.py` borra las
-  partidas que haya **ahí**) y sin unidades que apunten al home. `XUSE_OG_DIR1`, `2`... son copias para grabar en paralelo. Con
-  `XUSE_OG_COPIAS="2 3"`, `par.py`, `tanda.sh` y `barrido.py` usan solo esas.
-- No se compara con las trazas: sonido (ver `par.py`), velocidad de escritura del texto, parámetros de los filtros y auto. Tampoco lo que queda escrito al rehacer una página
-  (al volver de un enlace, o al cargar): eso lo prueba `tools/prueba_paginas.c`.
+- `gancho.c` (the hook) is injected into `Farthest2015.exe` in memory: it records each call (action, returned value, PC, stack, flags, layers and
+  variables), fixes `dt` at 16 ms and supplies the input. It does not change the game's file. It stores no text or names.
+- CLICK = one click every N frames. With 2 nearly everything is cut; with 45 transitions end by themselves. It is worth trying both.
+- `comparar_traza` equals the state after each op, so an error does not drag the following ones. Ops that are `NULL` copy the state of the original
+  ("copied"); once implemented they are compared without further changes.
+- Prefix: a copy of the one with the game installed in `XUSE_OG_DIR/pfx`, with `Documents` as a real folder of its own (`og.py` deletes the
+  saves **there**) and without drives that point to your home. `XUSE_OG_DIR1`, `2`... are copies to record in parallel. With
+  `XUSE_OG_COPIAS="2 3"`, `par.py`, `tanda.sh` and `barrido.py` use only those.
+- Not compared with the traces: sound (see `par.py`), text writing speed, parameters of the filters and auto mode. Nor what is left written when a page is rebuilt
+  (on returning from a link, or on loading): `tools/prueba_paginas.c` tests that.
 
-## El guion entero
+## The whole script
 
-    python3 tools/comparar/barrido.py CARPETA --trazas $TRAZAS --minutos 30      # graba lo que falta; se puede cortar y volver a correr
-    python3 tools/comparar/barrido.py CARPETA --trazas $TRAZAS --condicionales   # los saltos condicionales por el lado que falta
-    make comparar JUEGO=... TRAZAS=CARPETA
+    python3 tools/comparar/barrido.py FOLDER --trazas $TRAZAS --minutos 30      # records what is missing; it can be stopped and run again
+    python3 tools/comparar/barrido.py FOLDER --trazas $TRAZAS --condicionales   # the conditional jumps, for the side that is missing
+    make comparar JUEGO=... TRAZAS=FOLDER
 
-- `barrido.py` lee las trazas hechas (`comparar_traza -c SALIDA` escribe las instrucciones comparadas), entra con `recorrer.py` en el tramo sin cubrir más largo y reparte entre las copias
-  de `XUSE_OG_COPIAS`. `--minimo N` deja de lado los tramos más cortos; `--desde-cero` no mira lo ya hecho en `CARPETA` (para repetir con otro `--clic`, o con `--ctrl` o `--skip`).
-- Entrar en frío a mitad de una escena deja al original sin quien la llamó, sin capítulo o con otra ventana de texto. El planificador arma lo que falta: la pila de llamadas, `--capitulo 0` si
-  lo próximo es cerrar uno, y la subrutina de la escena 2 que pone el estilo de la ventana. Si el original igual da error, la traza vale hasta ahí.
-- `recorrer.py` empieza por el título, como un jugador, y sigue los enlaces de cada página buscándolos con el mouse. Las trazas quedan comprimidas (unos 40 KB cada una).
-- Fotos repartidas por todas las escenas: `barrido.py CARPETA --desde-cero --clic 45 --fotos 97 --max-fotos 16 --entradas 4:0 5:0 ...` y `comparar_traza CDFILES -v 99 -f HD CARPETA/*.trz`
-  (dice en qué rectángulo difiere). Quedan distintas la letra 0x7c de la barra del capítulo (Wine), el color de un enlace con el mouse encima (la traza no guarda dónde estaba) y alguna letra
-  a medio escribir.
-- La línea `cobertura` del final cuenta instrucciones distintas comparadas, textos, escenas, tipos de instrucción y saltos condicionales vistos por los dos lados.
+- `barrido.py` reads the traces already made (`comparar_traza -c OUTPUT` writes the compared instructions), enters with `recorrer.py` at the longest uncovered stretch and shares the work among the copies
+  of `XUSE_OG_COPIAS`. `--minimo N` leaves out the shorter stretches; `--desde-cero` ignores what is already done in `FOLDER` (to repeat with another `--clic`, or with `--ctrl` or `--skip`).
+- Entering cold in the middle of a scene leaves the original without its caller, without a chapter or with another text window. The planner builds what is missing: the call stack, `--capitulo 0` if
+  the next thing is to close one, and the subroutine of scene 2 that sets the window's style. If the original gives an error anyway, the trace is valid up to there.
+- `recorrer.py` starts at the title, like a player, and follows the links of each page, looking for them with the mouse. Traces are compressed (about 40 KB each).
+- Pictures spread over all the scenes: `barrido.py FOLDER --desde-cero --clic 45 --fotos 97 --max-fotos 16 --entradas 4:0 5:0 ...` and `comparar_traza CDFILES -v 99 -f HD FOLDER/*.trz`
+  (it says in which rectangle they differ). These remain different: letter 0x7c of the chapter bar (Wine), the colour of a link with the mouse over it (the trace does not store where it was) and some letter
+  half written.
+- The final line `cobertura` (coverage) counts different instructions compared, texts, scenes, instruction types and conditional jumps seen both ways.
 
-## Dibujo
+## Drawing
 
-    FOTOS="--fotos 5 --max-fotos 50" tools/comparar/tanda.sh CARPETA 9 30 ESCENA:INSTRUCCION...   # además guarda .fot
-    make fotos JUEGO=... FOTOS=CARPETA                          # solo el dibujo, con las capas de la foto
-    ./comparar_traza CDFILES -f HD CARPETA/*.trz                # de punta a punta: con las capas de nuestro intérprete
+    FOTOS="--fotos 5 --max-fotos 50" tools/comparar/tanda.sh FOLDER 9 30 SCENE:INSTRUCTION...   # also stores .fot
+    make fotos JUEGO=... FOTOS=FOLDER                           # only the drawing, with the picture's layers
+    ./comparar_traza CDFILES -f HD FOLDER/*.trz                 # end to end: with the layers of our interpreter
 
-Cada foto trae el cuadro compuesto, la lista de lo que se dibujó (capas con sus campos, módulo y parámetros) y, durante un CrossFade, la imagen
-vieja. `comparar_fotos` lo compone con `src/dibujo.c` y cuenta píxeles distintos; lo que no sabemos dibujar se tapa y no cuenta, y al final dice cuánto
-quedó a la vista. **Las fotos contienen imágenes del juego: no van al repo.** Un filtro solo figura en la lista final si se vio en alguna foto.
+Each picture has the composed frame, the list of what was drawn (layers with their fields, module and parameters) and, during a CrossFade, the old
+image. `comparar_fotos` composes it with `src/dibujo.c` and counts different pixels; what we do not know how to draw is covered and does not count, and at the end it says how much
+was left in view. **The pictures contain images of the game: they do not go in the repo.** A filter only appears in the final list if it was seen in some picture.
 
-## Pantallas: el mismo guion de entrada en los dos
+## Screens: the same input script in both
 
-    XUSE_OG_DIR=... python3 tools/comparar/guion.py ENTRADA.txt CARPETA          # el original
-    ./xuse-rt --fuente msgothic.ttc --datos CARPETA2/ --entrada ENTRADA.txt JUEGO   # el nuestro (dice dónde están los enlaces)
+    XUSE_OG_DIR=... python3 tools/comparar/guion.py INPUT.txt FOLDER             # the original
+    ./xuse-rt --fuente msgothic.ttc --datos FOLDER2/ --entrada INPUT.txt GAME       # ours (it says where the links are)
 
-La primera línea es `titulo` o `escena N`; las demás, `CUADROS ENTRADA(hex) X Y RUEDA [FOTO]`. El original activa los botones al soltarlos: apretar 4 cuadros y
-soltar 4 en el mismo lugar. Las fotos son `.xrgb` de 800x600 y tienen imágenes del juego: no van al repo. Al guardar, el comentario de la partida se acepta vacío.
-`XUSE_OG_LOG` y `XUSE_WINEDEBUG` dejan el registro de Wine; un "no volvió" casi siempre es un cuadro de Windows esperando.
+The first line is `titulo` or `escena N`; the others, `FRAMES INPUT(hex) X Y WHEEL [PICTURE]`. The original activates buttons on release: press for 4 frames and
+release for 4 in the same place. The pictures are `.xrgb` of 800x600 and have images of the game: they do not go in the repo. On saving, the save's comment is accepted empty.
+`XUSE_OG_LOG` and `XUSE_WINEDEBUG` leave Wine's log; a "no volvió" (did not come back) is nearly always a Windows dialog waiting.
 
-    python3 tools/comparar/par.py CARPETA tools/comparar/guiones/*.txt           # los dos a la vez y la comparación, solo en números
+    python3 tools/comparar/par.py FOLDER tools/comparar/guiones/*.txt           # both at once and the comparison, only in numbers
 
-`par.py` corre cada guion en el original y en el nuestro y compara las fotos píxel a píxel y los pedidos de sonido cuadro a cuadro (`-n` reusa lo
-grabado del original). La primera línea del guion también puede ser `logo` (desde el primer cuadro del programa) o `entrada`; `desbloquear` prende
-todos los extras, `var N V` pone una variable del guion, `al_titulo` vuelve al título desde el juego (600 cuadros, sin anotar sonidos), la entrada `40000001` es un doble clic y `tapar X0 Y0 X1 Y1` deja un rectángulo sin comparar. Lo que se tapa o sigue distinto, y por qué:
+`par.py` runs each input script in the original and in ours and compares the pictures pixel by pixel and the sound requests frame by frame (`-n` reuses what was
+recorded from the original). The first line can also be `logo` (from the program's first frame) or `entrada` (entrance); `desbloquear` unlocks
+all the extras, `var N V` sets a script variable, `al_titulo` goes back to the title from the game (600 frames, without noting sounds), input `40000001` is a double click and `tapar X0 Y0 X1 Y1` leaves a rectangle uncompared.
 
-- el contador de visitas de la entrada y el resplandor de los botones de Extra: son al azar y el original gasta el mismo azar en otras cosas;
-- `x_voz`, `y_voz`: las líneas entran desde posiciones al azar;
-- la voz y la música del original corren con el reloj real y no con el de los cuadros: el botón de parar de la pantalla de voces se apaga más
-  tarde, y en nuestro registro sobra algún `canal 2 100` de una voz que en el original ya se había callado;
-- `limpiar_todo` y poner una partida anotan `canal N 0` en el nuestro; el original borra esos sonidos por fuera de lo que espía el gancho;
-- una escena arranca un cuadro después en el nuestro (la primera música, en el cuadro 3 y no en el 2);
-- `cap_*`: la barra del capítulo y una letra de la lista al empezar la escena 4, por un `_mbsstr` de Wine que encuentra un 0x7c en la mitad de una letra;
-- `cap_salto`, `cap_futuro`: 1 o 2 píxeles de una letra del cartel (diferencia de 11 o menos); `hist_auto`: la fase del ícono de espera en 3 fotos;
-- `q6`..`q8` de `x_*`: mientras el cartel del modo se desliza (200 ms) el original lo repinta encima de sí mismo sin limpiar y queda más marcado;
-- `t1`..`t4` de `tit1`: el video corre en el original con el reloj real y el último cuadro no es el mismo;
-- `g_*` (guardar y cargar): la hora; el nombre del capítulo, que Wine corta (ver `docs/ESPEC.md`); dos o tres píxeles de un trazo de las preguntas. El cuadro del comentario
-  es de Windows y no se ve ni se compara: `og.py` lo acepta vacío y copia el título como lo hace al abrirse (`0x4694dc`);
-- sonidos de `g_*` que solo anota el nuestro al cargar: `canal 0 1000` (en este prefijo el BGM del original nunca figura como sonando para `0x47abb0`) y el `tocar` con que se reanudan los
-  bucles de la partida (el original los reanuda por `0x47f220`, que el gancho no espía). Al empezar con `escena 4`, el primer `tocar` sale un cuadro antes en el original (2 y 3): sin averiguar;
-- el original para la voz de esa pantalla por fuera de las funciones que espía el gancho.
+`escena N INSTRUCTION` in the first line starts the scene at that instruction. `escena N modo M` forces text mode M (only in xuse-rt, to test the texthooker). In the credits the hook
+replaces `timeGetTime` with the frames' clock, so position and cuts are compared frame by frame.
 
-- `opc_aviso` y `b_auto2`: la letra del cartel de la escena 4 (arriba) en todas las fotos: 108 píxeles, o unos 190 si el fondo está suavizado, y las fotos con una línea a medio escribir, por el cuadro de diferencia al empezar la escena.
-  Espera a que termine la voz antes de prender el automático: la voz del original corre con el reloj real.
+What is covered or stays different, and why:
 
-`tools/cobertura.py` mide otra cosa: qué parte del guion corre sin errores en el programa entero, sin comparar con el original.
+- the entrance's visitor counter and the glow of the Extra buttons: they are random and the original spends the same random numbers on other things;
+- `x_voz`, `y_voz`: the lines come in from random positions;
+- the original's voice and music run with the real clock and not with the frames': the stop button of the voice screen turns off
+  later, and our record has some extra `canal 2 100` of a voice that in the original had already ended;
+- `limpiar_todo` and setting a save note `canal N 0` in ours; the original clears those sounds outside of what the hook watches;
+- a scene starts one frame later in ours (the first music, in frame 3 and not in 2);
+- `cap_*`: the chapter bar and a letter of the list when scene 4 starts, because of a Wine `_mbsstr` that finds a 0x7c in the middle of a letter;
+- `cap_salto`, `cap_futuro`: 1 or 2 pixels of a letter of the dialog (a difference of 11 or less); `hist_auto`: the phase of the wait icon in 3 pictures;
+- `q6`..`q8` of `x_*`: while the mode's sign slides (200 ms) the original repaints it over itself without clearing and it looks stronger;
+- `t1`..`t4` of `tit1`: the video runs in the original with the real clock and the last frame is not the same;
+- `g_*` (save and load): the time; the chapter name, which Wine cuts (see [engine.md](../../docs/engine.md)); two or three pixels of a stroke in the questions. The comment dialog
+  belongs to Windows and is neither seen nor compared: `og.py` accepts it empty and copies the title as it does on opening (`0x4694dc`);
+- sounds of `g_*` that only ours notes on loading: `canal 0 1000` (in this prefix the original's BGM never shows as sounding for `0x47abb0`) and the `tocar` that resumes the
+  save's loops (the original resumes them through `0x47f220`, which the hook does not watch). When starting with `escena 4`, the first `tocar` comes one frame earlier in the original (2 and 3): not found out;
+- the original stops the voice of that screen outside of the functions the hook watches;
+- `opc_aviso` and `b_auto2`: the letter of the sign of scene 4 (top) in all the pictures: 108 pixels, or about 190 if the background is blurred; and the pictures with a half-written line, because of the frame of difference when the scene starts.
+  It waits for the voice to end before turning auto on: the original's voice runs with the real clock.
 
-Todavía sin igualar (PENDIENTE):
+Not matched yet (PENDING):
 
-- última foto de `g_cargar`: al empezar de cero desde el juego, el icono de espera sigue en el original con la vuelta que traía y el nuestro arranca de nuevo;
-- `g_enlace_soltar`: tras seguir un enlace con Enter, la barra de títulos y el comienzo del texto van un cuadro corridos (2 fotos);
-- después de cambiar de escena desde un cartel, la primera línea del texto empieza a escribirse un cuadro antes que en el original (pasa también sin el cartel).
+- last picture of `g_cargar`: when starting from the beginning from inside the game, the wait icon goes on in the original with the turn it had, and ours starts again;
+- `g_enlace_soltar`: after following a link with Enter, the title bar and the start of the text are shifted by one frame (2 pictures);
+- after changing scene from a dialog, the first line of text starts to be written one frame earlier than in the original (it also happens without the dialog).
 
-`escena N INSTRUCCION` en la primera línea arranca la escena en esa instrucción. `escena N modo M` fuerza el modo de texto M (solo en xuse-rt, para probar el texthooker). En los créditos el gancho
-cambia `timeGetTime` por el reloj de los cuadros, así la posición y los cortes se comparan cuadro a cuadro.
+`tools/cobertura.py` measures something else: which part of the script runs without errors in the whole program, without comparing with the original.
 
-`guiones/aparte/voz_sistema.txt` aprieta el botón de poner una voz como sonido de Windows. El original escribe un WAV en Documentos y una clave
-del registro, así que se corre a mano y con una **copia propia** del prefijo aislado (`XUSE_OG_DIR=copia python3 tools/comparar/guion.py ...`), nunca con
-los que comparte `par.py`; en `user.reg` tiene que existir `AppEvents\Schemes\Apps\.Default\SystemStart\.current`, que Wine no crea.
+`guiones/aparte/voz_sistema.txt` presses the button that sets a voice as a Windows sound. The original writes a WAV in Documents and a registry
+key, so it is run by hand and with a **copy of its own** of the isolated prefix (`XUSE_OG_DIR=copy python3 tools/comparar/guion.py ...`), never with
+those shared by `par.py`; `AppEvents\Schemes\Apps\.Default\SystemStart\.current` has to exist in `user.reg`, which Wine does not create.

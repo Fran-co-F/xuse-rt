@@ -79,6 +79,6 @@ make probar_bionic JUEGO=...     # the engine with Android's C library
 ```
 
 `tools/cobertura.py` measures how much of the script runs without errors. `tools/comparar/` compares with the original game running under Wine, instruction by instruction and
-frame by frame; see [its README](../tools/comparar/README.md) (Spanish).
+frame by frame; see [its README](../tools/comparar/README.md).
 
 Copy `tools/local.sh.example` to `tools/local.sh` for the paths of your machine. It is ignored by git.

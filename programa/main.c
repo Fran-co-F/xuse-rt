@@ -5,7 +5,7 @@
  *   --entrada GUION   corre un guion de tools/comparar/guion.py sin esperar y deja sus fotos en la carpeta --datos (titulo o escena segun la primera linea)
  *   --prueba N        N cuadros de 16 ms con clics y elecciones al azar (--semilla), sin esperar; solo imprime numeros
  *   --fuente ARCHIVO  msgothic.ttc, la fuente del original; se recuerda para la proxima vez
- *   --texthooker PUERTO, --capturas N, --filtro NOMBRE, --shaders CARPETA    por esta vez, en lugar de lo que diga xuse-rt.ini (docs/mineria.md)
+ *   --texthooker PUERTO, --capturas N, --filtro NOMBRE, --shaders CARPETA    por esta vez, en lugar de lo que diga xuse-rt.ini (docs/texthooker.md)
  *   --mods CARPETA    los mods de esa carpeta y no los de siempre (docs/mods.md)     --mods-registro    que archivo se lee cada vez
  *   --probar-filtros ANCHOxALTO    dibuja sin ventana con cada filtro; solo imprime numeros */
 #include "programa.h"
