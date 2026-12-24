@@ -1101,6 +1101,7 @@ int main(int argc, char **argv) {
     char cd[420], guion[440]; if ((size_t)snprintf(p->juego, sizeof p->juego, "%s", juego) >= sizeof p->juego) return fallo("La ruta del juego es demasiado larga.", "");
     snprintf(p->hd, sizeof p->hd, "%.399s/HD", p->juego); snprintf(cd, sizeof cd, "%.399s/CD", p->juego); snprintf(guion, sizeof guion, "%.410s/CDFiles", p->hd);
     SDL_SetAppMetadata("xuse-rt", "0.1", "xuse-rt");
+    if (prueba) { SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE); SDL_SetHintWithPriority(SDL_HINT_RENDER_DRIVER, "software", SDL_HINT_OVERRIDE); } /* las pruebas nunca abren una ventana en la pantalla de quien trabaja */
     if (!SDL_Init(SDL_INIT_VIDEO | (prueba ? 0 : SDL_INIT_AUDIO))) return fallo("No se pudo iniciar SDL.", SDL_GetError());
     if (!p->datos[0]) { char *d = SDL_GetPrefPath(NULL, "xuse-rt"); if (!d) return fallo("No hay donde guardar las partidas.", SDL_GetError()); snprintf(p->datos, sizeof p->datos, "%s", d); SDL_free(d); }
     if (!SDL_CreateWindowAndRenderer("xuse-rt", PANT_W, PANT_H, prueba ? 0 : SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY, &p->ven, &p->ren)) return fallo("No se pudo abrir la ventana.", SDL_GetError());
