@@ -74,7 +74,7 @@ static bool construir_char(Fuente *f, TextoChar *c) {
     LetraGlifo g;
     bool vert = (c->est.banderas & LETRA_VERTICAL) != 0;
     int pct = c->escala ? c->escala : 100, tam = c->tam * pct / 100;
-    if (!fuente_glifo(f, c->fuente_id, tam > 5 ? tam : 5, c->peso, c->est.calidad, vert, c->u, &g))
+    if (!fuente_glifo(f, c->fuente_id | (c->utf8 ? LETRA_SUELTA : 0), tam > 5 ? tam : 5, c->peso, c->est.calidad, vert, c->u, &g))
         return false;
     int tm_h = (c->est.banderas & LETRA_ALTO_FIJO) ? c->est.alto_fijo * pct / 100 : g.tm_height;
     if (!vert) {

@@ -172,7 +172,7 @@ int ui_texto_ancho(Fuente *f, int fuente_id, const char *s, int tam, int peso, u
     Cadena t = cad_abrir(s, strlen(s), 0);
     for (uint32_t c; cad_letra(&t, &c); ) {
         LetraGlifo g;
-        if (fuente_glifo(f, fuente_id, tam, peso, calidad, false, c, &g)) x += g.adv;
+        if (fuente_glifo(f, fuente_id | (t.utf8 ? LETRA_SUELTA : 0), tam, peso, calidad, false, c, &g)) x += g.adv;
     }
     return x;
 }
@@ -358,7 +358,7 @@ static int medir_texto(Fuente *f, const char *s, int tam, int peso, uint8_t cali
     Cadena t = cad_abrir(s, strlen(s), 0);
     for (uint32_t c; cad_letra(&t, &c); ) {
         LetraGlifo g;
-        if (!fuente_glifo(f, 1, tam, peso, calidad, false, c, &g)) return ancho;
+        if (!fuente_glifo(f, 1 | (t.utf8 ? LETRA_SUELTA : 0), tam, peso, calidad, false, c, &g)) return ancho;
         ancho = x + g.ox + g.w;
         if (g.tm_ascent - g.oy + g.h > *alto) *alto = g.tm_ascent - g.oy + g.h;
         x += g.adv;
@@ -563,7 +563,7 @@ void ui_sino_dibujar(UiSiNo *d, UiComun *u, Superficie *dst) {
 
 /* ---- UiMenu (TrackPopupMenuEx en 0x408130) ---- */
 
-enum { MN_TAM = 15, MN_FILA = 21, MN_SEP = 9, MN_IZQ = 26, MN_DER = 24, MN_BORDE = 4 };
+enum { MN_TAM = 15, MN_FILA = 21, MN_FILA_DEDO = 32, MN_SEP = 9, MN_IZQ = 26, MN_DER = 24, MN_BORDE = 4 };
 
 UiMenuItem *ui_menu_agregar(UiMenu *mn, int panel, int accion, const char *txt) {
     UiMenuPanel *p = &mn->p[panel];
@@ -576,10 +576,12 @@ void ui_menu_separador(UiMenu *mn) { UiMenuItem *it = ui_menu_agregar(mn, 0, MEN
 
 static void medir_panel(UiMenuPanel *p, UiComun *u) {
     Fuente *f = u ? u->fuente : NULL; bool som = u ? u->sombra : true; uint8_t cal = u ? u->calidad : 6;
-    int w = 0, wa = 0, y = MN_BORDE;
+    int w = 0, wa = 0, y = MN_BORDE, seps = 0, alto = MN_FILA;
+    for (int i = 0; i < p->n; i++) seps += p->it[i].sep;
+    if (u && u->dedos && p->n > seps) { alto = (PANT_H - 2 * MN_BORDE - seps * MN_SEP) / (p->n - seps); alto = alto > MN_FILA_DEDO ? MN_FILA_DEDO : alto < MN_FILA ? MN_FILA : alto; }
     for (int i = 0; i < p->n; i++) {
         UiMenuItem *it = &p->it[i]; char t[96]; int pos;
-        it->y = y; it->h = it->sep ? MN_SEP : MN_FILA; y += it->h;
+        it->y = y; it->h = it->sep ? MN_SEP : alto; y += it->h;
         if (it->sep) continue;
         uint32_t col = it->gris ? 0x808890u : 0xffffffu;
         ui_sin_amp(it->txt, t, sizeof t, &it->letra, &pos);
@@ -691,6 +693,7 @@ void ui_menu_dibujar(UiMenu *mn, UiComun *u, Superficie *dst) {
             UiMenuItem *it = &p->it[i]; int y = p->y + it->y; uint32_t col = it->gris ? 0x808890u : 0xffffffu;
             if (it->sep) { ui_rect(dst, p->x + 6, y + MN_SEP / 2, p->w - 12, 1, 0x506880u, 0x100); continue; }
             if (i == p->foco) ui_rect(dst, p->x + 3, y, p->w - 6, it->h, it->gris ? 0x283440u : 0x2c5878u, 0x100);
+            y += (it->h - MN_FILA) / 2;
             if (it->tilde) ui_dibujar_tilde(dst, p->x + 9, y + 5, col);
             texto_dibujar(&it->lbl, dst, p->x + MN_IZQ, y + 3, 0x100, NULL);
             if (it->sub_w) ui_rect(dst, p->x + MN_IZQ + it->sub_x, y + 3 + MN_TAM, it->sub_w, 1, col, 0x100);
@@ -727,7 +730,9 @@ void ui_pausa_entrar(UiPausa *p, int pantalla, Ventana *v) {
         /* 0x407690(0): oculta sin destruir el contenido ni las posiciones */
         v->visible = false;
         v->wait_visible = false;
+        v->oculta = true;
     }
+    p->apretado = 0;
     p->pausado = (pantalla != PANT_NINGUNA);
     p->pantalla = pantalla;
 }
@@ -746,15 +751,17 @@ void ui_pausa_salir(UiPausa *p, Ventana *v) {
         /* 0x407690(1): restaura exactamente las banderas visibles de antes */
         v->visible = p->vis_vent;
         v->wait_visible = p->vis_wait;
+        v->oculta = false;
     }
     p->pausado = false;
     p->pantalla = PANT_NINGUNA;
 }
 
 /* 0x407760: ocultacion de ventana de texto; vuelve con clic izq/der/med, Enter, Esc o Shift */
-bool ui_ocultar_paso(UiPausa *p, Ventana *v, uint32_t flanco) {
+bool ui_ocultar_paso(UiPausa *p, Ventana *v, uint32_t input, uint32_t flanco) {
     if (!p || p->pantalla != PANT_OCULTAR) return false;
-    if (flanco & (E_CLIC | E_CLIC_DER | E_CLIC_MED | E_ENTER | E_ESC | 0x2000000u)) {
+    p->apretado |= flanco & (E_CLIC | E_CLIC_DER);               /* esos dos valen al soltarlos (0x520578) */
+    if (p->apretado & ~input || flanco & (E_CLIC_MED | E_ENTER | E_ESC | 0x2000000u)) {
         ui_pausa_salir(p, v);
         return true;
     }

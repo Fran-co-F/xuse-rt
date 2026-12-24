@@ -16,9 +16,14 @@ tools/local.sh
 comparar_fotos
 *.fot
 /xuse-rt
+/terceros/android/
+/dist/
 prueba_mezcla
 prueba_partida
 prueba_video
 prueba_opciones
 prueba_mineria
 prueba_mods
+prueba_gestos
+prueba_movil
+prueba_fuente

@@ -30,7 +30,7 @@ int cuadro(Programa *p, uint32_t dt) {
         bool quiere_txt = p->p_guardar.activo && p->p_guardar.com_activo;
         if (quiere_txt != p->text_input_on) {
             p->text_input_on = quiere_txt;
-            if (quiere_txt) SDL_StartTextInput(p->ven); else SDL_StopTextInput(p->ven);
+            if (quiere_txt) movil_escribir(p); else SDL_StopTextInput(p->ven);
         }
     }
     if (p->gc && !(p->gc == GC_FUNDE && p->fundido.activo)) return paso_gc(p, dt);                            /* guardar y cargar: abrir, la pantalla, cerrar y lo que sigue */
@@ -54,7 +54,7 @@ int cuadro(Programa *p, uint32_t dt) {
     if (p->pausa.pausado && !(p->pausa.pantalla == PANT_HISTORIAL && historial_vuelve(p))) {
         if (p->pausa.sino.activo) return paso_sino(p, dt);
         if (p->pausa.pantalla == PANT_OCULTAR) {
-            ui_ocultar_paso(&p->pausa, &p->pant.ven, p->flanco);
+            ui_ocultar_paso(&p->pausa, &p->pant.ven, p->input, p->flanco);
             vivir(p, dt);                    /* 0x407760 espera sin parar las otras tareas */
             mezcla_paso(&p->z, dt); pantalla_componer(&p->pant, m);
             return R_CUADRO;
@@ -68,7 +68,7 @@ int cuadro(Programa *p, uint32_t dt) {
     }
     if (p->pendiente) { abrir_pendiente(p, dt); return fin_modal(p, dt); }           /* el cartel que pidio el guion en el cuadro anterior */
     /* 0x4a5230 / 0x498160 / 0x49bab0: barras antes que el guion; un clic en una barra no avanza el texto */
-    if (p->pant.ven.visible && !m->trans && !p->pant.ven.sel.activa) {
+    if ((p->pant.ven.visible || p->pant.ven.barras_solas) && !m->trans) {
         uint32_t niv = 0;
         bool autom = m->autom; int acc = ventana_barras_paso(&p->pant.ven, m, &niv); p->opc.barras_fijas = p->pant.ven.barras_fijas;
         if (m->autom && !autom) m->auto_ms = p->opc.auto_base + dt;                /* 0x4a45b0: espera desde ahora; este cuadro no cuenta */
@@ -122,7 +122,7 @@ int cuadro(Programa *p, uint32_t dt) {
     }
     if (p->flanco & 0x10000000u && !m->modo_juego && !m->trans && !p->pant.ven.sel.activa && en_espera_guion(m)) { abrir_capitulos(p, false); return paso_capitulos(p, dt); }      /* V: 0x4089c0 */
     /* Disparadores de 0x477d90 cuando no hay skip ni auto ni transicion/seleccion */
-    if (!m->skip && !m->autom && !m->trans && !p->pant.ven.sel.activa && en_espera_guion(m)) {
+    if (!m->skip && !m->autom && !m->trans && en_espera_guion(m)) {
         if (p->flanco & 0x100000u) { /* tecla O: opciones (0x4a3fd0) */
             abrir_opciones(p);
             return fin_modal(p, dt);

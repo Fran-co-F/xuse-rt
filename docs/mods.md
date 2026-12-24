@@ -8,7 +8,7 @@ fuentes. No existe en el original. Sin mods, todo se lee como siempre.
 Cada mod es una carpeta dentro de una carpeta `mods`:
 
 - `<juego>/mods/NOMBRE/` (junto a `HD` y `CD`);
-- `<datos>/mods/NOMBRE/` (la carpeta de las partidas y de `xuse-rt.ini`).
+- `<datos>/mods/NOMBRE/` (la carpeta de las partidas y de `xuse-rt.ini`; en Android, `xuse-rt/partidas/`).
 
 Se aplican en orden alfabético, primero los del juego y después los de datos: si dos traen el mismo archivo, vale el último (conviene
 numerarlos: `10-traduccion`, `20-voces`). Con `-` delante del nombre no se carga. Al arrancar se dice qué mods hay y cuántos archivos tienen.
@@ -84,9 +84,11 @@ comentario de la partida. Si la fuente no trae una letra se busca, en orden, en 
 las fuentes del sistema; si no la tiene ninguna, se ve un rombo con un signo de pregunta o un cuadro.
 
 - Lo que viene en UTF-8 avanza lo que mide cada letra y se corta entre palabras (en chino y japonés, entre letras y con sus reglas).
+- MS Gothic trae las letras griegas y cirílicas y las comillas “ ” ‘ ’ tan anchas como un kanji. En un mod se sacan de la fuente siguiente que las
+  tenga; si no hay ninguna, quedan anchas. Para que toda la letra sea pareja, lo mejor es una `fuente.ttf` propia en el mod.
 - Si una página no entra en la ventana se achica hasta el 60 %; si ni así entra, avisa y lo que sobra no se dibuja. `armar` también lo avisa.
 - El modo automático espera según las letras: una ancha cuenta como dos angostas.
-- Lo que un mod no cambió sigue en CP932 y se dibuja idéntico al original.
+- Lo que un mod no cambió sigue en CP932 y se dibuja idéntico al original; con otra fuente, cada letra ocupa lo mismo que en MS Gothic.
 
 | Escritura | |
 |---|---|

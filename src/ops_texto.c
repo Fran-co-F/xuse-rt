@@ -158,9 +158,9 @@ static int limpiar_al_entrar(Motor *m, Tarea *t) {        /* 0x46ee20: pagina nu
 }
 static int cuadro_y_sigue(Motor *m, Tarea *t) { (void)m; t->accion = t->accion_sig; t->accion_sig = NULL; return R_CUADRO; }   /* 0x40aac0 */
 /* 0x477d90 -> 0x470cc0: el clic en un hipervinculo activo abre la subescena antes que el avance. La voz sigue sonando */
-static int esperar_enlace_clic(Motor *m, Tarea *t) {
-    uint16_t ind = 0; uint32_t extra = 0;
-    if (!m->sal.enlace_clic || !m->sal.enlace_clic(m->sal.u, m, &ind, &extra)) return 0;
+static int esperar_enlace_clic(Motor *m, Tarea *t, bool *suyo) {
+    uint16_t ind = 0; uint32_t extra = 0; int q = m->sal.enlace_clic ? m->sal.enlace_clic(m->sal.u, m, &ind, &extra) : 0;
+    *suyo = q != 0; if (q != 1) return R_CUADRO;
     if (!subescena_abrir(m, t, ind, extra)) return R_ERROR;
     t->accion = cuadro_y_sigue; t->accion_sig = limpiar_al_entrar; return R_SEGUIR;
 }
@@ -196,8 +196,8 @@ static void linea_nueva(Motor *m) {                      /* 0x4b9640 + 0x487b50 
 }
 static int esperar_brn(Motor *m, Tarea *t) {             /* 0x476780: no limpia el texto */
     m->texto_espera = 2;
-    int enl = esperar_enlace_clic(m, t);
-    if (enl != 0) return enl;
+    bool suyo; int enl = esperar_enlace_clic(m, t, &suyo);
+    if (suyo) return enl;
     if (!esperar_clic(m)) return R_CUADRO;
     if (m->est.texto.n_enlaces > 0 && m->auto_cb) m->auto_cb(m->hooks_u, 4); /* 0x476780:61 */
     /* 0x476780: fija el buffer (0x487bc0); si es 0x52 agrega linea vacia (0x4b9640) y actualiza cursor (0x487b50) */
@@ -209,8 +209,8 @@ static int esperar_brn(Motor *m, Tarea *t) {             /* 0x476780: no limpia 
 }
 static int esperar_p(Motor *m, Tarea *t) {               /* 0x476d20: pagina nueva (0x46f4b0 -> 0x4870c0) */
     m->texto_espera = 3;
-    int enl = esperar_enlace_clic(m, t);
-    if (enl != 0) return enl;
+    bool suyo; int enl = esperar_enlace_clic(m, t, &suyo);
+    if (suyo) return enl;
     if (!esperar_clic(m)) return R_CUADRO;
     if (m->est.texto.n_enlaces > 0 && m->auto_cb) m->auto_cb(m->hooks_u, 4); /* 0x476d20:49 */
     m->texto_espera = 0;

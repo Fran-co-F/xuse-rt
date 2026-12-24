@@ -57,7 +57,7 @@ todos los extras, `var N V` pone una variable del guion, `al_titulo` vuelve al t
   bucles de la partida (el original los reanuda por `0x47f220`, que el gancho no espía). Al empezar con `escena 4`, el primer `tocar` sale un cuadro antes en el original (2 y 3): sin averiguar;
 - el original para la voz de esa pantalla por fuera de las funciones que espía el gancho.
 
-- `b_auto2`: la letra del cartel de la escena 4 (arriba) en todas las fotos, y las fotos con una línea a medio escribir, por el cuadro de diferencia al empezar la escena.
+- `opc_aviso` y `b_auto2`: la letra del cartel de la escena 4 (arriba) en todas las fotos: 108 píxeles, o unos 190 si el fondo está suavizado, y las fotos con una línea a medio escribir, por el cuadro de diferencia al empezar la escena.
   Espera a que termine la voz antes de prender el automático: la voz del original corre con el reloj real.
 
 `tools/cobertura.py` mide otra cosa: qué parte del guion corre sin errores en el programa entero, sin comparar con el original.
@@ -65,7 +65,7 @@ todos los extras, `var N V` pone una variable del guion, `al_titulo` vuelve al t
 Todavía sin igualar (PENDIENTE):
 
 - última foto de `g_cargar`: al empezar de cero desde el juego, el icono de espera sigue en el original con la vuelta que traía y el nuestro arranca de nuevo;
-- `g_enlace`: el original sigue un enlace al soltar el botón y el nuestro al apretarlo (tres cuadros en ese guion);
+- `g_enlace_soltar`: tras seguir un enlace con Enter, la barra de títulos y el comienzo del texto van un cuadro corridos (2 fotos);
 - después de cambiar de escena desde un cartel, la primera línea del texto empieza a escribirse un cuadro antes que en el original (pasa también sin el cartel).
 
 `escena N INSTRUCCION` en la primera línea arranca la escena en esa instrucción. `escena N modo M` fuerza el modo de texto M (solo en xuse-rt, para probar el texthooker). En los créditos el gancho

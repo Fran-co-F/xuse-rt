@@ -120,7 +120,8 @@ static bool ancha(uint32_t u) {                                  /* East Asian W
         { 0x16fe0, 0x18dff }, { 0x1aff0, 0x1b2ff }, { 0x1f300, 0x1f64f }, { 0x1f680, 0x1f6ff }, { 0x1f900, 0x1f9ff }, { 0x20000, 0x3fffd } };
     return u >= 0x1100 && EN(R, u);
 }
-bool cad_ancha(uint32_t u) { return cp932_de(u) > 0xff || ancha(u); }
+/* griegas, cirilicas y comillas: en CP932 ocupan dos bytes y una celda, pero en cualquier otra fuente son como las latinas */
+bool cad_ancha(uint32_t u) { return ancha(u) || (cp932_de(u) > 0xff && !(u >= 0x370 && u < 0x530) && !(u >= 0x2018 && u <= 0x201d)); }
 
 int cad_columnas(uint32_t u) { return cad_marca(u) || cad_invisible(u) ? 0 : cad_ancha(u) ? 2 : 1; }
 bool cad_con_espacios(uint32_t u) { return hangul(u) || !ancha(u); }

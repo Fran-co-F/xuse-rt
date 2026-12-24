@@ -41,9 +41,12 @@ int probar(Programa *p, long n, uint32_t semilla) {
             p->mx = (float)(v->sel.base_x + v->sel.btn_w / 2);
             p->my = (float)(v->sel.base_y + 49 * v->sel.capturado + v->sel.btn_h / 2);
         } else if (p->flanco && v->sel.activa) { p->mx = (float)(v->sel.base_x + v->sel.btn_w / 2); p->my = (float)(v->sel.base_y + 49 * (int)dado(&semilla, (uint32_t)v->sel.n) + v->sel.btn_h / 2); }      /* 0x4793b0: una opcion cada 49 pixeles */
-        else if (p->flanco && v->visible && v->rev_completo && v->cuerpo.n_enlaces && dado(&semilla, 4)) {                 /* clic de verdad en un enlace: tres de cada cuatro veces */
+        else if (v->enlace_cap && (size_t)v->enlace_cap <= v->cuerpo.n_enlaces) {        /* apretado: ahora se suelta encima */
+            const TextoEnlace *e = &v->cuerpo.enlaces[v->enlace_cap - 1]; int ox, oy; ventana_origen(v, &ox, &oy);
+            p->mx = (float)(ox + (e->rx0 + e->rx1) / 2); p->my = (float)(oy + (e->ry0 + e->ry1) / 2); en_enlace = !p->flanco;
+        } else if (p->flanco && v->visible && v->rev_completo && v->cuerpo.n_enlaces && dado(&semilla, 4)) {                 /* clic de verdad en un enlace: tres de cada cuatro veces */
             const TextoEnlace *e = &v->cuerpo.enlaces[dado(&semilla, (uint32_t)v->cuerpo.n_enlaces)]; int ox, oy; ventana_origen(v, &ox, &oy);
-            if (e->caja_ok) { p->mx = (float)(ox + (e->rx0 + e->rx1) / 2); p->my = (float)(oy + (e->ry0 + e->ry1) / 2); en_enlace = true; }
+            if (e->caja_ok) { p->mx = (float)(ox + (e->rx0 + e->rx1) / 2); p->my = (float)(oy + (e->ry0 + e->ry1) / 2); }
         }
         p->input = p->flanco; if (ruta_cob) { if (p->en_video) p->input = p->flanco = i % 8 == 4 ? E_CLIC : 0; else if (i % 64 < 48 && !v->sel.activa) { p->input |= E_CTRL; p->flanco = i % 64 ? 0 : E_CTRL; } }
         uint32_t antes_prof = m->sub_prof; bool antes_sel = v->sel.activa;
@@ -101,16 +104,23 @@ int probar(Programa *p, long n, uint32_t semilla) {
             for (int f = 0; f < 25 && p->fundido.activo; f++) { p->flanco = p->input = 0; cuadro(p, MS_CUADRO); }
             p->flanco = p->input = 0;
             espejar(p, &e1); if (viva) { memcpy(e0.est.mods, e1.est.mods, sizeof e0.est.mods); memcpy(e0.est.capas, e1.est.capas, sizeof e0.est.capas); e0.azar = e1.azar; }      /* los efectos de las capas siguen */
-            uint32_t h1 = guardando ? suma_sin_icono(p) : suma(&p->pant.cuadro); bool igual_est = !memcmp(&e0, &e1, sizeof e0), igual_img = viva ? v->visible == vis && v->wait_visible == vis_e && m->pc == pc : h0 == h1;
-            if (getenv("XUSE_DIF") && (!igual_est || !igual_img || p->pausa.pausado)) fprintf(stderr, "pausa modo %u en %d:%u: estado %d imagen %d pausado %d espera %d\n", modo, m->esc.id, m->pc, igual_est, igual_img, p->pausa.pausado, m->texto_espera);
+            bool efecto = guardando && memcmp(e0.est.mods, e1.est.mods, sizeof e0.est.mods);      /* un efecto en bucle avanza mientras la pantalla se abre y se va: cambia el y la imagen, nada mas */
+            if (efecto) memcpy(e0.est.mods, e1.est.mods, sizeof e0.est.mods);
+            uint32_t h1 = guardando ? suma_sin_icono(p) : suma(&p->pant.cuadro); bool igual_est = !memcmp(&e0, &e1, sizeof e0), igual_img = viva ? v->visible == vis && v->wait_visible == vis_e && m->pc == pc : efecto || h0 == h1;
+            if (getenv("XUSE_DIF") && (!igual_est || !igual_img || p->pausa.pausado)) {
+                fprintf(stderr, "pausa modo %u en %d:%u: estado %d imagen %d pausado %d espera %d;", modo, m->esc.id, m->pc, igual_est, igual_img, p->pausa.pausado, m->texto_espera);
+                for (size_t k = 0, d = 0; k < sizeof e0 && d < 8; k++) if (((uint8_t *)&e0)[k] != ((uint8_t *)&e1)[k]) { d++; fprintf(stderr, " %zu(%d->%d)", k, ((uint8_t *)&e0)[k], ((uint8_t *)&e1)[k]); }
+                fprintf(stderr, " [mods %zu capas %zu azar %zu bucles %zu]\n", offsetof(Espejo, est) + offsetof(Estado, mods), offsetof(Espejo, est) + offsetof(Estado, capas), offsetof(Espejo, azar), offsetof(Espejo, buc));
+            }
             mal_pausa += p->pausa.pausado || p->fundido.activo || !igual_est || !igual_img;
         }
         Bloque mom = { 0 };
         if (i >= otro_momento && !p->en_video && !p->pausa.pausado && !p->gc && p->foto.n && tomar_momento(p, &mom)) {                    /* mientras espera al jugador se guarda ese momento: al cargar se reescribe la pagina y queda todo igual */
-            static Espejo e0, e1, e2; otro_momento = i + 40; bloque_soltar(&mom); espejar(p, &e0); uint32_t h0 = suma_sin_icono(p); bool ok = guardar(p, "prueba.xrt"); momentos++;
+            static Espejo e0, e1, e2; otro_momento = i + 40; bloque_soltar(&mom); espejar(p, &e0); bool sonido = op_actual(m)->op == 0x69; uint32_t h0 = suma_sin_icono(p); bool ok = guardar(p, "prueba.xrt"); momentos++;
             ok = ok && cargar(p, "prueba.xrt"); espejar(p, &e1); if (ok) correr(p, 0, 1500, espera_jugador);
             /* el texto, cuando termina de escribirse; lo demas, apenas se cargo (los efectos en bucle siguen andando), y la imagen si nada se movio */
-            espejar(p, &e2); e1.est.texto = e2.est.texto; e0.azar = e1.azar = 0; bool igual = !memcmp(&e0, &e1, sizeof e0), quieta = !memcmp(&e0.est, &e2.est, sizeof e0.est), ve = !quieta || h0 == suma_sin_icono(p); vistas += quieta;
+            espejar(p, &e2); if (!sonido) e1.est.texto = e2.est.texto;          /* 0x69 espera que termine un sonido: cargada ya no suena y sigue de largo a la pagina que viene */
+            e0.azar = e1.azar = 0; bool igual = !memcmp(&e0, &e1, sizeof e0), quieta = !memcmp(&e0.est, &e2.est, sizeof e0.est), ve = !quieta || h0 == suma_sin_icono(p); vistas += quieta;
             if (getenv("XUSE_DIF") && (!ok || !igual || !ve)) { fprintf(stderr, "momento %ld en %d:%u: ok %d estado %d imagen %d;", i, m->esc.id, m->pc, ok, igual, ve); for (size_t k = 0, d = 0; k < sizeof e0 && d < 8; k++) if (((uint8_t *)&e0)[k] != ((uint8_t *)&e1)[k]) { d++; fprintf(stderr, " %zu(%d->%d)", k, ((uint8_t *)&e0)[k], ((uint8_t *)&e1)[k]); } fputc('\n', stderr); }
             mal_momento += !ok || !igual || !ve;
         }
@@ -294,6 +304,10 @@ int probar_fase4(Programa *p) {
         SDL_free(d); SDL_RemovePath(wav);
         char mal[700]; snprintf(mal, sizeof mal, "%sno_existe/x.wav", p->datos); p->voz_respuesta = mal; p->cartel_ms = 0; ELEGIR(473, 478); PASO(0, 473, 478);
         F4_VER(p->cartel_ms && !SDL_GetPathInfo(mal, NULL)); p->voz_respuesta = NULL;                /* no se pudo: avisa y sigue */
+        p->opc.sysvoz_carpeta = 1; p->voz_respuesta = p->datos; p->cartel_ms = 0; ELEGIR(536, 478); F4_VER(!p->voz_cartel.est && !p->cartel_ms);   /* pide la carpeta en vez de preguntar */
+        PASO(0, 536, 478); F4_VER(p->cartel_ms && !p->voz_cartel.est); p->voz_respuesta = NULL; p->cartel_ms = 0;
+        ELEGIR(536, 478); PASO(0, 536, 478); F4_VER(!p->cartel_ms && !p->voz_cartel.est); p->opc.sysvoz_carpeta = 0;      /* cancelar: nada */
+        for (int f = 0; f < 30; f++) PASO(0, 536, 478);
         ELEGIR(536, 478); PASO(0, 536, 478); F4_VER(p->voz_cartel.est && !p->voz_cartel.aviso);       /* pregunta; Esc es que no */
         for (int f = 0; f < 30; f++) PASO(0, 536, 478);
         PASO(E_ESC, 536, 478); for (int f = 0; f < 30; f++) PASO(0, 536, 478);

@@ -21,6 +21,7 @@ typedef struct {
 
 struct Fuente {
     bool con_ft;
+    bool sustituta;          /* no es MS Gothic: se la acomoda a sus medidas, porque las posiciones del texto cuentan con ellas */
 #ifdef XUSE_FREETYPE
     FT_Library lib;
     FT_Face caras[2];        /* 0x4fa870: 0 = MS Gothic, 1 = MS PGothic */
@@ -48,6 +49,21 @@ static size_t hash_clave(uint64_t k) {
     return (size_t)(k & (GLIFO_CACHE - 1));
 }
 
+#ifdef XUSE_FREETYPE
+/* las tres caras de msgothic.ttc se llaman MS Gothic, MS PGothic y MS UI Gothic */
+static bool es_ms_gothic(FT_Face c) { return c->family_name && !strncmp(c->family_name, "MS ", 3) && strstr(c->family_name, "Gothic"); }
+/* un archivo con varias caras (Noto CJK, la de Android) trae una por idioma y los kanji no son iguales: la que dice JP; si no hay, la primera */
+static void cara_japonesa(Fuente *f, const char *ruta) {
+    FT_Long n = f->caras[0]->num_faces; FT_Face c;
+    if (f->caras[0]->family_name && strstr(f->caras[0]->family_name, " JP")) return;
+    for (FT_Long i = 1; i < n; i++) {
+        if (FT_New_Face(f->lib, ruta, i, &c)) continue;
+        if (c->family_name && strstr(c->family_name, " JP")) { FT_Done_Face(f->caras[0]); f->caras[0] = c; return; }
+        FT_Done_Face(c);
+    }
+}
+#endif
+
 Fuente *fuente_abrir(const char *ruta_fuente) {
     Fuente *f = calloc(1, sizeof *f);
     if (!f) return NULL;
@@ -56,7 +72,9 @@ Fuente *fuente_abrir(const char *ruta_fuente) {
         if (FT_Init_FreeType(&f->lib) == 0) {
             if (FT_New_Face(f->lib, ruta_fuente, 0, &f->caras[0]) == 0) {
                 f->con_ft = true;
-                if (FT_New_Face(f->lib, ruta_fuente, 1, &f->caras[1]) != 0)
+                f->sustituta = !es_ms_gothic(f->caras[0]);
+                if (f->sustituta) cara_japonesa(f, ruta_fuente);
+                else if (FT_New_Face(f->lib, ruta_fuente, 1, &f->caras[1]) != 0)
                     f->caras[1] = NULL;
             } else {
                 FT_Done_FreeType(f->lib);
@@ -92,7 +110,7 @@ bool fuente_agregar(Fuente *f, const char *ruta, bool primero) {
     }
     FT_Face c; if (FT_New_Face(f->lib, ruta, 0, &c)) return false;
     if (!FT_IS_SCALABLE(c)) { FT_Done_Face(c); return false; }
-    if (!f->con_ft && !FT_New_Face(f->lib, ruta, 0, &f->caras[0])) f->con_ft = true;       /* sin la fuente del juego, alcanza con la del mod */
+    if (!f->con_ft && !FT_New_Face(f->lib, ruta, 0, &f->caras[0])) { f->con_ft = true; f->sustituta = !es_ms_gothic(f->caras[0]); }       /* sin la fuente del juego, alcanza con la del mod */
     memmove(f->mas + f->n_antes + 1, f->mas + f->n_antes, (size_t)(f->n_mas - f->n_antes) * sizeof *f->mas);
     f->mas[f->n_antes].ruta = NULL; f->mas[f->n_antes++].cara = c; f->n_mas++;
     return true;
@@ -112,10 +130,11 @@ void fuente_al_faltar(Fuente *f, void (*buscar)(Fuente *f)) {
 bool fuente_tiene_freetype(const Fuente *f) {
     return f && f->con_ft;
 }
+bool fuente_es_sustituta(const Fuente *f) { return f && f->con_ft && f->sustituta; }
 
 #ifdef XUSE_FREETYPE
 static FT_Face cara_de(Fuente *f, int fid) {
-    if (fid == 1 && f->caras[1]) return f->caras[1];
+    if (fid & 1 && f->caras[1]) return f->caras[1];
     return f->caras[0];
 }
 
@@ -127,7 +146,9 @@ static FT_UInt glifo_en(FT_Face c, uint32_t u, bool de_mas) {
 }
 static FT_Face buscar_letra(Fuente *f, int fid, uint32_t u, FT_UInt *g) {
     for (int i = 0; i < f->n_antes; i++) if ((*g = glifo_en(f->mas[i].cara, u, true))) return f->mas[i].cara;
-    if ((*g = FT_Get_Char_Index(cara_de(f, fid), u))) return cara_de(f, fid);
+    /* MS Gothic tiene las griegas, las cirilicas y las comillas de una celda entera: en un mod, mejor las de otra fuente, si hay */
+    bool ultima = fid & LETRA_SUELTA && !f->sustituta && !cad_ancha(u) && cp932_de(u) > 0xff;
+    if (!ultima && (*g = FT_Get_Char_Index(cara_de(f, fid), u))) return cara_de(f, fid);
     for (int i = f->n_antes; ; i++) {
         if (i >= f->n_mas && f->faltar) { void (*b)(Fuente *) = f->faltar; f->faltar = NULL; b(f); }
         if (i >= f->n_mas) break;
@@ -138,6 +159,7 @@ static FT_Face buscar_letra(Fuente *f, int fid, uint32_t u, FT_UInt *g) {
         }
         if (f->mas[i].cara && (*g = glifo_en(f->mas[i].cara, u, true))) return f->mas[i].cara;
     }
+    if (ultima && (*g = FT_Get_Char_Index(cara_de(f, fid), u))) return cara_de(f, fid);
     return NULL;
 }
 
@@ -185,6 +207,7 @@ bool fuente_metrica(Fuente *f, int fuente_id, int tam, int peso, LetraMetrica *o
         int win_asc = os2 ? (int)os2->usWinAscent : (int)face->ascender;
         int win_desc = os2 ? (int)os2->usWinDescent : (int)(-face->descender);
         int total = win_asc + win_desc;
+        if (f->sustituta) { upem = total = 256; win_asc = 220; }         /* las de MS Gothic: 220 y 36 de 256 */
         if (total <= 0) total = upem;
         int ppem = (tam * upem + total / 2) / total;
         int asc = (win_asc * ppem + upem / 2) / upem;
@@ -214,7 +237,7 @@ static uint8_t *cuadro_vacio(LetraGlifo *g, int tam, int ppem) {
 bool fuente_glifo(Fuente *f, int fuente_id, int tam, int peso, uint8_t calidad, bool vertical, uint32_t u, LetraGlifo *out) {
     if (!out || tam <= 0) return false;
     if (calidad > 6) calidad = 6;
-    bool marca = cad_marca(u), nada = cad_invisible(u); int ancho = marca || nada ? 0 : cad_ancha(u) ? tam : tam / 2, mas = ancho && peso >= 550;
+    bool suelta = fuente_id & LETRA_SUELTA, marca = cad_marca(u), nada = cad_invisible(u); int ancho = marca || nada ? 0 : (suelta ? cad_ancha(u) : cp932_de(u) > 0xffu) ? tam : tam / 2, mas = ancho && peso >= 550;
     if (!f) {
         LetraMetrica m;
         fuente_metrica(NULL, fuente_id, tam, peso, &m);
@@ -254,17 +277,23 @@ bool fuente_glifo(Fuente *f, int fuente_id, int tam, int peso, uint8_t calidad, 
         int win_asc = os2 ? (int)os2->usWinAscent : (int)base->ascender;
         int win_desc = os2 ? (int)os2->usWinDescent : (int)(-base->descender);
         int total = win_asc + win_desc;
-        if (total <= 0) total = upem;
+        if (total <= 0 || f->sustituta) total = upem;
         int ppem = (tam * upem + total / 2) / total;
 
-        FT_UInt gi;
+        /* MS Gothic es de ancho fijo: entera o media. Lo que sale de otra fuente va en el medio de la celda (y apretado, si no entra) */
+        int celda = suelta || fuente_id & 1 ? 0 : cp932_de(u) > 0xffu ? tam : (tam + 1) / 2; FT_UInt gi;
         if (!(face = buscar_letra(f, fuente_id, u, &gi)) && !(face = buscar_letra(f, fuente_id, CAD_MALA, &gi))) {
-            buf = cuadro_vacio(&g, tam, ppem); goto listo;
+            buf = cuadro_vacio(&g, tam, ppem); if (celda) { g.ox = (celda - g.w) / 2; g.adv = celda + (peso >= 550); g.cell_inc = celda; } goto listo;
         }
         FT_Set_Pixel_Sizes(face, 0, (FT_UInt)ppem);
         if (FT_Load_Glyph(face, gi, FT_LOAD_NO_BITMAP) == 0) {
             bool bold = peso >= 550;
             int adv1x = (int)((face->glyph->advance.x + (face == base ? 0 : 32)) >> 6);
+            if (celda && (f->sustituta || face != base)) {
+                if (adv1x > celda) { FT_Matrix aprieta = { FT_DivFix(celda, adv1x), 0, 0, 0x10000 }; FT_Outline_Transform(&face->glyph->outline, &aprieta); }
+                else FT_Outline_Translate(&face->glyph->outline, (FT_Pos)(celda - adv1x) * 32, 0);
+                adv1x = celda;
+            }
             g.adv = adv1x + (bold ? 1 : 0);
             g.cell_inc = (calidad >= 4) ? ((adv1x * 2 + (bold ? 1 : 0)) >> 1) : g.adv;
             if (marca) g.adv = g.cell_inc = 0;

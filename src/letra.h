@@ -69,12 +69,15 @@ bool fuente_agregar(Fuente *f, const char *ruta, bool primero);
 void fuente_al_faltar(Fuente *f, void (*buscar)(Fuente *f));     /* se llama una sola vez, cuando ninguna tiene una letra: puede agregar mas */
 void fuente_cerrar(Fuente *f);
 bool fuente_tiene_freetype(const Fuente *f);
+bool fuente_es_sustituta(const Fuente *f);       /* otra en lugar de MS Gothic: el texto entra en el mismo lugar, pero no es igual al original */
 
 /* 0x48a820: metricas generales de la fuente (id 0 = MS Gothic, id 1 = MS PGothic). */
 bool fuente_metrica(Fuente *f, int fuente_id, int tam, int peso, LetraMetrica *out);
 
 /* 0x49c5d0 / 0x49c8f0: rasteriza (o saca del cache) la letra u, un punto de codigo Unicode. Si no esta en ninguna fuente sale U+FFFD, o un cuadro.
- * Las marcas combinantes y las letras invisibles (cadena.h) no avanzan. */
+ * Las marcas combinantes y las letras invisibles (cadena.h) no avanzan.
+ * fuente_id con LETRA_SUELTA: texto en UTF-8, cada letra avanza lo que mide en su fuente. Sin eso es texto en CP932, que en la 0 va siempre en celdas. */
+enum { LETRA_SUELTA = 2 };
 bool fuente_glifo(Fuente *f, int fuente_id, int tam, int peso, uint8_t calidad, bool vertical, uint32_t u, LetraGlifo *out);
 
 /* 0x4897d0 + 0x489990: construye la superficie RGBA del glifo con sombra/borde/color y devuelve

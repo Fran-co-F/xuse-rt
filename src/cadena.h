@@ -28,7 +28,7 @@ uint16_t cp932_de(uint32_t u);                                   /* al reves; 0 
 
 bool cad_marca(uint32_t u);                                      /* combinante: va encima de la letra de antes y no avanza */
 bool cad_invisible(uint32_t u);                                  /* controles y uniones: ni se dibujan ni avanzan */
-bool cad_ancha(uint32_t u);                                      /* ocupa una celda entera (como en CP932, o por lo que es); para cuando no hay fuente que lo diga */
+bool cad_ancha(uint32_t u);                                      /* en UTF-8, ocupa una celda entera (por lo que es, o como en CP932); para cuando no hay fuente que lo diga */
 int cad_columnas(uint32_t u);                                    /* medias letras que ocupa: 2, 1 o 0 */
 bool cad_con_espacios(uint32_t u);                               /* de una escritura que separa las palabras con espacios: al unir dos renglones va uno */
 /* se puede cortar el renglon entre a y b (antes: la anterior a `a`, o 0): en espacios y guiones, y entre ideogramas y kana salvo la puntuacion */

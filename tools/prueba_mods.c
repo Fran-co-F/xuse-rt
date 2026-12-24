@@ -96,7 +96,8 @@ static void probar_texto(void) {
     VER(fuente_glifo(f, 0, 20, 400, 6, false, 0x10fffd, &g) && g.w > 3 && g.h > 5 && g.adv > 0);       /* no la tiene nadie: algo que se vea */
     VER(fuente_glifo(f, 0, 20, 400, 6, false, 0x1f600, &h) && h.w > 3); VER(fuente_glifo(f, 0, 20, 400, 6, false, 0x200b, &g) && !g.adv && !g.w);
     bool hay = false; for (size_t i = 0; i < sizeof MAS / sizeof *MAS && !hay; i++) { FILE *q = fopen(MAS[i], "rb"); if (q) { fclose(q); hay = fuente_agregar(f, MAS[i], false); } }
-    if (hay) { Fuente *f2 = fuente_abrir(f1); for (size_t i = 0; i < sizeof MAS / sizeof *MAS; i++) fuente_agregar(f2, MAS[i], false); VER(fuente_glifo(f2, 0, 20, 400, 6, false, 0x1ebf, &g) && g.w > 3 && g.h > 8 && g.adv > 5 && g.adv < 20); fuente_cerrar(f2); }       /* U+1EBF, con dos acentos */
+    if (hay) { Fuente *f2 = fuente_abrir(f1); for (size_t i = 0; i < sizeof MAS / sizeof *MAS; i++) fuente_agregar(f2, MAS[i], false); VER(fuente_glifo(f2, 0, 20, 400, 6, false, 0x1ebf, &g) && g.w > 3 && g.h > 8 && g.adv > 5 && g.adv < 20);
+        VER(fuente_glifo(f2, 0, 20, 400, 6, false, 0x449, &g) && g.adv == 20 && fuente_glifo(f2, LETRA_SUELTA, 20, 400, 6, false, 0x449, &g) && g.adv > 9 && g.adv < 20); fuente_cerrar(f2); }       /* U+1EBF, con dos acentos */
     VER(!fuente_agregar(f, "build/no_existe.ttf", true));
     for (int i = 0; i < N_FRASES; i++) {
         texto_iniciar(&t, f, 300, 60, 0, 0); snprintf(a, sizeof a, M "%s", FRASES[i]); poner(&t, a); VER(texto_ajustar(&t, 60) && tinta(&t, 300, 60, 30, &fuera) > 40); texto_soltar(&t);

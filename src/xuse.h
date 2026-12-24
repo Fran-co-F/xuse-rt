@@ -170,7 +170,7 @@ typedef struct {
     void (*trans_nivel)(void *u, uint32_t nivel);         /* 0..256 */
     void (*texto_evento)(void *u, int ev);                /* opcional: nueva linea (0x52), fin pagina (0x53), limpiar (0x46f570) */
     void (*cuadro)(void *u, const Motor *m);              /* opcional: paso por cuadro de tareas de UI (dt activo) */
-    bool (*enlace_clic)(void *u, const Motor *m, uint16_t *indice_tabla, uint32_t *extra); /* opcional: clic en 0x46 (0x477d90 -> 0x470cc0) */
+    int (*enlace_clic)(void *u, const Motor *m, uint16_t *indice_tabla, uint32_t *extra); /* opcional: 0x46 (0x477d90 -> 0x470cc0): 1 seguirlo (al soltar el boton), 2 el clic es suyo y no avanza */
 } Salida;
 
 typedef struct { uint32_t *bits; size_t n; } Bits;

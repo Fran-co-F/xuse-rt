@@ -51,7 +51,7 @@ int main(int argc, char **argv) {
     if (!SDL_Init(SDL_INIT_VIDEO | (prueba ? 0 : SDL_INIT_AUDIO))) return fallo("No se pudo iniciar SDL.", SDL_GetError());
     if (!p->datos[0]) { char *d = SDL_GetPrefPath(NULL, "xuse-rt"); if (!d) return fallo("No hay donde guardar las partidas.", SDL_GetError()); snprintf(p->datos, sizeof p->datos, "%s", d); SDL_free(d); }
     if (!ampliar_ventana("xuse-rt", fw ? fw : PANT_W, fw ? fh : PANT_H, prueba ? 0 : SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY, &p->ven, &p->ren)) return fallo("No se pudo abrir la ventana.", SDL_GetError());
-    SDL_SetRenderLogicalPresentation(p->ren, PANT_W, PANT_H, SDL_LOGICAL_PRESENTATION_LETTERBOX);
+    SDL_SetRenderLogicalPresentation(p->ren, PANT_W, PANT_H, SDL_LOGICAL_PRESENTATION_LETTERBOX); movil_abrir(p);
     if (!(p->tex = SDL_CreateTexture(p->ren, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, PANT_W, PANT_H))) return fallo("No se pudo crear la textura.", SDL_GetError());
     char ini[600], f_ini[96], s_ini[500], s_datos[600], s_prog[600]; ruta_de(p, ini, "xuse-rt.ini"); ruta_de(p, s_datos, "shaders");
     if (!filtro) { ajuste(ini, "filtro", f_ini, sizeof f_ini); filtro = f_ini; }
@@ -84,7 +84,7 @@ int main(int argc, char **argv) {
     }
     opciones_aplicar(&p->opc, &p->m, &p->pant.ven, &p->z);
     if (seguir) { if (!cargar(p, "al_salir.xrt")) cartel(p, JP_CART_SIN_SEGUIR); }
-    else if (!prueba && !con_escena) entrar_inicio_logo(p);
+    else if (!prueba && !con_escena && !(movil_quedo_en_fondo(p) && cargar(p, "al_salir.xrt"))) entrar_inicio_logo(p);
     p->sin_titulo = prueba && !entrada;
     if (!prueba) {
         SDL_AudioSpec e = { SDL_AUDIO_F32, 2, MEZCLA_HZ }; p->z.traba = trabar; p->z.u = p;
@@ -114,7 +114,7 @@ int main(int argc, char **argv) {
         else guardar_sistema(p);
     }
     if (prueba && texthooker_activo()) prueba_texthooker_terminar(p);
-    texthooker_cerrar();
+    texthooker_cerrar(); movil_cerrar(p);
     if (p->audio) SDL_DestroyAudioStream(p->audio);
     mando_apagar(p); ui_sino_cerrar(&p->salir); p->z.traba = NULL; caphist_limpiar(&p->caphist); autopila_limpiar(&p->autopila); ui_fundido_soltar(&p->fundido); pant_creditos_cerrar(&p->p_creditos); pant_extra_cerrar(&p->p_extra); pant_capitulos_cerrar(&p->p_cap); ui_fundido_soltar(&p->cap.fun); cap_cartel_cerrar(&p->cap.cartel); cap_cartel_cerrar(&p->voz_cartel); pant_logo_cerrar(&p->p_logo); pant_entrada_cerrar(&p->p_entrada); pant_titulo_cerrar(&p->p_titulo); pant_historial_cerrar(&p->p_hist); pant_opciones_cerrar(&p->p_opciones); pant_guardar_cerrar(&p->p_guardar); ui_pausa_cerrar(&p->pausa); ui_comun_cerrar(&p->ui); exe_soltar(&p->exe); video_cerrar(&p->vid); mezcla_cerrar(&p->z); pantalla_cerrar(&p->pant); motor_cerrar(&p->m); bloque_soltar(&p->foto); bloque_soltar(&p->paso); bloque_soltar(&p->carga);
     ampliar_cerrar(); if (p->tex_vid) SDL_DestroyTexture(p->tex_vid);
