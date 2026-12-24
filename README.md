@@ -54,7 +54,7 @@ make programa
 | `shaders/`, `terceros/` | third-party code |
 
 Engine notes: [engine.md](docs/engine.md) (everything known about the engine, with addresses), [options.md](docs/options.md) (each option), [texthooker.md](docs/texthooker.md) (texthooker protocol and image filters),
-[android.md](docs/android.md) and [windows.md](docs/windows.md).
+[sharp-text.md](docs/sharp-text.md) (letters at the resolution of the window), [android.md](docs/android.md) and [windows.md](docs/windows.md).
 
 ## Credits
 

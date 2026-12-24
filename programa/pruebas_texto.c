@@ -1,7 +1,8 @@
 /* pruebas_texto.c - --medir-texto: el texto aparte (letras.h), reducido otra vez a 800x600, contra el que lleva el cuadro. Solo imprime numeros.
  * Por letra: cuanta tinta tiene una y otra, y donde cae su centro. Se cuenta como tinta lo que cambia la imagen al sacarle el texto, asi que da
  * igual que filtro haya y que se vea debajo. XUSE_SUMAS=archivo: una suma del cuadro en cada vuelta, para comparar dos versiones; XUSE_CADA=N: mide uno
- * de cada N cuadros; XUSE_DETALLE=1: las letras que no dan. */
+ * de cada N cuadros; XUSE_DETALLE=1: las letras que no dan;
+ * XUSE_CAMBIOS=1: con --prueba, cada 40 cuadros la ventana cambia de tamano y la placa pierde las texturas. */
 #include "programa.h"
 #include "ajustes.h"
 #include "ampliar.h"
@@ -12,13 +13,13 @@
 
 typedef struct { float v[3]; } Punto;
 static struct {
-    bool si; long con_ms, cuadros, medidos, con, sin_malla, letras, veladas, faltan, corridas, flacas, sobran, malas_img; double suma_dx, suma_dy, suma_d, peor_d, suma_masa, suma_masa2, ms, peor_ms, dif; int cada; bool detalle; FILE *sumas; Punto *a, *b;
+    bool si; long con_ms, cuadros, medidos, con, sin_malla, letras, veladas, faltan, corridas, flacas, sobran, malas_img; double suma_dx, suma_dy, suma_d, peor_d, suma_masa, suma_masa2, ms, peor_ms, dif; int cada; bool detalle, cambios; FILE *sumas; Punto *a, *b;
     struct { long n; double masa, dx, dy; } tam[2][80];          /* por tamano, normal y negrita */
 } M;
 
 void medir_texto_empezar(void) {
     const char *s = getenv("XUSE_SUMAS"), *c = getenv("XUSE_CADA"); M.si = true; M.cada = c ? atoi(c) : 7; if (M.cada < 1) M.cada = 1;
-    M.detalle = getenv("XUSE_DETALLE") != NULL;
+    M.detalle = getenv("XUSE_DETALLE") != NULL; M.cambios = getenv("XUSE_CAMBIOS") != NULL;
     if (s) M.sumas = fopen(s, "w");
     M.a = malloc(PANT_W * PANT_H * sizeof *M.a); M.b = malloc(PANT_W * PANT_H * sizeof *M.b);
 }
@@ -41,6 +42,10 @@ bool medir_texto(Programa *p) {
     if (M.sumas) fprintf(M.sumas, "%08x\n", suma(&p->pant.cuadro));
     uint64_t t0 = SDL_GetPerformanceCounter(); mostrar(p); long n = M.cuadros++;
     const Superficie *c = &p->pant.cuadro; Recorte r; const Superficie *sin = nit_sin_texto(c, &r); M.con += sin != NULL;
+    if (M.cambios && n % 40 == 39) {         /* se ve en el cuadro que viene */
+        static const int T[][2] = { { 1920, 1080 }, { 1000, 900 }, { 800, 600 }, { 2560, 1440 }, { 700, 500 }, { 1440, 1081 } }; long k = n / 40; SDL_RenderPresent(p->ren); SDL_SetWindowSize(p->ven, T[k % 6][0], T[k % 6][1]); SDL_SyncWindow(p->ven);
+        SDL_Event e; SDL_zero(e); e.type = k % 2 ? SDL_EVENT_RENDER_TARGETS_RESET : SDL_EVENT_RENDER_DEVICE_RESET; SDL_PushEvent(&e); return true;
+    }
     if (p->en_video || !sin || p->cartel_ms || n % M.cada != M.cada - 1) {
         SDL_RenderPresent(p->ren); double ms = (double)(SDL_GetPerformanceCounter() - t0) * 1000 / (double)SDL_GetPerformanceFrequency(); M.ms += ms; M.con_ms++; if (ms > M.peor_ms) M.peor_ms = ms;
         return true;

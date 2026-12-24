@@ -14,7 +14,7 @@ enum { MARGEN = 2,                           /* el dibujo grande puede salirse u
 typedef struct { NitLetra *v; int n, cap; Superficie blanco, negro; uint16_t *dueno; } Banco;      /* dueno: epoca de la letra que manda en el pixel, 0 si ninguna */
 typedef struct { uint32_t turno; uint16_t dueno; bool intacto, parejo; int suma[9]; } Celda;       /* suma: la de sumar */
 struct Nitido {
-    int w, h; Superficie sin; Banco b[2];
+    int w, h; Superficie sin; Banco b[2];    /* 0: las de ahora; 1: las de la pantalla que se va en un fundido */
     Recorte caja; uint8_t *bal; int ban, bal_al;      /* que baldosas tienen letras, todas dentro de caja; en las demas sin no vale: es igual a la superficie */
     uint16_t epoca; int peso; bool tocado;   /* las letras seguidas, sin nada dibujado en el medio, comparten epoca */
     Superficie t[3]; Celda *cel[2]; uint32_t turno; bool grueso;
@@ -178,6 +178,7 @@ static bool misma(const NitLetra *a, const NitLetra *b) {
 }
 void nit_fundir(Superficie *s, const Superficie *vieja, NitMezcla f, void *u) {
     Nitido *n = s->nit; const Nitido *o = nit_hay(vieja) && vieja != s ? vieja->nit : NULL; if (!n || (!o && !nit_hay(s))) return;
+    if (o && o->b[1].n) o = NULL;            /* a la que se va la capturo sup_copiar, que ya junta los dos bancos; si no, va como imagen */
     Banco *b = n->b; hornear_viejas(s);
     for (int i = 0; i < 3; i++) if (!n->t[i].px && !sup_crear(&n->t[i], n->w, n->h, false)) { nit_borrar(s); return; }
     if (o && !banco_abrir(&b[1], n->w, n->h)) { nit_borrar(s); return; }
@@ -201,6 +202,7 @@ void nit_fundir(Superficie *s, const Superficie *vieja, NitMezcla f, void *u) {
             }
         }
         if (b[1].n) { f(u, &b[1].blanco, &o->b[0].blanco, &r); f(u, &b[1].negro, &o->b[0].negro, &r); }
+        else for (int y = o->caja.y0; y < o->caja.y1; y++) memset(b[1].dueno + (size_t)y * (size_t)n->w + o->caja.x0, 0, (size_t)(o->caja.x1 - o->caja.x0) * sizeof(uint16_t));
     }
     if (b[0].n) { f(u, &b[0].blanco, bla, &r); f(u, &b[0].negro, neg, &r); }
     f(u, &n->sin, sin, &r); n->tocado = true;

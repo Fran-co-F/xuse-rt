@@ -12,6 +12,7 @@ value. The program only writes `filtro`, when it is changed with F8, and leaves 
 | `texthooker` | `--texthooker PORT` | `6677` | port on 127.0.0.1; `0` = off |
 | `capturas_historial` | `--capturas N` | `16` | pages kept with their picture to search them (0 to 64; 1.4 MB each) |
 | `filtro` | `--filtro NAME` | `lineal` | `lineal` (linear), `cercano` (nearest), `bicubico` (bicubic) or the name of a shader without `.glsl` |
+| `texto_nitido` | | `1` | `1` = the letters are drawn at the resolution of the window and the filter does not touch them; `0` = with the picture, as in the original ([sharp text](sharp-text.md)) |
 | `shaders` | `--shaders FOLDER` | | another folder with mpv shaders, besides those below |
 
 With `--prueba`, `--entrada` and `--probar-*` the texthooker stays off unless it is asked for on the command line.
