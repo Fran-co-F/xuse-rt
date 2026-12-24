@@ -15,6 +15,13 @@ struct Voz {
     float gan;                                                   /* la ultima que se uso: se llega a la nueva de a poco para que no chasquee */
 };
 
+struct SysSe {
+    float *pcm; size_t cuadros;                                  /* estereo intercalado a MEZCLA_HZ, decodificado una vez */
+    bool cargado;
+    struct { bool suena; size_t pos; float gan; } v[MEZCLA_SYS_VOCES];
+    int prox;
+};
+
 static size_t leer(void *p, size_t t, size_t n, void *u) {
     Voz *v = u; size_t q = t * n, r = v->tam - v->pos; if (q > r) q = r;
     memcpy(p, v->ogg + v->pos, q); v->pos += q; return t ? q / t : 0;
@@ -31,13 +38,18 @@ static void soltar(Voz *v) { if (v->usada) ov_clear(&v->vf); free(v->ogg); memse
 
 bool mezcla_abrir(Mezcla *z, const char *hd, const char *cd) {
     memset(z, 0, sizeof *z);
-    static const int32_t VOL[N_CANALES] = { 0x99, 0x99, 0xff, 0xff }; memcpy(z->volumen, VOL, sizeof VOL);   /* 0x46d000; la voz de CG usa la opcion de la voz (0x47f8b0) */
+    static const int32_t VOL[N_CANALES] = { 0x99, 0x99, 0xff, 0x99 }; memcpy(z->volumen, VOL, sizeof VOL);   /* 0x46d000: BGM, SE, Voz, Sistema */
     if ((size_t)snprintf(z->hd, sizeof z->hd, "%s", hd) >= sizeof z->hd || (size_t)snprintf(z->cd, sizeof z->cd, "%s", cd) >= sizeof z->cd) return false;
-    return (z->voz = calloc(MEZCLA_VOCES, sizeof *z->voz)) != NULL;
+    z->voz = calloc(MEZCLA_VOCES, sizeof *z->voz);
+    z->sys = calloc(MEZCLA_SYS_N, sizeof *z->sys);
+    if (!z->voz || !z->sys) { mezcla_cerrar(z); return false; }
+    return true;
 }
 void mezcla_cerrar(Mezcla *z) {
     if (z->voz) for (int i = 0; i < MEZCLA_VOCES; i++) soltar(&z->voz[i]);
     free(z->voz); z->voz = NULL;
+    if (z->sys) for (int i = 0; i < MEZCLA_SYS_N; i++) free(z->sys[i].pcm);
+    free(z->sys); z->sys = NULL;
 }
 
 static uint32_t le32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
@@ -83,8 +95,65 @@ bool mezcla_sonar(Mezcla *z, int canal, uint32_t n, uint32_t ms, bool repetir) {
     if (ov_open_callbacks(l, &l->vf, NULL, 0, (ov_callbacks){ leer, buscar, NULL, donde }) < 0) { l->usada = false; soltar(l); traba(z, false); return false; }
     l->canal = (uint8_t)canal; l->n = n; l->repite = repetir; l->suena = true;
     if (ms) fundir(l, NIVEL_LLENO, ms); else l->nivel = NIVEL_LLENO;
-    l->gan = z->mudo[canal] ? 0 : mezcla_ganancia(z->volumen[canal], l->nivel);
+    int vc = canal == 3 ? 2 : canal;                             /* 0x47f8b0: voz de CG usa el volumen de Voz */
+    l->gan = z->mudo[vc] ? 0 : mezcla_ganancia(z->volumen[vc], l->nivel);
     traba(z, false); return true;
+}
+
+/* 0x4806f0 / 0x480a60: precarga perezosa de k0000.bin entradas 0..4 a PCM estereo, hasta 3 voces por sonido */
+static bool cargar_sys(const Mezcla *z, SysSe *s, int id) {
+    if (s->cargado) return s->pcm != NULL;
+    s->cargado = true;
+    Voz tmp = { 0 };
+    if (!abrir_voz(z, &tmp, 1, (uint32_t)(id + 1))) return false;
+    ogg_int64_t tot = ov_pcm_total(&tmp.vf, -1);
+    size_t cap = (tot > 0 && tot < (ogg_int64_t)MEZCLA_HZ * 10) ? (size_t)tot : 4096;
+    float *pcm = malloc(cap * 2 * sizeof *pcm);
+    size_t n = 0;
+    if (pcm) {
+        for (;;) {
+            float **p; int sec;
+            long r = ov_read_float(&tmp.vf, &p, 4096, &sec);
+            if (r == OV_HOLE) continue;
+            if (r <= 0) break;
+            if (n + (size_t)r > cap) {
+                size_t nc = (n + (size_t)r) * 2;
+                float *q = realloc(pcm, nc * 2 * sizeof *q);
+                if (!q) { free(pcm); pcm = NULL; n = 0; break; }
+                pcm = q; cap = nc;
+            }
+            const float *a = p[0], *b = p[tmp.canales - 1];
+            for (long j = 0; j < r; j++) { pcm[(n + (size_t)j) * 2] = a[j]; pcm[(n + (size_t)j) * 2 + 1] = b[j]; }
+            n += (size_t)r;
+        }
+    }
+    soltar(&tmp);
+    s->pcm = pcm; s->cuadros = n;
+    return pcm != NULL && n > 0;
+}
+
+bool mezcla_sistema(Mezcla *z, int id) {
+    if (!z || !z->sys || id < 0 || id >= MEZCLA_SYS_N) return false;
+    if (z->mudo[3]) return true;                                 /* 0x480a60: bit 3 de 0x51ed20 apagado */
+    SysSe *s = &z->sys[id];
+    if (!s->cargado) {
+        SysSe tmp = { 0 };
+        cargar_sys(z, &tmp, id);
+        traba(z, true);
+        if (!s->cargado) { s->pcm = tmp.pcm; s->cuadros = tmp.cuadros; s->cargado = true; }
+        else free(tmp.pcm);
+        traba(z, false);
+    }
+    if (!s->pcm || !s->cuadros) return false;
+    traba(z, true);
+    int slot = -1;
+    for (int i = 0; i < MEZCLA_SYS_VOCES; i++) if (!s->v[i].suena) { slot = i; break; }
+    if (slot < 0) { slot = s->prox; s->prox = (s->prox + 1) % MEZCLA_SYS_VOCES; }
+    s->v[slot].suena = true;
+    s->v[slot].pos = 0;
+    s->v[slot].gan = mezcla_ganancia(z->volumen[3], NIVEL_LLENO);
+    traba(z, false);
+    return true;
 }
 void mezcla_callar(Mezcla *z, int canal, uint32_t n, uint32_t ms) {
     traba(z, true);
@@ -120,7 +189,8 @@ void mezcla_sacar(Mezcla *z, float *lr, size_t cuadros) {
     memset(lr, 0, cuadros * 2 * sizeof *lr);
     for (int i = 0; i < MEZCLA_VOCES; i++) {
         Voz *v = &z->voz[i]; if (!v->suena) continue;
-        float g = z->mudo[v->canal] ? 0 : mezcla_ganancia(z->volumen[v->canal], v->nivel), paso = cuadros ? (g - v->gan) / (float)cuadros : 0; int vacias = 0;
+        int vc = v->canal == 3 ? 2 : v->canal;
+        float g = z->mudo[vc] ? 0 : mezcla_ganancia(z->volumen[vc], v->nivel), paso = cuadros ? (g - v->gan) / (float)cuadros : 0; int vacias = 0;
         for (size_t k = 0; k < cuadros;) {
             float **p; int sec; long r = ov_read_float(&v->vf, &p, (int)(cuadros - k > 4096 ? 4096 : cuadros - k), &sec);
             if (r == OV_HOLE && vacias++ < 8) continue;
@@ -132,6 +202,28 @@ void mezcla_sacar(Mezcla *z, float *lr, size_t cuadros) {
             for (long j = 0; j < r; j++, k++) { float q = v->gan + paso * (float)k; lr[k * 2] += a[j] * q; lr[k * 2 + 1] += b[j] * q; }
         }
         v->gan = g;
+    }
+    if (z->sys) {
+        float g = z->mudo[3] ? 0 : mezcla_ganancia(z->volumen[3], NIVEL_LLENO);
+        for (int id = 0; id < MEZCLA_SYS_N; id++) {
+            SysSe *s = &z->sys[id];
+            if (!s->pcm || !s->cuadros) continue;
+            for (int vi = 0; vi < MEZCLA_SYS_VOCES; vi++) {
+                if (!s->v[vi].suena) continue;
+                size_t rem = s->cuadros - s->v[vi].pos;
+                size_t n = rem < cuadros ? rem : cuadros;
+                const float *src = s->pcm + s->v[vi].pos * 2;
+                float g0 = s->v[vi].gan, paso = cuadros ? (g - g0) / (float)cuadros : 0;
+                for (size_t k = 0; k < n; k++) {
+                    float q = g0 + paso * (float)k;
+                    lr[k * 2] += src[k * 2] * q;
+                    lr[k * 2 + 1] += src[k * 2 + 1] * q;
+                }
+                s->v[vi].pos += n;
+                s->v[vi].gan = g;
+                if (s->v[vi].pos >= s->cuadros) s->v[vi].suena = false;
+            }
+        }
     }
 }
 size_t mezcla_bucles(Mezcla *z, Bucle *b, size_t tope) {

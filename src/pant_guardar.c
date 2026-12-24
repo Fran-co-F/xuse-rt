@@ -149,21 +149,23 @@ void pant_guardar_abrir(PantGuardar *g, UiComun *u, const char *datos, bool modo
     g->confirmar_borrar = true;
     g->mostrar_prev = true;
     g->hover_ranura = -1;
+    g->cap_id = g->hover_id = -1;
     g->prev_ranura = -1;
 
     /* Geometria exacta de SaveMode.cpp (0x469850) */
-    g->btn_volver = (UiBoton){ 0x2bd, 0x212, 0x59, 0x21, 0, true };
-    g->btn_accion = (UiBoton){ 0x266, 0x212, 0x4f, 0x21, 3, false };
-    g->btn_borrar = (UiBoton){ 0x1ff, 0x212, 0x5f, 0x21, 3, false };
+    g->btn_volver = (UiBoton){ 0x2bd, 0x212, 0x59, 0x21, 0, true, false };
+    g->btn_accion = (UiBoton){ 0x266, 0x212, 0x4f, 0x21, 3, false, false };
+    g->btn_borrar = (UiBoton){ 0x1ff, 0x212, 0x5f, 0x21, 3, false, false };
     for (int r = 0; r < GUARDAR_POR_PAG; r++)
-        g->btn_ranura[r] = (UiBoton){ 6, 0x2f + r * 0x5c, 0x174, 0x55, 0, true };
+        g->btn_ranura[r] = (UiBoton){ 6, 0x2f + r * 0x5c, 0x174, 0x55, 0, true, false };
     for (int p = 0; p < GUARDAR_PAGINAS; p++)
-        g->btn_pag[p] = (UiBoton){ 0x1c9 + p * 0x22, 0x1df, 0x22, 0x1b, 0, true };
+        g->btn_pag[p] = (UiBoton){ 0x1c9 + p * 0x22, 0x1df, 0x22, 0x1b, 0, true, false };
 
     cargar_save_gaf(g, u);
     int ini = (ranura_inicial >= 0 && ranura_inicial < GUARDAR_RANURAS) ? ranura_inicial : 0;
     cargar_pagina(g, u, ini / GUARDAR_POR_PAG);
     actualizar_habilitados(g);
+    ui_sonar(u, UI_SE_ABRIR);                                    /* 0x469850 -> 0x480a60(3) */
 }
 
 void pant_guardar_cerrar(PantGuardar *g) {
@@ -172,7 +174,7 @@ void pant_guardar_cerrar(PantGuardar *g) {
     for (int r = 0; r < GUARDAR_POR_PAG; r++) texto_soltar(&g->vis[r].txt);
     for (int i = 0; i < 14; i++) sup_soltar(&g->cel[i]);
     memset(g, 0, sizeof *g);
-    g->sel = g->hover_ranura = g->prev_ranura = g->ultima_guardada = -1;
+    g->sel = g->hover_ranura = g->cap_id = g->hover_id = g->prev_ranura = g->ultima_guardada = -1;
 }
 
 void pant_guardar_refrescar(PantGuardar *g, UiComun *u, int ranura, bool fue_guardado) {
@@ -249,6 +251,7 @@ int pant_guardar_paso(PantGuardar *g, UiComun *u, uint32_t input, uint32_t flanc
     }
 
     if (flanco & (E_ESC | E_CLIC_DER | 0x600000u)) {             /* 0x46a060: con una ranura elegida la suelta; sin elegida cierra */
+        g->cap_id = -1;
         if (g->sel < 0) return PG_CERRAR;
         g->sel = -1; g->prev_ranura = -1; g->prev_ok = false; actualizar_habilitados(g);
         return PG_SIGUE;
@@ -256,6 +259,7 @@ int pant_guardar_paso(PantGuardar *g, UiComun *u, uint32_t input, uint32_t flanc
 
     /* 0x46a220: rueda cambia de pagina */
     if (rueda != 0) {
+        g->cap_id = -1;
         cargar_pagina(g, u, g->pagina - rueda);
         return PG_SIGUE;
     }
@@ -263,29 +267,56 @@ int pant_guardar_paso(PantGuardar *g, UiComun *u, uint32_t input, uint32_t flanc
     bool pulsado = (input & E_CLIC) != 0;
     bool clic = (flanco & E_CLIC) != 0;
 
+    /* 0x499660 / 0x4997a0: identificar boton bajo el raton (0=volver, 1=accion, 2=borrar, 10..14=ranuras, 15..24=paginas) */
+    int hit = -1;
+    if (en_btn(&g->btn_volver, mx, my)) hit = 0;
+    else if (en_btn(&g->btn_accion, mx, my)) hit = 1;
+    else if (en_btn(&g->btn_borrar, mx, my)) hit = 2;
+    for (int r = 0; hit < 0 && r < GUARDAR_POR_PAG; r++)
+        if (en_btn(&g->btn_ranura[r], mx, my)) hit = 10 + r;
+    for (int p = 0; hit < 0 && p < GUARDAR_PAGINAS; p++)
+        if (en_btn(&g->btn_pag[p], mx, my)) hit = 15 + p;
+
+    int act = -1;
+    if (g->cap_id >= 0) {
+        if (!pulsado) {
+            int cap = g->cap_id;
+            g->cap_id = -1;
+            if (hit == cap) {
+                act = cap;
+                ui_sonar(u, UI_SE_ACEPTAR);                      /* 0x46b8a0 -> 0x480a60(1) */
+            } else {
+                g->hover_id = hit;
+                if (hit >= 0) ui_sonar(u, UI_SE_PASAR);
+            }
+        }
+    } else {
+        if (hit >= 0 && (!pulsado || clic)) {
+            if (hit != g->hover_id) {
+                g->hover_id = hit;
+                ui_sonar(u, UI_SE_PASAR);                        /* 0x46bca0 -> 0x480a60(0) */
+            }
+            if (clic) g->cap_id = hit;
+        } else if (hit < 0) {
+            g->hover_id = -1;
+        }
+    }
+
     /* Estados hover/pulsado de todos los botones */
-    g->btn_volver.st = en_btn(&g->btn_volver, mx, my) ? (pulsado ? 2 : 1) : 0;
-    if (g->btn_accion.habilitado)
-        g->btn_accion.st = en_btn(&g->btn_accion, mx, my) ? (pulsado ? 2 : 1) : 0;
-    else g->btn_accion.st = 3;
-    if (g->btn_borrar.habilitado)
-        g->btn_borrar.st = en_btn(&g->btn_borrar, mx, my) ? (pulsado ? 2 : 1) : 0;
-    else g->btn_borrar.st = 3;
+    int cap = g->cap_id;
+    g->btn_volver.st = cap >= 0 ? (cap == 0 && hit == 0 ? 2 : 0) : (hit == 0 && !pulsado ? 1 : 0);
+    g->btn_accion.st = !g->btn_accion.habilitado ? 3 : (cap >= 0 ? (cap == 1 && hit == 1 ? 2 : 0) : (hit == 1 && !pulsado ? 1 : 0));
+    g->btn_borrar.st = !g->btn_borrar.habilitado ? 3 : (cap >= 0 ? (cap == 2 && hit == 2 ? 2 : 0) : (hit == 2 && !pulsado ? 1 : 0));
 
     g->hover_ranura = -1;
     for (int r = 0; r < GUARDAR_POR_PAG; r++) {
-        if (en_btn(&g->btn_ranura[r], mx, my)) {
-            g->hover_ranura = r;
-            g->btn_ranura[r].st = pulsado ? 2 : 1;
-        } else {
-            g->btn_ranura[r].st = 0;
-        }
+        int id = 10 + r;
+        g->btn_ranura[r].st = cap >= 0 ? (cap == id && hit == id ? 2 : 0) : (hit == id && !pulsado ? 1 : 0);
+        if (hit == id && (cap < 0 || cap == id)) g->hover_ranura = r;
     }
     for (int p = 0; p < GUARDAR_PAGINAS; p++) {
-        if (en_btn(&g->btn_pag[p], mx, my))
-            g->btn_pag[p].st = pulsado ? 2 : 1;
-        else
-            g->btn_pag[p].st = 0;
+        int id = 15 + p;
+        g->btn_pag[p].st = cap >= 0 ? (cap == id && hit == id ? 2 : 0) : (hit == id && !pulsado ? 1 : 0);
     }
 
     /* Previsualizacion de la ranura bajo el raton o seleccionada (0x46ac50) */
@@ -293,17 +324,16 @@ int pant_guardar_paso(PantGuardar *g, UiComun *u, uint32_t input, uint32_t flanc
     if (pv_fila >= 0 && g->vis[pv_fila].estado == PARTIDA_OK)
         cargar_prev(g, g->pagina * GUARDAR_POR_PAG + pv_fila);
 
-    if (!clic) return PG_SIGUE;
+    if (act < 0) return PG_SIGUE;
 
-    /* Clic en Volver (id 0) */
-    if (en_btn(&g->btn_volver, mx, my)) return PG_CERRAR;
+    /* Soltar sobre Volver (id 0) */
+    if (act == 0) return PG_CERRAR;
 
-    /* Clic en Guardar / Cargar (id 1) */
-    if (en_btn(&g->btn_accion, mx, my))
-        return disparar_accion(g, u, g->sel, ranura_out);
+    /* Soltar sobre Guardar / Cargar (id 1) */
+    if (act == 1) return disparar_accion(g, u, g->sel, ranura_out);
 
-    /* Clic en Borrar (id 2, 0x46a870) */
-    if (en_btn(&g->btn_borrar, mx, my) && g->sel >= 0) {
+    /* Soltar sobre Borrar (id 2, 0x46a870) */
+    if (act == 2 && g->sel >= 0) {
         int ranura = g->pagina * GUARDAR_POR_PAG + g->sel;
         if (!g->confirmar_borrar) {
             if (ranura_out) *ranura_out = ranura;
@@ -317,27 +347,23 @@ int pant_guardar_paso(PantGuardar *g, UiComun *u, uint32_t input, uint32_t flanc
         return PG_SIGUE;
     }
 
-    /* Clic en pestanas de pagina (id 15..24, 0x46b8a0) */
-    for (int p = 0; p < GUARDAR_PAGINAS; p++) {
-        if (en_btn(&g->btn_pag[p], mx, my)) {
-            if (p != g->pagina) cargar_pagina(g, u, p);
-            return PG_SIGUE;
-        }
+    /* Soltar sobre pestanas de pagina (id 15..24, 0x46b8a0) */
+    if (act >= 15 && act < 15 + GUARDAR_PAGINAS) {
+        int p = act - 15;
+        if (p != g->pagina) cargar_pagina(g, u, p);
+        return PG_SIGUE;
     }
 
-    /* Clic en ranura (id 10..14, 0x46b8a0: primer clic selecciona, segundo ejecuta) */
-    for (int r = 0; r < GUARDAR_POR_PAG; r++) {
-        if (en_btn(&g->btn_ranura[r], mx, my)) {
-            if (r == g->sel) {
-                return disparar_accion(g, u, r, ranura_out);
-            }
-            g->sel = r;
-            if (g->vis[r].estado == PARTIDA_OK)
-                cargar_prev(g, g->pagina * GUARDAR_POR_PAG + r);
-            else { g->prev_ranura = -1; g->prev_ok = false; }
-            actualizar_habilitados(g);
-            return PG_SIGUE;
-        }
+    /* Soltar sobre ranura (id 10..14, 0x46b8a0: primer clic selecciona, segundo ejecuta) */
+    if (act >= 10 && act < 10 + GUARDAR_POR_PAG) {
+        int r = act - 10;
+        if (r == g->sel) return disparar_accion(g, u, r, ranura_out);
+        g->sel = r;
+        if (g->vis[r].estado == PARTIDA_OK)
+            cargar_prev(g, g->pagina * GUARDAR_POR_PAG + r);
+        else { g->prev_ranura = -1; g->prev_ok = false; }
+        actualizar_habilitados(g);
+        return PG_SIGUE;
     }
 
     return PG_SIGUE;

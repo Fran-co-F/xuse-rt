@@ -32,6 +32,8 @@ typedef struct {
     bool capturar, hacer_tapa; int cubre;          /* cubre: 0 titulo, 1 tapa, 2 negro */
     uint32_t tr_t, tr_ms;                /* 0x442c70 */
     uint32_t callar_ms;                  /* si no es 0, quien llama apaga la musica en ese tiempo y lo pone en 0 */
+    void (*se_sys)(void *u, int id);
+    void *se_u;
 } PantTitulo;
 
 /* siempre arranca con la animacion (0x45b6f0, estado 1), tambien al volver del juego */

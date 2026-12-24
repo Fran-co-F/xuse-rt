@@ -1,9 +1,12 @@
 /* pant_ui.c - base comun de pantallas (SubModeCommon.cpp, SubModeInterface.cpp), cartel de si/no (YesNoDialog.cpp)
  * y pausa modal del guion (0x407690, 0x407760, 0x408130). */
 #include "pant_ui.h"
+#include "dibujo.h"
 #include "filtro.h"
 #include "gaf.h"
 #include "imagen.h"
+#include "pantalla.h"
+#include "trans.h"
 #include "xarc.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -160,56 +163,161 @@ void ui_texto_crear(TextoCampo *tc, Fuente *f, int fuente_id, const char *s, int
     texto_armar(tc);
 }
 
-/* Navegacion comun por raton + teclado. Devuelve indice 0..n-1 si se hizo clic o Enter sobre un boton habilitado, o -1. */
-int ui_botones_paso(UiBoton *btns, int n, int *foco, int *ult_mx, int *ult_my,
-                    uint32_t input, uint32_t flanco, int mx, int my, bool horizontal) {
-    int hit = -1;
+void ui_sonar(const UiComun *u, int id) {
+    if (u && u->se_sys) u->se_sys(u->se_u, id);
+}
+
+/* ---- UiFundido (0x449c40: corte con flanco & 0x20ee007, rueda o Ctrl) ---- */
+
+void ui_fundido_iniciar(UiFundido *f, uint32_t ms) {
+    if (!f) return;
+    if (ms == 0) { f->activo = f->capturar = false; f->t = f->ms = 0; return; }
+    if (!f->vieja.px) sup_crear(&f->vieja, PANT_W, PANT_H, false);
+    f->activo = f->vieja.px != NULL;
+    f->capturar = f->activo;
+    f->t = 0;
+    f->ms = ms;
+}
+
+void ui_fundido_soltar(UiFundido *f) {
+    if (!f) return;
+    sup_soltar(&f->vieja);
+    memset(f, 0, sizeof *f);
+}
+
+bool ui_fundido_paso(UiFundido *f, uint32_t dt, uint32_t input, uint32_t flanco, int rueda, bool rueda_avanza) {
+    if (!f || !f->activo) return false;
+    if ((rueda_avanza && rueda != 0) || (input & E_CTRL) || (flanco & 0x20ee007u)) {
+        f->activo = false;
+        f->capturar = false;
+        return true; /* 0x449c40: el clic corta solo el fundido */
+    }
+    f->t += dt;
+    if (f->t >= f->ms) {
+        f->activo = false;
+        f->capturar = false;
+    }
+    return true;
+}
+
+void ui_fundido_dibujar(UiFundido *f, Superficie *dst, const Superficie *prev) {
+    if (!f || !f->activo || !dst || !dst->px || !f->vieja.px) return;
+    size_t n = (size_t)PANT_W * PANT_H * 4;
+    if (f->capturar) {
+        const Superficie *src = (prev && prev->px && prev->w == PANT_W && prev->h == PANT_H) ? prev : dst;
+        memcpy(f->vieja.px, src->px, n);
+        f->capturar = false;
+    }
+    if (dst->w == PANT_W && dst->h == PANT_H && f->ms > 0) {
+        uint32_t t = f->t > f->ms ? f->ms : f->t;
+        fundido_dibujar(dst, &f->vieja, (int)((t << 8) / f->ms));
+    }
+}
+
+/* Maquina de estados de botones de 0x4990f0 / 0x499370 / 0x499500 / 0x499660 / 0x4997a0:
+ * actua al soltar dentro del boton apretado; si se suelta afuera se cancela sin activar. */
+int ui_botones_paso_se(UiBoton *btns, int n, int *foco, int *ult_mx, int *ult_my,
+                       uint32_t input, uint32_t flanco, int mx, int my, bool horizontal,
+                       void (*se_sys)(void *u, int id), void *se_u) {
+    int hit = -1, cap = -1;
     for (int i = 0; i < n; i++) {
-        if (!btns[i].habilitado) { btns[i].st = 3; continue; }
+        if (btns[i].capturado) cap = i;
+        if (!btns[i].habilitado) { btns[i].st = 3; btns[i].capturado = false; continue; }
         if (mx >= btns[i].x && mx < btns[i].x + btns[i].w &&
             my >= btns[i].y && my < btns[i].y + btns[i].h) {
             hit = i;
         }
     }
+    if (cap >= 0 && !btns[cap].habilitado) cap = -1;
+
     bool movio = (mx != *ult_mx || my != *ult_my);
     *ult_mx = mx;
     *ult_my = my;
-
+    bool pulsado = (input & E_CLIC) != 0;
+    bool clic = (flanco & E_CLIC) != 0;
     int activado = -1;
-    if (hit >= 0 && (movio || (input & E_CLIC) || (flanco & E_CLIC))) {
-        *foco = hit;
-        if (flanco & E_CLIC) activado = hit;
-    } else if (movio && hit < 0) {
-        *foco = -1;
-    }
 
-    uint32_t ant = horizontal ? (E_IZQ | E_ARRIBA) : E_ARRIBA;
-    uint32_t sig = horizontal ? (E_DER | E_ABAJO) : E_ABAJO;
-    if (activado < 0) {
-        if (flanco & ant) {
-            int start = (*foco < 0) ? 0 : *foco;
-            for (int k = 1; k <= n; k++) {
-                int j = (start - k + n * 2) % n;
-                if (btns[j].habilitado) { *foco = j; break; }
+    if (cap >= 0) {
+        if (!pulsado) {
+            /* Solto el boton del raton: 0x499660 evento 3 (adentro) o 0x4997a0 evento 5 (afuera) */
+            btns[cap].capturado = false;
+            if (hit == cap) {
+                *foco = cap;
+                activado = cap;
+                if (se_sys) se_sys(se_u, UI_SE_ACEPTAR);
+            } else {
+                *foco = hit;
+                if (hit >= 0 && se_sys) se_sys(se_u, UI_SE_PASAR);
             }
-        } else if (flanco & sig) {
-            int start = (*foco < 0) ? (n - 1) : *foco;
-            for (int k = 1; k <= n; k++) {
-                int j = (start + k) % n;
-                if (btns[j].habilitado) { *foco = j; break; }
+            cap = -1;
+        } else {
+            /* Sigue apretado: 0x499660 (adentro -> st=2) / 0x4997a0 (afuera -> st=0) */
+            *foco = cap;
+        }
+    } else {
+        int prev_foco = *foco;
+        if (hit >= 0) {
+            /* 0x499370: si venia apretado de afuera (!clic && pulsado), no entra en hover ni captura */
+            if (!pulsado || clic) {
+                if (hit != prev_foco && (movio || clic || prev_foco < 0)) {
+                    *foco = hit;
+                    if (se_sys) se_sys(se_u, UI_SE_PASAR);
+                } else if (movio || clic) {
+                    *foco = hit;
+                }
+                if (clic) {
+                    btns[hit].capturado = true;
+                    cap = hit;
+                }
             }
-        } else if ((flanco & E_ENTER) && *foco >= 0 && *foco < n && btns[*foco].habilitado) {
-            activado = *foco;
+        } else if (movio) {
+            *foco = -1;
+        }
+
+        uint32_t ant = horizontal ? (E_IZQ | E_ARRIBA) : E_ARRIBA;
+        uint32_t sig = horizontal ? (E_DER | E_ABAJO) : E_ABAJO;
+        if (cap < 0) {
+            if (flanco & ant) {
+                int start = (*foco < 0) ? 0 : *foco;
+                for (int k = 1; k <= n; k++) {
+                    int j = (start - k + n * 2) % n;
+                    if (btns[j].habilitado) {
+                        if (*foco != j && se_sys) se_sys(se_u, UI_SE_PASAR);
+                        *foco = j;
+                        break;
+                    }
+                }
+            } else if (flanco & sig) {
+                int start = (*foco < 0) ? (n - 1) : *foco;
+                for (int k = 1; k <= n; k++) {
+                    int j = (start + k) % n;
+                    if (btns[j].habilitado) {
+                        if (*foco != j && se_sys) se_sys(se_u, UI_SE_PASAR);
+                        *foco = j;
+                        break;
+                    }
+                }
+            } else if ((flanco & E_ENTER) && *foco >= 0 && *foco < n && btns[*foco].habilitado) {
+                activado = *foco;
+                if (se_sys) se_sys(se_u, UI_SE_ACEPTAR);
+            }
         }
     }
 
     for (int i = 0; i < n; i++) {
         if (!btns[i].habilitado) { btns[i].st = 3; continue; }
-        if (i == activado) btns[i].st = 2;
-        else if (i == *foco) btns[i].st = (i == hit && (input & E_CLIC)) ? 2 : 1;
-        else btns[i].st = 0;
+        if (cap >= 0) {
+            btns[i].st = (i == cap && hit == cap) ? 2 : 0;
+        } else {
+            btns[i].st = (i == *foco) ? 1 : 0;
+        }
     }
     return activado;
+}
+
+int ui_botones_paso(UiBoton *btns, int n, int *foco, int *ult_mx, int *ult_my,
+                    uint32_t input, uint32_t flanco, int mx, int my, bool horizontal) {
+    return ui_botones_paso_se(btns, n, foco, ult_mx, ult_my, input, flanco, mx, my, horizontal, NULL, NULL);
 }
 
 /* ---- UiSiNo (YesNoDialog.cpp: 0x4a6410, 0x4a6120, 0x4a6270, 0x4a6770, 0x4a6920, 0x4a6b40) ---- */
@@ -297,8 +405,8 @@ void ui_sino_abrir(UiSiNo *d, UiComun *u, const char *msg, const char *txt_si, c
     /* 0x4a6270: boton 0 = Si (izquierda), boton 1 = No (derecha) */
     int mid = d->box_x + ((box_w + 1) >> 1);
     int by = d->box_y + box_h - bh - 10;
-    d->btn[0] = (UiBoton){ mid - bw - 10, by, bw, bh, 0, true };
-    d->btn[1] = (UiBoton){ mid + 10,      by, bw, bh, 0, true };
+    d->btn[0] = (UiBoton){ mid - bw - 10, by, bw, bh, 0, true, false };
+    d->btn[1] = (UiBoton){ mid + 10,      by, bw, bh, 0, true, false };
 
     d->activo = true;
     d->cancelable = cancelable;
@@ -307,6 +415,9 @@ void ui_sino_abrir(UiSiNo *d, UiComun *u, const char *msg, const char *txt_si, c
     d->ult_mx = -1;
     d->ult_my = -1;
     d->resultado = SINO_ESPERANDO;
+    d->se_sys = u ? u->se_sys : NULL;
+    d->se_u = u ? u->se_u : NULL;
+    ui_sonar(u, UI_SE_ABRIR); /* 0x4a6d60 */
 }
 
 /* 0x43e670(2, 1) + 0x436510(-20) */
@@ -336,9 +447,10 @@ int ui_sino_paso(UiSiNo *d, uint32_t input, uint32_t flanco, int mx, int my) {
         d->btn[1].st = 2;
         d->resultado = SINO_NO;
         d->activo = false;
+        if (d->se_sys) d->se_sys(d->se_u, UI_SE_ACEPTAR);
         return SINO_NO;
     }
-    int act = ui_botones_paso(d->btn, 2, &d->foco, &d->ult_mx, &d->ult_my, input, flanco, mx, my, true);
+    int act = ui_botones_paso_se(d->btn, 2, &d->foco, &d->ult_mx, &d->ult_my, input, flanco, mx, my, true, d->se_sys, d->se_u);
     if (act == 0) {
         d->resultado = SINO_SI;
         d->activo = false;
@@ -419,6 +531,8 @@ void ui_menu_abrir(UiMenu *mn, UiComun *u, int mx, int my, bool puede_guardar, b
     mn->x = x; mn->y = y; mn->w = w; mn->h = h;
     mn->foco = -1;
     mn->ult_mx = mx; mn->ult_my = my;
+    mn->se_sys = u ? u->se_sys : NULL;
+    mn->se_u = u ? u->se_u : NULL;
 
     bool hab[UI_MENU_N] = { puede_guardar, puede_cargar, true, puede_historial, true, true, true };
     Fuente *f = u ? u->fuente : NULL;
@@ -426,7 +540,7 @@ void ui_menu_abrir(UiMenu *mn, UiComun *u, int mx, int my, bool puede_guardar, b
     uint8_t cal = u ? u->calidad : 6;
     for (int i = 0; i < UI_MENU_N; i++) {
         mn->accion[i] = ACC[i];
-        mn->item[i] = (UiBoton){ x + pad, y + pad + i * rh, w - pad * 2, rh - 2, hab[i] ? 0 : 3, hab[i] };
+        mn->item[i] = (UiBoton){ x + pad, y + pad + i * rh, w - pad * 2, rh - 2, hab[i] ? 0 : 3, hab[i], false };
         uint32_t col = hab[i] ? 0xffffffu : 0x808080u;
         ui_texto_crear(&mn->lbl[i], f, 1, TEXTO[i], 14, 400, col, som, cal, w - 20, rh);
     }
@@ -451,7 +565,7 @@ int ui_menu_paso(UiMenu *mn, uint32_t input, uint32_t flanco, int mx, int my) {
         ui_menu_cerrar(mn);
         return MENU_CERRAR;
     }
-    int act = ui_botones_paso(mn->item, UI_MENU_N, &mn->foco, &mn->ult_mx, &mn->ult_my, input, flanco, mx, my, false);
+    int act = ui_botones_paso_se(mn->item, UI_MENU_N, &mn->foco, &mn->ult_mx, &mn->ult_my, input, flanco, mx, my, false, mn->se_sys, mn->se_u);
     if (act >= 0) {
         int acc = mn->accion[act];
         ui_menu_cerrar(mn);

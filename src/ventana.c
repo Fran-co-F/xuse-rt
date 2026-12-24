@@ -168,6 +168,7 @@ static void sel_limpiar(Ventana *v) {
     for (int i = 0; i < 4; i++) sup_soltar(&v->sel.skin[i]);
     memset(&v->sel, 0, sizeof v->sel);
     v->sel.foco = -1;
+    v->sel.capturado = -1;
     v->sel.elegido = -1;
     v->sel.ult_mx = -1;
     v->sel.ult_my = -1;
@@ -224,7 +225,9 @@ bool ventana_abrir(Ventana *v, const char *hd, const char *ruta_fuente) {
     v->rev_completo = true;
     v->escondida[1].espera = v->escondida[2].espera = 6000;
     v->barras_fijas = true; /* DAT_0051ed61 == 0 por defecto */
+    v->bar_cap = v->bar_hover = -1;
     v->sel.foco = -1;
+    v->sel.capturado = -1;
     v->sel.elegido = -1;
     v->sel.ult_mx = -1;
     v->sel.ult_my = -1;
@@ -706,6 +709,7 @@ void ventana_origen(const Ventana *v, int *x, int *y) {
 
 void ventana_reiniciar(Ventana *v, const Motor *m) {
     v->motor = m; sel_limpiar(v); ventana_cb_evento(v, TX_EV_LIMPIAR);
+    v->bar_cap = v->bar_hover = -1;
     v->aspecto = m->est.texto.aspecto; v->win_x = m->est.texto.win_x; v->win_y = m->est.texto.win_y;
     v->blog_texto_ok = v->cap_texto_ok = false;
 }
@@ -1044,7 +1048,11 @@ static void sel_paso(Ventana *v, uint32_t dt) { /* 0x47a900: estados 1..10 */
     }
 }
 
-int ventana_cb_sel_elegida(void *u) { /* 0x4793b0 + 0x479fe0 */
+static void ven_sonar(const Ventana *v, int id) {
+    if (v && v->se_sys) v->se_sys(v->se_u, id);
+}
+
+int ventana_cb_sel_elegida(void *u) { /* 0x4793b0 + 0x479fe0: actua al soltar (0x499660/0x4997a0) */
     Ventana *v = u;
     SelEstado *s = &v->sel;
     if (!s->activa || !(s->banderas & 1u)) return 0;
@@ -1062,31 +1070,54 @@ int ventana_cb_sel_elegida(void *u) { /* 0x4793b0 + 0x479fe0 */
         bool movio = (mx != s->ult_mx || my != s->ult_my);
         s->ult_mx = mx;
         s->ult_my = my;
+        bool puls = (m->input & E_CLIC) != 0;
+        bool clic = (m->flanco & E_CLIC) != 0;
 
-        if (hit >= 0 && (movio || (m->input & E_CLIC) || (m->flanco & E_CLIC))) {
-            s->foco = hit;
-            for (int i = 0; i < s->n; i++)
-                s->items[i].btn_st = (i == hit) ? ((m->input & E_CLIC) ? 2 : 1) : 0;
-            if (m->flanco & E_CLIC) {
-                s->elegido = hit;
-                s->items[hit].btn_st = 2;
+        if (s->capturado >= 0) {
+            if (!puls) {
+                int cap = s->capturado;
+                s->capturado = -1;
+                if (hit == cap) {
+                    s->foco = cap;
+                    s->elegido = cap;
+                    ven_sonar(v, 1); /* 0x479fe0 */
+                } else {
+                    s->foco = hit;
+                    if (hit >= 0) ven_sonar(v, 0);
+                }
             }
-        } else if (movio && hit < 0) {
-            for (int i = 0; i < s->n; i++) s->items[i].btn_st = 0;
-            s->foco = -1;
+        } else {
+            if (hit >= 0 && (!puls || clic)) {
+                if (hit != s->foco && (movio || clic)) {
+                    s->foco = hit;
+                    ven_sonar(v, 0); /* 0x479fe0 */
+                } else if (movio || clic) {
+                    s->foco = hit;
+                }
+                if (clic) s->capturado = hit;
+            } else if (movio && hit < 0) {
+                s->foco = -1;
+            }
+            if (s->capturado < 0) {
+                if (m->flanco & (E_ARRIBA | E_IZQ)) {
+                    int nf = (s->foco <= 0) ? (s->n - 1) : (s->foco - 1);
+                    if (nf != s->foco) ven_sonar(v, 0);
+                    s->foco = nf;
+                } else if (m->flanco & (E_ABAJO | E_DER)) {
+                    int nf = (s->foco < 0 || s->foco >= s->n - 1) ? 0 : (s->foco + 1);
+                    if (nf != s->foco) ven_sonar(v, 0);
+                    s->foco = nf;
+                } else if ((m->flanco & E_ENTER) && s->foco >= 0 && s->foco < s->n) {
+                    s->elegido = s->foco;
+                    ven_sonar(v, 1);
+                }
+            }
         }
 
-        if (s->elegido < 0) {
-            if (m->flanco & (E_ARRIBA | E_IZQ)) {
-                s->foco = (s->foco <= 0) ? (s->n - 1) : (s->foco - 1);
-                for (int i = 0; i < s->n; i++) s->items[i].btn_st = (i == s->foco) ? 1 : 0;
-            } else if (m->flanco & (E_ABAJO | E_DER)) {
-                s->foco = (s->foco < 0 || s->foco >= s->n - 1) ? 0 : (s->foco + 1);
-                for (int i = 0; i < s->n; i++) s->items[i].btn_st = (i == s->foco) ? 1 : 0;
-            } else if ((m->flanco & E_ENTER) && s->foco >= 0 && s->foco < s->n) {
-                s->elegido = s->foco;
-                s->items[s->elegido].btn_st = 2;
-            }
+        for (int i = 0; i < s->n; i++) {
+            if (s->capturado >= 0) s->items[i].btn_st = (i == s->capturado && hit == s->capturado) ? 2 : 0;
+            else if (i == s->elegido) s->items[i].btn_st = 1;
+            else s->items[i].btn_st = (i == s->foco) ? 1 : 0;
         }
 
         if (s->elegido >= 0) {
@@ -1470,100 +1501,123 @@ int ventana_barras_paso(Ventana *v, Motor *m, uint32_t *nivel_out) {
     v->sub_tot = m->sub_tot;
     if (v->sub_tot == 0) v->blog_abierto = false;
 
-    /* 1. SysTray (0x4a5230 / 0x4a3fd0): 8 botones en (304, 581) */
+    /* 1. Identificar boton bajo el raton: 0..7 SysTray, 10 Blog expand, 11..13 Blog btns, 20..30 Blog items, 40 ChapterBar */
     const int tx = 304, ty = 581;
     bool tray_hab[8] = { true, true, puede_hist, puede_sl, puede_sl, true, true, true };
-    int tray_hit = -1;
-    for (int i = 0; i < 8; i++) {
-        if (!tray_hab[i]) { v->tray_st[i] = 3; continue; }
-        if (en_rect(mx, my, tx + TRAY_BTN[i].x, ty + TRAY_BTN[i].y, TRAY_BTN[i].w, TRAY_BTN[i].h)) {
-            tray_hit = i;
-            v->tray_st[i] = puls ? 2 : 1;
-        } else {
-            v->tray_st[i] = 0;
-        }
-    }
-
-    /* 2. BlogStackBar (0x498160 / 0x496d10) */
     bool blog_hab = (m->modo_juego == 0);
     bool exp_hab = blog_hab && (v->sub_tot > 0);
-    bool exp_hit = exp_hab && en_rect(mx, my, 778, 5, 20, 18);
-    v->blog_exp_st = !exp_hab ? 3 : exp_hit ? (puls ? 2 : 1) : 0;
-
     bool bbtn_hab[3] = {
         blog_hab && (v->sub_prof > 0),
         blog_hab && (v->sub_prof < v->sub_tot),
         blog_hab && (v->sub_prof > 0),
     };
-    int bbtn_hit = -1;
-    for (int i = 0; i < 3; i++) {
-        if (!bbtn_hab[i]) { v->blog_btn_st[i] = 3; continue; }
-        if (en_rect(mx, my, 610 + BLOG_BTN[i].dx, 30 + BLOG_BTN[i].dy, BLOG_BTN[i].w, BLOG_BTN[i].h)) {
-            bbtn_hit = i;
-            v->blog_btn_st[i] = puls ? 2 : 1;
-        } else {
-            v->blog_btn_st[i] = 0;
-        }
-    }
-    int bitem_hit = -1;
-    if (v->blog_abierto && v->sub_tot > 0) {
-        for (uint32_t k = 0; k <= v->sub_tot && k <= MAX_SUBESCENAS; k++) {
-            if (en_rect(mx, my, 531, 53 + (int)k * 26, 269, 26)) {
-                bitem_hit = (int)k;
-                v->blog_item_st[k] = puls ? 2 : 1;
-            } else {
-                v->blog_item_st[k] = 0;
-            }
-        }
-    }
+    bool cap_hab = (m->modo_juego == 0);
 
-    /* 3. ChapterBar (0x49bab0 / 0x49af60) */
-    bool cap_hit = (m->modo_juego == 0) && en_rect(mx, my, 0, 0, 340, 27);
-    v->cap_btn_st = cap_hit ? (puls ? 2 : 1) : 0;
+    int hit = -1;
+    for (int i = 0; i < 8; i++)
+        if (tray_hab[i] && en_rect(mx, my, tx + TRAY_BTN[i].x, ty + TRAY_BTN[i].y, TRAY_BTN[i].w, TRAY_BTN[i].h))
+            hit = i;
+    if (hit < 0 && exp_hab && en_rect(mx, my, 778, 5, 20, 18)) hit = 10;
+    if (hit < 0)
+        for (int i = 0; i < 3; i++)
+            if (bbtn_hab[i] && en_rect(mx, my, 610 + BLOG_BTN[i].dx, 30 + BLOG_BTN[i].dy, BLOG_BTN[i].w, BLOG_BTN[i].h))
+                hit = 11 + i;
+    if (hit < 0 && v->blog_abierto && v->sub_tot > 0)
+        for (uint32_t k = 0; k <= v->sub_tot && k <= MAX_SUBESCENAS; k++)
+            if (en_rect(mx, my, 531, 53 + (int)k * 26, 269, 26))
+                hit = 20 + (int)k;
+    if (hit < 0 && cap_hab && en_rect(mx, my, 0, 0, 340, 27)) hit = 40;
 
     /* Lista desplegable abierta: Esc o clic derecho la cierra (0x496d10) */
     if (v->blog_abierto && (m->flanco & (E_ESC | E_CLIC_DER))) {
         v->blog_abierto = false;
+        v->bar_cap = -1;
         return BARRA_CONSUMIDO;
     }
 
-    if (!clic) return BARRA_NADA;
-
-    if (tray_hit >= 0) {
-        v->blog_abierto = false;
-        switch (tray_hit) {
-        case 0: m->autom = !m->autom; if (m->autom) m->skip = false; return BARRA_CONSUMIDO;
-        case 1: m->skip = !m->skip;   if (m->skip) m->autom = false; return BARRA_CONSUMIDO;
-        case 2: return BARRA_HISTORIAL;
-        case 3: return BARRA_GUARDAR;
-        case 4: return BARRA_CARGAR;
-        case 5: return BARRA_OPCIONES;
-        case 6: return BARRA_OCULTAR;
-        case 7: v->barras_fijas = !v->barras_fijas; return BARRA_CONSUMIDO;
+    /* Maquina de captura y soltado (0x499660 / 0x4997a0) + sonidos de sistema (0x4a3820 / 0x497e80 / 0x49b890) */
+    int act = -1;
+    bool consume = false;
+    if (v->bar_cap >= 0) {
+        consume = true;
+        if (!puls) {
+            int cap = v->bar_cap;
+            v->bar_cap = -1;
+            if (hit == cap) {
+                act = cap;
+                ven_sonar(v, 1);
+            } else {
+                v->bar_hover = hit;
+                if (hit >= 0) ven_sonar(v, 0);
+            }
+        }
+    } else {
+        if (hit >= 0 && (!puls || clic)) {
+            if (hit != v->bar_hover) {
+                v->bar_hover = hit;
+                ven_sonar(v, 0);
+            }
+            if (clic) {
+                v->bar_cap = hit;
+                consume = true;
+            }
+        } else if (hit < 0) {
+            v->bar_hover = -1;
         }
     }
-    if (exp_hit) {
-        v->blog_abierto = !v->blog_abierto;
+
+    /* Actualizar estados visuales */
+    int cap = v->bar_cap;
+    for (int i = 0; i < 8; i++)
+        v->tray_st[i] = !tray_hab[i] ? 3 : (cap >= 0 ? (cap == i && hit == i ? 2 : 0) : (hit == i && !puls ? 1 : 0));
+    v->blog_exp_st = !exp_hab ? 3 : (cap >= 0 ? (cap == 10 && hit == 10 ? 2 : 0) : (hit == 10 && !puls ? 1 : 0));
+    for (int i = 0; i < 3; i++)
+        v->blog_btn_st[i] = !bbtn_hab[i] ? 3 : (cap >= 0 ? (cap == 11 + i && hit == 11 + i ? 2 : 0) : (hit == 11 + i && !puls ? 1 : 0));
+    if (v->blog_abierto && v->sub_tot > 0) {
+        for (uint32_t k = 0; k <= v->sub_tot && k <= MAX_SUBESCENAS; k++)
+            v->blog_item_st[k] = (cap >= 0 ? (cap == 20 + (int)k && hit == 20 + (int)k ? 2 : 0) : (hit == 20 + (int)k && !puls ? 1 : 0));
+    }
+    v->cap_btn_st = !cap_hab ? 0 : (cap >= 0 ? (cap == 40 && hit == 40 ? 2 : 0) : (hit == 40 && !puls ? 1 : 0));
+
+    if (act >= 0) {
+        if (act < 8) {
+            v->blog_abierto = false;
+            switch (act) {
+            case 0: m->autom = !m->autom; if (m->autom) m->skip = false; return BARRA_CONSUMIDO;
+            case 1: m->skip = !m->skip;   if (m->skip) m->autom = false; return BARRA_CONSUMIDO;
+            case 2: return BARRA_HISTORIAL;
+            case 3: return BARRA_GUARDAR;
+            case 4: return BARRA_CARGAR;
+            case 5: return BARRA_OPCIONES;
+            case 6: return BARRA_OCULTAR;
+            case 7: v->barras_fijas = !v->barras_fijas; return BARRA_CONSUMIDO;
+            }
+        }
+        if (act == 10) {
+            v->blog_abierto = !v->blog_abierto;
+            return BARRA_CONSUMIDO;
+        }
+        if (act >= 11 && act <= 13) {
+            v->blog_abierto = false;
+            return act == 11 ? BARRA_SUB_ATRAS : act == 12 ? BARRA_SUB_ADELANTE : BARRA_SUB_RAIZ;
+        }
+        if (act >= 20 && act < 40) {
+            v->blog_abierto = false;
+            uint32_t niv = (uint32_t)(act - 20);
+            if (niv == v->sub_prof) return BARRA_CONSUMIDO;
+            if (nivel_out) *nivel_out = niv;
+            return BARRA_SUB_NIVEL;
+        }
+        if (act == 40) {
+            v->blog_abierto = false;
+            return BARRA_CAPITULO;
+        }
+    }
+    if (consume) return BARRA_CONSUMIDO;
+    if (clic && v->blog_abierto) {
+        v->blog_abierto = false;
         return BARRA_CONSUMIDO;
     }
-    if (bitem_hit >= 0) {
-        v->blog_abierto = false;
-        if ((uint32_t)bitem_hit == v->sub_prof) return BARRA_CONSUMIDO;
-        if (nivel_out) *nivel_out = (uint32_t)bitem_hit;
-        return BARRA_SUB_NIVEL;
-    }
-    if (bbtn_hit >= 0) {
-        v->blog_abierto = false;
-        return bbtn_hit == 0 ? BARRA_SUB_ATRAS : bbtn_hit == 1 ? BARRA_SUB_ADELANTE : BARRA_SUB_RAIZ;
-    }
-    if (cap_hit) {
-        v->blog_abierto = false;
-        return BARRA_CAPITULO;
-    }
-    if (v->blog_abierto) {
-        v->blog_abierto = false;
-        return BARRA_CONSUMIDO;
-    }
-    if (ventana_sobre_barra(v, mx, my)) return BARRA_CONSUMIDO;
+    if (clic && ventana_sobre_barra(v, mx, my)) return BARRA_CONSUMIDO;
     return BARRA_NADA;
 }

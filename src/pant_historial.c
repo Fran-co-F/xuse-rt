@@ -168,9 +168,13 @@ void pant_historial_abrir(PantHistorial *ph, UiComun *u, const Historial *h) {
     ph->top = max_top_de(ph); /* 0x41f4b0: empieza al final (lineas mas recientes) */
     ph->hover_fila = -1;
     ph->hover_bloque = -1;
+    ph->sb_hover = -1;
     ph->cache_top = -1;
     ph->cache_hover_bloque = -2;
-    ph->btn_cerrar = (UiBoton){ 0x2dc, 0x244, 0x33, 0x12, 0, true };
+    ph->btn_cerrar = (UiBoton){ 0x2dc, 0x244, 0x33, 0x12, 0, true, false };
+    ph->foco_cerrar = ph->ult_mx = ph->ult_my = -1;
+    ph->se_sys = u ? u->se_sys : NULL;
+    ph->se_u = u ? u->se_u : NULL;
     if (u && u->hd[0]) {
         ui_cargar_celdas(u->hd, "wnd.arc", "LogWnd.004", ph->cel, 6);
         ph->graf_ok = ph->cel[0].px != NULL && ph->cel[1].px != NULL;
@@ -182,7 +186,7 @@ void pant_historial_cerrar(PantHistorial *ph) {
     for (int i = 0; i < HIST_VISIBLES; i++) texto_soltar(&ph->vis[i]);
     for (int i = 0; i < 6; i++) sup_soltar(&ph->cel[i]);
     memset(ph, 0, sizeof *ph);
-    ph->hover_fila = ph->hover_bloque = ph->cache_top = -1;
+    ph->hover_fila = ph->hover_bloque = ph->sb_hover = ph->cache_top = ph->foco_cerrar = ph->ult_mx = ph->ult_my = -1;
 }
 
 int pant_historial_paso(PantHistorial *ph, uint32_t input, uint32_t flanco, int rueda,
@@ -231,16 +235,24 @@ int pant_historial_paso(PantHistorial *ph, uint32_t input, uint32_t flanco, int 
         return PH_SIGUE;
     }
 
-    /* Estados hover/pulsado de barra y boton cerrar */
+    /* Estados hover/pulsado de barra y boton cerrar (0x41fbc0 actua al soltar) */
     bool en_up = en_rect(mx, my, SB_X, SB_UP_Y, SB_W, SB_UP_H);
     bool en_dn = en_rect(mx, my, SB_X, SB_DN_Y, SB_W, SB_DN_H);
     bool en_th = en_rect(mx, my, SB_X, ty, SB_W, th);
-    bool en_cl = en_rect(mx, my, ph->btn_cerrar.x, ph->btn_cerrar.y, ph->btn_cerrar.w, ph->btn_cerrar.h);
 
+    int sb_hit = en_up ? 0 : en_dn ? 1 : en_th ? 2 : -1;
+    if (!pulsado && sb_hit != ph->sb_hover) {
+        ph->sb_hover = sb_hit;
+        if (sb_hit >= 0 && ph->se_sys) ph->se_sys(ph->se_u, UI_SE_PASAR); /* 0x41fb00 */
+    }
     ph->btn_arriba_st = en_up ? (pulsado ? 2 : 1) : 0;
     ph->btn_abajo_st  = en_dn ? (pulsado ? 2 : 1) : 0;
     ph->thumb_st      = en_th ? (pulsado ? 2 : 1) : 0;
-    ph->btn_cerrar.st = en_cl ? (pulsado ? 2 : 1) : 0;
+
+    if (ui_botones_paso_se(&ph->btn_cerrar, 1, &ph->foco_cerrar, &ph->ult_mx, &ph->ult_my,
+                           input, flanco & ~(E_ARRIBA | E_ABAJO | E_IZQ | E_DER | E_ENTER),
+                           mx, my, false, ph->se_sys, ph->se_u) == 0)
+        return PH_CERRAR;
 
     /* 0x420280: fila bajo el raton y bloque asociado */
     ph->hover_fila = -1;
@@ -259,9 +271,6 @@ int pant_historial_paso(PantHistorial *ph, uint32_t input, uint32_t flanco, int 
     }
 
     if (!clic) return PH_SIGUE;
-
-    /* Clic en boton Cerrar (0x41fbc0) */
-    if (en_cl) return PH_CERRAR;
 
     /* Clic en flechas, pulgar o pista de la barra de desplazamiento */
     if (en_up) { ph->top--; acotar_top(ph); return PH_SIGUE; }

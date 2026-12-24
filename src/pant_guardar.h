@@ -33,6 +33,7 @@ typedef struct {
     int pagina;                                          /* 0..9 (+0xa098) */
     int sel;                                             /* -1 o 0..4 (+0xa0b0) */
     int hover_ranura;                                    /* -1 o 0..4 para previsualizacion */
+    int cap_id, hover_id;                                /* captura al soltar y hover (0x499660 / 0x46bca0) */
     int ultima_guardada;                                 /* -1 o 0..49 (DAT_0051ed4c: insignia NEW) */
     bool confirmar_sobrescribir;                         /* DAT_0051ed1c bit 1 (0x46a430) */
     bool confirmar_cargar;                               /* DAT_0051ed1c bit 2 (0x46a6c0) */

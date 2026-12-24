@@ -38,5 +38,24 @@ int main(int argc, char **argv) {
     ver(mezcla_sonar(&z, 2, 1, 0, false), "abrir voz", 0, 0); for (c = 0; mezcla_suena(&z, 2) && c < 6000; c++) mezcla_sacar(&z, b, 706);
     ver(c > 5 && c < 6000, "la voz termina", c, 0); ver(!mezcla_sonar(&z, 2, 0x7fffff, 0, false), "voz que no existe", 0, 0);
     ver(mezcla_ganancia(255, 256) == 1 && mezcla_ganancia(0, 256) == 0 && fabsf(mezcla_ganancia(128, 256) - 0.252f) < 0.002f, "ganancia", 0, 0);
+    /* sonidos de sistema (0x4806f0 / 0x480a60): k0000.bin 0..4, 3 voces, volumen [3] y sin tapar ni ser cortados por CANAL_SE */
+    z.volumen[3] = 255; z.mudo[3] = false;
+    ver(mezcla_sistema(&z, 0) && mezcla_sistema(&z, 1) && mezcla_sistema(&z, 3), "abrir sys se", 0, 0);
+    ver(!mezcla_suena(&z, 1), "sys se no ocupa CANAL_SE", 0, 0);
+    mezcla_callar(&z, 1, 0, 0); /* callar CANAL_SE no debe cortar sys se */
+    float pico_sys = 0;
+    for (int i = 0; i < 40; i++) {
+        mezcla_sacar(&z, b, 706);
+        for (size_t k = 0; k < 2 * 706; k++) { float q = fabsf(b[k]); if (q > pico_sys) pico_sys = q; }
+    }
+    ver(pico_sys > 0.01f, "sys se suena con muestras no nulas", (long)(pico_sys * 1000), 10);
+    z.mudo[3] = true;
+    ver(mezcla_sistema(&z, 0), "sys se mudo ok", 0, 0);
+    float pico_mudo = 0;
+    for (int i = 0; i < 60; i++) {
+        mezcla_sacar(&z, b, 706);
+        if (i >= 40) for (size_t k = 0; k < 2 * 706; k++) { float q = fabsf(b[k]); if (q > pico_mudo) pico_mudo = q; }
+    }
+    ver(pico_mudo == 0.0f, "sys se mudo da silencio", (long)(pico_mudo * 1000), 0);
     mezcla_cerrar(&z); free(d); printf("mezcla: %ld temas (%ld con bucle), %.0f s de audio; %ld comprobaciones, %d mal\n", temas, con_bucle, seg, hechas, malas); return malas != 0;
 }

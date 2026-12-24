@@ -57,12 +57,14 @@ void pant_titulo_abrir(PantTitulo *pt, UiComun *u, uint32_t *azar) {
     pt->ult_mx = pt->ult_my = -1;
     pt->estado = T_ENTRA;
     pt->angulo = azar_msvc(azar) & 0xff;
+    pt->se_sys = u ? u->se_sys : NULL;
+    pt->se_u = u ? u->se_u : NULL;
 
     /* Geometria de 0x4fb808 */
-    pt->btn[0] = (UiBoton){ 626, 221, 104, 32, 0, true  }; /* Empezar (celda 6) */
-    pt->btn[1] = (UiBoton){ 626, 250,  52, 32, 0, true  }; /* Cargar  (celda 2) */
-    pt->btn[2] = (UiBoton){ 626, 300,  78, 32, 3, false }; /* Extra   (celda 7, deshabilitada) */
-    pt->btn[3] = (UiBoton){ 626, 369,  46, 32, 0, true  }; /* Salir   (celda 3) */
+    pt->btn[0] = (UiBoton){ 626, 221, 104, 32, 0, true,  false }; /* Empezar (celda 6) */
+    pt->btn[1] = (UiBoton){ 626, 250,  52, 32, 0, true,  false }; /* Cargar  (celda 2) */
+    pt->btn[2] = (UiBoton){ 626, 300,  78, 32, 3, false, false }; /* Extra   (celda 7, deshabilitada) */
+    pt->btn[3] = (UiBoton){ 626, 369,  46, 32, 0, true,  false }; /* Salir   (celda 3) */
 
     if (u && u->hd[0]) {
         ui_cargar_celdas(u->hd, "gd.arc", "Title.004", pt->cel, 15);
@@ -131,7 +133,7 @@ int pant_titulo_paso(PantTitulo *pt, uint32_t dt, uint32_t input, uint32_t flanc
         pt->estado = T_MENU; break;
     case T_MENU:                                                 /* 0x45a660, 0x45b5d0 */
         if (flanco & (E_CLIC_DER | 0x102000u)) return PT_OPCIONES;
-        switch (ui_botones_paso(pt->btn, TITULO_N_BTNS, &pt->foco, &pt->ult_mx, &pt->ult_my, input, flanco, mx, my, false)) {
+        switch (ui_botones_paso_se(pt->btn, TITULO_N_BTNS, &pt->foco, &pt->ult_mx, &pt->ult_my, input, flanco, mx, my, false, pt->se_sys, pt->se_u)) {
         case 0: pt->estado = T_EMPEZAR; break;
         case 1: return PT_CARGAR;
         case 3: pt->estado = T_SALIR; break;

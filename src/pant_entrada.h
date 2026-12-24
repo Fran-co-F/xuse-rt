@@ -12,6 +12,8 @@ typedef struct {
     int foco, ult_mx, ult_my;
     uint32_t numero;                     /* el contador (+0xdc) */
     uint32_t tr_t, tr_ms;                /* 0x442c70(-1, 1000) */
+    void (*se_sys)(void *u, int id);
+    void *se_u;
 } PantEntrada;
 
 /* visitas: contador guardado; suma rand() % 10000 cada vez (0x51eb50) */

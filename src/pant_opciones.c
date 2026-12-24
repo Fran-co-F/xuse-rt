@@ -185,15 +185,16 @@ void pant_opciones_abrir(PantOpciones *po, const OpcionesJuego *actual) {
     po->pestana = 0;
     po->arrastre_slider = -1;
     po->hover_id = -1;
+    po->cap_id = -1;
     if (actual) po->actual = *actual;
     else opciones_defecto(&po->actual);
     po->respaldo = po->actual;
 
     for (int i = 0; i < PO_PESTANAS; i++)
-        po->btn_tab[i] = (UiBoton){ 96 + i * 164, 62, 154, 34, 0, true };
-    po->btn_defecto  = (UiBoton){ 96,  496, 156, 36, 0, true };
-    po->btn_cancelar = (UiBoton){ 422, 496, 134, 36, 0, true };
-    po->btn_aceptar  = (UiBoton){ 568, 496, 134, 36, 0, true };
+        po->btn_tab[i] = (UiBoton){ 96 + i * 164, 62, 154, 34, 0, true, false };
+    po->btn_defecto  = (UiBoton){ 96,  496, 156, 36, 0, true, false };
+    po->btn_cancelar = (UiBoton){ 422, 496, 134, 36, 0, true, false };
+    po->btn_aceptar  = (UiBoton){ 568, 496, 134, 36, 0, true, false };
 }
 
 void pant_opciones_cerrar(PantOpciones *po) {
@@ -201,6 +202,7 @@ void pant_opciones_cerrar(PantOpciones *po) {
     memset(po, 0, sizeof *po);
     po->arrastre_slider = -1;
     po->hover_id = -1;
+    po->cap_id = -1;
 }
 
 static bool actualizar_slider_en_x(PantOpciones *po, const DefSlider *s, int mx) {
@@ -236,13 +238,6 @@ int pant_opciones_paso(PantOpciones *po, uint32_t input, uint32_t flanco, int mx
     bool clic = (flanco & E_CLIC) != 0;
     if (!pulsado || clic) po->arrastre_slider = -1;
 
-    /* Estados hover/pulsado de pestanas y botones de pie */
-    for (int i = 0; i < PO_PESTANAS; i++)
-        po->btn_tab[i].st = en_btn(&po->btn_tab[i], mx, my) ? (pulsado ? 2 : 1) : 0;
-    po->btn_defecto.st  = en_btn(&po->btn_defecto, mx, my)  ? (pulsado ? 2 : 1) : 0;
-    po->btn_cancelar.st = en_btn(&po->btn_cancelar, mx, my) ? (pulsado ? 2 : 1) : 0;
-    po->btn_aceptar.st  = en_btn(&po->btn_aceptar, mx, my)  ? (pulsado ? 2 : 1) : 0;
-
     int n_sl = 0, n_tg = 0;
     const DefSlider *sls = sliders_de(po->pestana, &n_sl);
     const DefToggle *tgs = toggles_de(po->pestana, &n_tg);
@@ -256,55 +251,75 @@ int pant_opciones_paso(PantOpciones *po, uint32_t input, uint32_t flanco, int mx
         }
     }
 
+    /* Deslizadores: empiezan a arrastrar al apretar */
+    if (clic && po->cap_id < 0) {
+        for (int i = 0; i < n_sl; i++) {
+            if (en_rect(mx, my, sls[i].x - 6, sls[i].y - 4, sls[i].w + 12, sls[i].h + 8)) {
+                po->arrastre_slider = sls[i].id;
+                return actualizar_slider_en_x(po, &sls[i], mx) ? PO_CAMBIO : PO_SIGUE;
+            }
+        }
+    }
+
+    /* Identificar boton o casilla bajo el raton: 0..2 tabs, 10 defecto, 11 cancelar, 12 aceptar, 200+id toggles */
+    int hit = -1;
+    for (int i = 0; i < PO_PESTANAS; i++)
+        if (en_btn(&po->btn_tab[i], mx, my)) hit = i;
+    if (hit < 0 && en_btn(&po->btn_defecto, mx, my)) hit = 10;
+    if (hit < 0 && en_btn(&po->btn_cancelar, mx, my)) hit = 11;
+    if (hit < 0 && en_btn(&po->btn_aceptar, mx, my)) hit = 12;
+    for (int i = 0; hit < 0 && i < n_tg; i++)
+        if (en_rect(mx, my, tgs[i].x, tgs[i].y, tgs[i].w, tgs[i].h))
+            hit = 200 + tgs[i].id;
+
+    int act = -1;
+    if (po->cap_id >= 0) {
+        if (!pulsado) {
+            int cap = po->cap_id;
+            po->cap_id = -1;
+            if (hit == cap) {
+                act = cap;
+                if (po->se_sys) po->se_sys(po->se_u, UI_SE_ACEPTAR);
+            }
+        }
+    } else if (clic && hit >= 0) {
+        po->cap_id = hit;
+    }
+
+    int cap = po->cap_id;
+    for (int i = 0; i < PO_PESTANAS; i++)
+        po->btn_tab[i].st = cap >= 0 ? (cap == i && hit == i ? 2 : 0) : (hit == i && !pulsado ? 1 : 0);
+    po->btn_defecto.st  = cap >= 0 ? (cap == 10 && hit == 10 ? 2 : 0) : (hit == 10 && !pulsado ? 1 : 0);
+    po->btn_cancelar.st = cap >= 0 ? (cap == 11 && hit == 11 ? 2 : 0) : (hit == 11 && !pulsado ? 1 : 0);
+    po->btn_aceptar.st  = cap >= 0 ? (cap == 12 && hit == 12 ? 2 : 0) : (hit == 12 && !pulsado ? 1 : 0);
+
     /* Hover sobre controles */
     po->hover_id = -1;
     for (int i = 0; i < n_sl; i++)
         if (en_rect(mx, my, sls[i].x - 6, sls[i].y - 4, sls[i].w + 12, sls[i].h + 8))
             po->hover_id = 100 + sls[i].id;
-    for (int i = 0; i < n_tg; i++)
-        if (en_rect(mx, my, tgs[i].x, tgs[i].y, tgs[i].w, tgs[i].h))
-            po->hover_id = 200 + tgs[i].id;
+    if (hit >= 200) po->hover_id = hit;
 
-    if (!clic) return PO_SIGUE;
+    if (act < 0) return PO_SIGUE;
 
-    /* Pestanas */
-    for (int i = 0; i < PO_PESTANAS; i++) {
-        if (en_btn(&po->btn_tab[i], mx, my)) {
-            po->pestana = i;
-            po->arrastre_slider = -1;
-            return PO_SIGUE;
-        }
+    if (act >= 0 && act < PO_PESTANAS) {
+        po->pestana = act;
+        po->arrastre_slider = -1;
+        return PO_SIGUE;
     }
-
-    /* Botones de pie */
-    if (en_btn(&po->btn_defecto, mx, my)) {
+    if (act == 10) {
         opciones_defecto(&po->actual);
         return PO_CAMBIO;
     }
-    if (en_btn(&po->btn_cancelar, mx, my)) {
+    if (act == 11) {
         po->actual = po->respaldo;
         return PO_CANCELAR;
     }
-    if (en_btn(&po->btn_aceptar, mx, my)) {
-        return PO_ACEPTAR;
+    if (act == 12) return PO_ACEPTAR;
+    if (act >= 200) {
+        uint8_t *p = ptr_toggle(&po->actual, act - 200);
+        if (p) { *p = *p ? 0 : 1; return PO_CAMBIO; }
     }
-
-    /* Clic en deslizadores */
-    for (int i = 0; i < n_sl; i++) {
-        if (en_rect(mx, my, sls[i].x - 6, sls[i].y - 4, sls[i].w + 12, sls[i].h + 8)) {
-            po->arrastre_slider = sls[i].id;
-            return actualizar_slider_en_x(po, &sls[i], mx) ? PO_CAMBIO : PO_SIGUE;
-        }
-    }
-
-    /* Clic en casillas */
-    for (int i = 0; i < n_tg; i++) {
-        if (en_rect(mx, my, tgs[i].x, tgs[i].y, tgs[i].w, tgs[i].h)) {
-            uint8_t *p = ptr_toggle(&po->actual, tgs[i].id);
-            if (p) { *p = *p ? 0 : 1; return PO_CAMBIO; }
-        }
-    }
-
     return PO_SIGUE;
 }
 

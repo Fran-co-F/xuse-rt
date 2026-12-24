@@ -77,6 +77,7 @@ typedef struct {
     uint32_t banderas;               /* +0x2e4: bit 0 interactivo, bit 1 listo, bit 2 elegido */
     int n;                           /* 1..5 */
     int foco;                        /* -1 o 0..n-1 */
+    int capturado;                   /* -1 o 0..n-1: boton apretado, actua al soltar (0x499660) */
     int elegido;                     /* -1 o 0..n-1 */
     int btn_w, btn_h;                /* +0x48, +0x4c (148..619, 41) */
     int base_x, base_y;              /* centrado en 800x600 */
@@ -158,6 +159,9 @@ typedef struct {
     TextoCampo blog_item_txt[MAX_SUBESCENAS + 1];
     bool blog_lista_ok;
     int cap_btn_st;                  /* estado hover/pulso de ChapterBar */
+    int bar_cap, bar_hover;          /* captura al soltar y hover de las barras (0x499660) */
+    void (*se_sys)(void *u, int id); /* sonidos de sistema (0x480a60) */
+    void *se_u;
 
     /* Superficies cacheadas de wnd.arc */
     int skin_cargado;                /* -1 si ninguno, 0..8 */

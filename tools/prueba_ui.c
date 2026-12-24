@@ -149,13 +149,16 @@ static void probar_seleccion(const char *hd, const char *fuente, bool con_raton)
         VER(pant.ven.sel.elegido == 2);
         esperado = 3;
     } else {
-        /* Raton: hover sobre opcion 1 (indice 1 -> rv=2) y clic */
+        /* Raton: hover sobre opcion 1 (indice 1 -> rv=2), apretar no elige, soltar adentro si */
         int cx = pant.ven.sel.base_x + 20;
         int cy = pant.ven.sel.base_y + 0x31 + 10;
         m->mx = cx; m->my = cy; m->input = m->flanco = 0;
         VER(tareas_cuadro(m) == R_CUADRO);
         VER(pant.ven.sel.foco == 1 && pant.ven.sel.items[1].btn_st == 1);
         m->input = m->flanco = E_CLIC;
+        VER(tareas_cuadro(m) == R_CUADRO);
+        VER(pant.ven.sel.elegido == -1 && pant.ven.sel.items[1].btn_st == 2);
+        m->input = m->flanco = 0;
         VER(tareas_cuadro(m) == R_CUADRO);
         VER(pant.ven.sel.elegido == 1);
         esperado = 2;
@@ -311,13 +314,15 @@ static void probar_sino_y_pausa(const char *hd, const char *fuente) {
     int bx0 = d.btn[0].x + d.btn[0].w / 2, by0 = d.btn[0].y + d.btn[0].h / 2;
     VER(ui_sino_paso(&d, 0, 0, bx0, by0) == SINO_ESPERANDO);
     VER(d.btn[0].st == 1 && d.btn[1].st == 0);
-    VER(ui_sino_paso(&d, E_CLIC, E_CLIC, bx0, by0) == SINO_SI);
+    VER(ui_sino_paso(&d, E_CLIC, E_CLIC, bx0, by0) == SINO_ESPERANDO && d.btn[0].st == 2);
+    VER(ui_sino_paso(&d, 0, 0, bx0, by0) == SINO_SI);
     VER(!d.activo && d.resultado == SINO_SI);
 
-    /* B) Cartel si/no: clic real en No (btn[1]) */
+    /* B) Cartel si/no: clic real en No (btn[1]) al soltar */
     ui_sino_abrir(&d, &ui, "Confirmar?", "Si", "No", true);
     int bx1 = d.btn[1].x + d.btn[1].w / 2, by1 = d.btn[1].y + d.btn[1].h / 2;
-    VER(ui_sino_paso(&d, E_CLIC, E_CLIC, bx1, by1) == SINO_NO);
+    VER(ui_sino_paso(&d, E_CLIC, E_CLIC, bx1, by1) == SINO_ESPERANDO);
+    VER(ui_sino_paso(&d, 0, 0, bx1, by1) == SINO_NO);
     VER(d.resultado == SINO_NO);
 
     /* C) Cartel si/no: teclado Izquierda + Enter -> Si; Esc con cancelable=false no cierra, con true -> No */
@@ -338,9 +343,11 @@ static void probar_sino_y_pausa(const char *hd, const char *fuente) {
     VER(contar_no_negros(&dst) > 1000);
     /* item 0 = Guardar (deshabilitado) */
     VER(ui_menu_paso(&mn, E_CLIC, E_CLIC, mn.item[0].x + 10, mn.item[0].y + 10) == MENU_NADA);
+    VER(ui_menu_paso(&mn, 0, 0, mn.item[0].x + 10, mn.item[0].y + 10) == MENU_NADA);
     VER(mn.activo);
-    /* item 2 = Opciones (habilitado) */
-    VER(ui_menu_paso(&mn, E_CLIC, E_CLIC, mn.item[2].x + 10, mn.item[2].y + 10) == MENU_OPCIONES);
+    /* item 2 = Opciones (habilitado, actua al soltar) */
+    VER(ui_menu_paso(&mn, E_CLIC, E_CLIC, mn.item[2].x + 10, mn.item[2].y + 10) == MENU_NADA && mn.activo);
+    VER(ui_menu_paso(&mn, 0, 0, mn.item[2].x + 10, mn.item[2].y + 10) == MENU_OPCIONES);
     VER(!mn.activo);
     ui_menu_abrir(&mn, &ui, 100, 100, true, true, true);
     VER(ui_menu_paso(&mn, E_CLIC, E_CLIC, 1, 1) == MENU_CERRAR);
@@ -415,25 +422,23 @@ static void probar_barras(const char *hd, const char *fuente) {
     uint32_t pc_antes = m->pc;
     uint32_t niv = 0;
 
-    /* SysTray: clic en Auto (380,590), Skip (440,590), Backlog (490,590), Save (570,590), Load (625,590), Hide (770,590), Pin (315,590) */
-    m->mx = 380; m->my = 590; m->input = m->flanco = E_CLIC;
-    VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_CONSUMIDO && m->autom && !m->skip);
-    m->mx = 440; m->my = 590; m->input = m->flanco = E_CLIC;
-    VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_CONSUMIDO && m->skip && !m->autom);
+    /* SysTray: clic (apretar y soltar) en Auto, Skip, Backlog, Save, Load, Hide, Pin */
+    #define CLIC_BARRA(X, Y, EXP) do { \
+        m->mx = (X); m->my = (Y); m->input = m->flanco = E_CLIC; \
+        VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_CONSUMIDO); \
+        m->input = m->flanco = 0; \
+        VER(ventana_barras_paso(&pant.ven, m, &niv) == (EXP)); \
+    } while (0)
+    CLIC_BARRA(380, 590, BARRA_CONSUMIDO); VER(m->autom && !m->skip);
+    CLIC_BARRA(440, 590, BARRA_CONSUMIDO); VER(m->skip && !m->autom);
     m->skip = false;
-    m->mx = 490; m->my = 590; m->input = m->flanco = E_CLIC;
-    VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_HISTORIAL);
-    m->mx = 570; m->my = 590; m->input = m->flanco = E_CLIC;
-    VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_GUARDAR);
-    m->mx = 625; m->my = 590; m->input = m->flanco = E_CLIC;
-    VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_CARGAR);
-    m->mx = 770; m->my = 590; m->input = m->flanco = E_CLIC;
-    VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_OCULTAR);
+    CLIC_BARRA(490, 590, BARRA_HISTORIAL);
+    CLIC_BARRA(570, 590, BARRA_GUARDAR);
+    CLIC_BARRA(625, 590, BARRA_CARGAR);
+    CLIC_BARRA(770, 590, BARRA_OCULTAR);
     VER(pant.ven.barras_fijas);
-    m->mx = 315; m->my = 590; m->input = m->flanco = E_CLIC;
-    VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_CONSUMIDO && !pant.ven.barras_fijas);
-    m->mx = 315; m->my = 590; m->input = m->flanco = E_CLIC;
-    VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_CONSUMIDO && pant.ven.barras_fijas);
+    CLIC_BARRA(315, 590, BARRA_CONSUMIDO); VER(!pant.ven.barras_fijas);
+    CLIC_BARRA(315, 590, BARRA_CONSUMIDO); VER(pant.ven.barras_fijas);
     /* Sin fijar, las tres se esconden cuando pasan los 6 s y vuelven en 100 ms al acercar el mouse (0x4a4ab0, 0x497ab0, 0x49b590) */
     pant.ven.barras_fijas = false;
     { Motor q = *m; q.mx = 400; q.my = 300; q.dt = 16;
@@ -446,8 +451,7 @@ static void probar_barras(const char *hd, const char *fuente) {
       for (int f = 0; f < 9; f++) ventana_cb_cuadro(&pant.ven, &q);
       for (int i = 0; i < 3; i++) VER(pant.ven.escondida[i].quitado == 0); }
     /* ChapterBar clic */
-    m->mx = 100; m->my = 12; m->input = m->flanco = E_CLIC;
-    VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_CAPITULO);
+    CLIC_BARRA(100, 12, BARRA_CAPITULO);
     /* Con hd real, hover sobre un boton cambia pixeles de la barra */
     if (hd) {
         m->mx = -1; m->my = -1; m->input = m->flanco = 0;
@@ -475,11 +479,9 @@ static void probar_barras(const char *hd, const char *fuente) {
     VER(pant.ven.visible && pant.ven.rev_completo && m->pc == 3);
 
     /* Expandir lista de BlogStackBar en (785, 12) y saltar a raiz (fila 0 en y=60) */
-    m->mx = 785; m->my = 12; m->input = m->flanco = E_CLIC;
-    VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_CONSUMIDO && pant.ven.blog_abierto);
+    CLIC_BARRA(785, 12, BARRA_CONSUMIDO); VER(pant.ven.blog_abierto);
     pantalla_componer(&pant, m);
-    m->mx = 600; m->my = 60; m->input = m->flanco = E_CLIC;
-    VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_SUB_NIVEL && niv == 0);
+    CLIC_BARRA(600, 60, BARRA_SUB_NIVEL); VER(niv == 0);
     VER(!pant.ven.blog_abierto);
     VER(subescena_ir(m, m->guion, 0, false));
     VER(m->sub_prof == 0 && m->sub_tot == 1 && m->pc == 1);
@@ -487,16 +489,15 @@ static void probar_barras(const char *hd, const char *fuente) {
     VER(pant.ven.visible && pant.ven.cuerpo.n_enlaces == 1);
 
     /* Ir adelante al nivel 1 con boton 1 de BlogStackBar (745, 40) */
-    m->mx = 745; m->my = 40; m->input = m->flanco = E_CLIC;
-    VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_SUB_ADELANTE);
+    CLIC_BARRA(745, 40, BARRA_SUB_ADELANTE);
     VER(subescena_ir(m, m->guion, 1, false));
     VER(m->sub_prof == 1 && m->sub_tot == 1 && m->pc == 3);
     for (int f = 0; f < 5; f++) { m->mx = -1; m->my = -1; m->input = m->flanco = 0; VER(tareas_cuadro(m) == R_CUADRO); }
     VER(pant.ven.visible && pant.ven.cuerpo.n_chars == 3);
 
     /* SysTray boton 5 (700, 590) abre las opciones; bajar descartando deja sub_prof=0, sub_tot=0 */
-    m->mx = 700; m->my = 590; m->input = m->flanco = E_CLIC;
-    VER(ventana_barras_paso(&pant.ven, m, &niv) == BARRA_OPCIONES);
+    CLIC_BARRA(700, 590, BARRA_OPCIONES);
+    #undef CLIC_BARRA
     VER(subescena_ir(m, m->guion, 0, true));
     VER(m->sub_prof == 0 && m->sub_tot == 0 && m->pc == 1);
 
@@ -537,15 +538,19 @@ static void probar_guardar(const char *hd, const char *fuente) {
     VER(sup_crear(&s1, PANT_W, PANT_H, false) && sup_crear(&s2, PANT_W, PANT_H, false));
     pant_guardar_dibujar(&pg, &ui, &s1);
 
-    /* Primer clic elige, Esc suelta y el siguiente Esc cierra (0x46a060) */
+    /* Primer clic elige (al soltar), Esc suelta y el siguiente Esc cierra (0x46a060) */
+    #define CLIC_PG(X, Y, EXP) do { \
+        VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, (X), (Y), &ran) == PG_SIGUE); \
+        VER(pant_guardar_paso(&pg, &ui, 0, 0, 0, (X), (Y), &ran) == (EXP)); \
+    } while (0)
     int ran = -1;
-    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 100, 80, &ran) == PG_SIGUE && pg.sel == 0 && pg.btn_accion.habilitado);
+    CLIC_PG(100, 80, PG_SIGUE); VER(pg.sel == 0 && pg.btn_accion.habilitado);
     VER(pant_guardar_paso(&pg, &ui, E_ESC, E_ESC, 0, 100, 80, &ran) == PG_SIGUE && pg.sel == -1);
     VER(pant_guardar_paso(&pg, &ui, E_ESC, E_ESC, 0, 100, 80, &ran) == PG_CERRAR);
-    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 100, 80, &ran) == PG_SIGUE && pg.sel == 0);
+    CLIC_PG(100, 80, PG_SIGUE); VER(pg.sel == 0);
 
     /* Clic en ranura 0 ya seleccionada -> vacia -> devuelve PG_GUARDAR directo (sin si/no, 0x46a430) */
-    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 100, 80, &ran) == PG_GUARDAR && ran == 0);
+    CLIC_PG(100, 80, PG_GUARDAR); VER(ran == 0);
     Bloque b = { 0 };
     VER(partida_tomar(m, NULL, &b));
     PartidaMeta meta = { .anio = 2026, .mes = 12, .dia = 24, .hora = 15, .min = 30, .seg = 5, .escena = 0 };
@@ -565,21 +570,21 @@ static void probar_guardar(const char *hd, const char *fuente) {
     pant_guardar_refrescar(&pg, &ui, 0, true);
     VER(pg.vis[0].estado == PARTIDA_OK && pg.vis[0].meta.anio == 2026 && pg.vis[0].meta.con_min);
     VER(pg.sel == -1 && !pg.prev_ok);                       /* al guardar se suelta la seleccion */
-    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 100, 80, &ran) == PG_SIGUE && pg.sel == 0);
+    CLIC_PG(100, 80, PG_SIGUE); VER(pg.sel == 0);
     VER(pg.prev_ok && pg.prev_ranura == 0 && (pg.prev_px[0] & 0xffffffu) == 0x204080u);
     pant_guardar_dibujar(&pg, &ui, &s2);
     VER(memcmp(s1.px, s2.px, (size_t)PANT_W * PANT_H * 4) != 0);
 
     /* 2) Intentar sobrescribir ranura 0 ocupada -> abre cartel de si/no; primero cancelar, luego confirmar */
-    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 100, 80, &ran) == PG_SIGUE && pg.sino.activo);
+    CLIC_PG(100, 80, PG_SIGUE); VER(pg.sino.activo);
     int no_x = pg.sino.btn[1].x + pg.sino.btn[1].w / 2, no_y = pg.sino.btn[1].y + pg.sino.btn[1].h / 2;
-    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, no_x, no_y, &ran) == PG_SIGUE && !pg.sino.activo);
-    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 640, 545, &ran) == PG_SIGUE && pg.sino.activo);
+    CLIC_PG(no_x, no_y, PG_SIGUE); VER(!pg.sino.activo);
+    CLIC_PG(640, 545, PG_SIGUE); VER(pg.sino.activo);
     int si_x = pg.sino.btn[0].x + pg.sino.btn[0].w / 2, si_y = pg.sino.btn[0].y + pg.sino.btn[0].h / 2;
-    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, si_x, si_y, &ran) == PG_GUARDAR && ran == 0);
+    CLIC_PG(si_x, si_y, PG_GUARDAR); VER(ran == 0);
 
     /* 3) Cambiar a pagina 1 haciendo clic en pestana 1 (x=501, y=490) y volver con rueda */
-    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 501, 490, &ran) == PG_SIGUE && pg.pagina == 1);
+    CLIC_PG(501, 490, PG_SIGUE); VER(pg.pagina == 1);
     VER(pant_guardar_paso(&pg, &ui, 0, 0, 1, -1, -1, &ran) == PG_SIGUE && pg.pagina == 0);
 
     /* 4) Crear un archivo danado en ranura 1: debe mostrarse como danado y no romper nada */
@@ -594,24 +599,24 @@ static void probar_guardar(const char *hd, const char *fuente) {
     /* 5) Abrir en modo Cargar: clic en ranura danada (fila 1, y=169) no permite cargar */
     pant_guardar_abrir(&pg, &ui, dir, false, 0, 0);
     VER(!pg.modo_guardar && pg.vis[0].estado == PARTIDA_OK && pg.vis[1].estado == PARTIDA_DANADA);
-    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 100, 169, &ran) == PG_SIGUE && pg.sel == 1);
+    CLIC_PG(100, 169, PG_SIGUE); VER(pg.sel == 1);
     VER(!pg.btn_accion.habilitado && pg.btn_borrar.habilitado);
-    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 100, 169, &ran) == PG_SIGUE && !pg.sino.activo);
+    CLIC_PG(100, 169, PG_SIGUE); VER(!pg.sino.activo);
     /* Borrar ranura danada con btn Borrar (550, 545) + Si */
-    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 550, 545, &ran) == PG_SIGUE && pg.sino.activo);
+    CLIC_PG(550, 545, PG_SIGUE); VER(pg.sino.activo);
     si_x = pg.sino.btn[0].x + pg.sino.btn[0].w / 2; si_y = pg.sino.btn[0].y + pg.sino.btn[0].h / 2;
-    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, si_x, si_y, &ran) == PG_BORRAR && ran == 1);
+    CLIC_PG(si_x, si_y, PG_BORRAR); VER(ran == 1);
     remove(r1);
     pant_guardar_refrescar(&pg, &ui, 1, false);
     VER(pg.vis[1].estado == PARTIDA_VACIA);
 
     /* 6) Cargar ranura 0 -> pide confirmacion, al confirmar devuelve PG_CARGAR y restaura vars_local[0]=42 */
     m->vars_local[0] = 999;
-    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 100, 80, &ran) == PG_SIGUE && pg.sel == 0);
+    CLIC_PG(100, 80, PG_SIGUE); VER(pg.sel == 0);
     VER(pg.btn_accion.habilitado);
-    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 100, 80, &ran) == PG_SIGUE && pg.sino.activo);
+    CLIC_PG(100, 80, PG_SIGUE); VER(pg.sino.activo);
     si_x = pg.sino.btn[0].x + pg.sino.btn[0].w / 2; si_y = pg.sino.btn[0].y + pg.sino.btn[0].h / 2;
-    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, si_x, si_y, &ran) == PG_CARGAR && ran == 0);
+    CLIC_PG(si_x, si_y, PG_CARGAR); VER(ran == 0);
     Bloque b2 = { 0 };
     VER(bloque_leer(&b2, r0));
     VER(partida_poner(m, NULL, &b2));
@@ -619,7 +624,8 @@ static void probar_guardar(const char *hd, const char *fuente) {
     bloque_soltar(&b2);
 
     /* 7) Boton Volver (740, 545) cierra la pantalla */
-    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 740, 545, &ran) == PG_CERRAR);
+    CLIC_PG(740, 545, PG_CERRAR);
+    #undef CLIC_PG
 
     remove(r0); remove(r1); remove(r5);
     sup_soltar(&s1); sup_soltar(&s2);
@@ -649,31 +655,37 @@ static void probar_opciones(const char *hd, const char *fuente) {
     pant_opciones_abrir(&po, &opc);
     pant_opciones_dibujar(&po, &ui, &s1);
 
-    /* 1) Pestana Sonido: clic al 50% en deslizador BGM (x=256+120=376, y=152) y clic en Silenciar SE (x=590, y=210) */
+    /* 1) Pestana Sonido: clic al 50% en deslizador BGM (x=256+120=376, y=152) y clic (apretar+soltar) en Silenciar SE (x=590, y=210) */
+    #define CLIC_PO(X, Y, EXP) do { \
+        VER(pant_opciones_paso(&po, E_CLIC, E_CLIC, (X), (Y)) == PO_SIGUE); \
+        VER(pant_opciones_paso(&po, 0, 0, (X), (Y)) == (EXP)); \
+    } while (0)
     VER(pant_opciones_paso(&po, E_CLIC, E_CLIC, 376, 152) == PO_CAMBIO);
+    VER(pant_opciones_paso(&po, 0, 0, 376, 152) == PO_SIGUE);
     VER(po.actual.vol[0] >= 125 && po.actual.vol[0] <= 130);
     opciones_aplicar(&po.actual, m, &pant.ven, &z);
     VER(z.volumen[0] == po.actual.vol[0]);
-    VER(pant_opciones_paso(&po, E_CLIC, E_CLIC, 590, 210) == PO_CAMBIO && po.actual.mudo[1] == 1);
+    CLIC_PO(590, 210, PO_CAMBIO); VER(po.actual.mudo[1] == 1);
     opciones_aplicar(&po.actual, m, &pant.ven, &z);
     VER(z.mudo[1]);
     pant_opciones_dibujar(&po, &ui, &s2);
     VER(memcmp(s1.px, s2.px, (size_t)PANT_W * PANT_H * 4) != 0);
 
     /* 2) Cancelar (x=460, y=510) restaura los valores previos */
-    VER(pant_opciones_paso(&po, E_CLIC, E_CLIC, 460, 510) == PO_CANCELAR);
+    CLIC_PO(460, 510, PO_CANCELAR);
     VER(po.actual.vol[0] == 0x99 && po.actual.mudo[1] == 0);
     opciones_aplicar(&po.actual, m, &pant.ven, &z);
     VER(z.volumen[0] == 0x99 && !z.mudo[1]);
 
     /* 3) Reabrir, cambiar a pestana Texto (x=320, y=75), cambiar velocidad y sombra; luego pestana Juego (x=480, y=75), activar skip_no_leido */
     pant_opciones_abrir(&po, &opc);
-    VER(pant_opciones_paso(&po, E_CLIC, E_CLIC, 320, 75) == PO_SIGUE && po.pestana == 1);
+    CLIC_PO(320, 75, PO_SIGUE); VER(po.pestana == 1);
     VER(pant_opciones_paso(&po, E_CLIC, E_CLIC, 256, 210) == PO_CAMBIO && po.actual.vel_texto == 0);
-    VER(pant_opciones_paso(&po, E_CLIC, E_CLIC, 120, 396) == PO_CAMBIO && po.actual.sombra == 0);
-    VER(pant_opciones_paso(&po, E_CLIC, E_CLIC, 480, 75) == PO_SIGUE && po.pestana == 2);
-    VER(pant_opciones_paso(&po, E_CLIC, E_CLIC, 120, 146) == PO_CAMBIO && po.actual.skip_no_leido == 1);
-    VER(pant_opciones_paso(&po, E_CLIC, E_CLIC, 620, 510) == PO_ACEPTAR);
+    VER(pant_opciones_paso(&po, 0, 0, 256, 210) == PO_SIGUE);
+    CLIC_PO(120, 396, PO_CAMBIO); VER(po.actual.sombra == 0);
+    CLIC_PO(480, 75, PO_SIGUE); VER(po.pestana == 2);
+    CLIC_PO(120, 146, PO_CAMBIO); VER(po.actual.skip_no_leido == 1);
+    CLIC_PO(620, 510, PO_ACEPTAR);
     opc = po.actual;
     opciones_aplicar(&opc, m, &pant.ven, &z);
     VER(pant.ven.vel_ms == 0 && !pant.ven.sombra && m->cfg.skip_no_leido);
@@ -692,7 +704,8 @@ static void probar_opciones(const char *hd, const char *fuente) {
 
     /* 5) Boton Por defecto (x=150, y=510) restaura todo a 0x46d000 */
     pant_opciones_abrir(&po, &opc2);
-    VER(pant_opciones_paso(&po, E_CLIC, E_CLIC, 150, 510) == PO_CAMBIO);
+    CLIC_PO(150, 510, PO_CAMBIO);
+    #undef CLIC_PO
     VER(po.actual.vel_texto == 20 && po.actual.sombra == 1 && po.actual.skip_no_leido == 0);
 
     sup_soltar(&s1); sup_soltar(&s2);
@@ -802,8 +815,9 @@ static void probar_historial(const char *hd, const char *fuente) {
     pant_historial_dibujar(&ph, &ui, &s2);
     VER(pant_historial_paso(&ph, E_CLIC, E_CLIC, 0, 120, 534, &voz) == PH_VOZ && voz == 100042u);
 
-    /* 7) Boton Cerrar (750, 588) cierra el historial */
-    VER(pant_historial_paso(&ph, E_CLIC, E_CLIC, 0, 750, 588, &voz) == PH_CERRAR);
+    /* 7) Boton Cerrar (750, 588) cierra el historial al soltar */
+    VER(pant_historial_paso(&ph, E_CLIC, E_CLIC, 0, 750, 588, &voz) == PH_SIGUE && ph.btn_cerrar.st == 2);
+    VER(pant_historial_paso(&ph, 0, 0, 0, 750, 588, &voz) == PH_CERRAR);
 
     free(h);
     sup_soltar(&s1); sup_soltar(&s2);
@@ -850,25 +864,30 @@ static void probar_titulo(const char *hd, const char *fuente) {
     pant_titulo_dibujar(&pt, &ui, &s2);
     VER(memcmp(s1.px, s2.px, (size_t)PANT_W * PANT_H * 4) != 0);
 
-    VER(pant_titulo_paso(&pt, 10, E_CLIC, E_CLIC, 0, 650, 265) == PT_CARGAR);
+    VER(pant_titulo_paso(&pt, 10, E_CLIC, E_CLIC, 0, 650, 265) == PT_SIGUE && pt.btn[1].st == 2);
+    VER(pant_titulo_paso(&pt, 10, 0, 0, 0, 650, 265) == PT_CARGAR);
     VER(pant_titulo_paso(&pt, 10, E_CLIC_DER, E_CLIC_DER, 0, 650, 348) == PT_OPCIONES);
 
     /* Clic en Extra (650, 315): deshabilitada, no hace nada y mantiene st==3 */
     VER(pant_titulo_paso(&pt, 10, E_CLIC, E_CLIC, 0, 650, 315) == PT_SIGUE && pt.btn[2].st == 3);
+    VER(pant_titulo_paso(&pt, 10, 0, 0, 0, 650, 315) == PT_SIGUE && pt.btn[2].st == 3);
 
     /* Salir funde 2 s y Empezar dos veces 1 s (con la musica); recien ahi avisan */
     static const struct { int y, act; uint32_t callar; long ms; } CIERRE[2] = { { 382, PT_SALIR, 2000, 2000 }, { 235, PT_EMPEZAR, 1000, 2000 } };
     for (int k = 0; k < 2; k++) {
         pant_titulo_abrir(&pt, &ui, &azar); for (int i = 0; i < 12; i++) pant_titulo_paso(&pt, 10, 0, i ? 0 : E_CLIC, 0, -1, -1);
         VER(pant_titulo_paso(&pt, 10, E_CLIC, E_CLIC, 0, 650, CIERRE[k].y) == PT_SIGUE);
+        VER(pant_titulo_paso(&pt, 10, 0, 0, 0, 650, CIERRE[k].y) == PT_SIGUE);
         long van = 0; uint32_t callar = 0; int act; while ((act = pant_titulo_paso(&pt, 10, 0, 0, 0, -1, -1)) == PT_SIGUE && van < 5000) { van += 10; if (pt.callar_ms) callar = pt.callar_ms; pt.callar_ms = 0; pant_titulo_dibujar(&pt, &ui, &s1); }
         VER(act == CIERRE[k].act && callar == CIERRE[k].callar && van >= CIERRE[k].ms && van < CIERRE[k].ms + 100);
     }
-    if (hd) {                                                    /* la entrada: suma al contador, se acepta con el boton y se va a negro en 1 s */
+    if (hd) {                                                    /* la entrada: suma al contador, se acepta al soltar el boton y se va a negro en 1 s */
         PantEntrada pe = { 0 }; uint64_t vis = 41; azar = 1;
         VER(pant_entrada_abrir(&pe, hd, &vis, &azar) && vis == 82 && pe.numero == 82);
         VER(!pant_entrada_paso(&pe, 10, E_CLIC, E_CLIC, 5, 5) && !pe.aceptada); pant_entrada_dibujar(&pe, &s1);
-        VER(!pant_entrada_paso(&pe, 10, E_CLIC, E_CLIC, 400, 462) && pe.aceptada);
+        VER(!pant_entrada_paso(&pe, 10, 0, 0, 5, 5) && !pe.aceptada);
+        VER(!pant_entrada_paso(&pe, 10, E_CLIC, E_CLIC, 400, 462) && !pe.aceptada);
+        VER(!pant_entrada_paso(&pe, 10, 0, 0, 400, 462) && pe.aceptada);
         int van = 0; do { pant_entrada_dibujar(&pe, &s1); van++; } while (van < 200 && !pant_entrada_paso(&pe, 10, 0, 0, 400, 462));
         pant_entrada_dibujar(&pe, &s1); VER(van == 100); for (int i = 0; i < PANT_W * PANT_H; i++) VER(!(s1.px[i] & 0xffffff));
         pant_entrada_cerrar(&pe);
@@ -883,9 +902,110 @@ static void probar_titulo(const char *hd, const char *fuente) {
     soltar_motor_ui(m, &pant);
 }
 
+/* ---- Fase 1 (prompt-5): botones al soltar, sonidos de sistema (0/1/3) y fundidos cortables ---- */
+typedef struct {
+    int ids[64];
+    int n;
+} EspiaSe;
+
+static void espia_se_cb(void *u, int id) {
+    EspiaSe *e = u;
+    if (e->n < 64) e->ids[e->n++] = id;
+}
+
+static void probar_fase1_base(const char *hd, const char *fuente) {
+    EspiaSe se = { 0 };
+    UiBoton b[2] = {
+        { 10, 10, 80, 30, 0, true, false },
+        { 10, 50, 80, 30, 0, true, false },
+    };
+    int foco = -1, mx = -1, my = -1;
+
+    /* 1) Entrar con el boton ya apretado desde afuera no captura ni suena (0x499370) */
+    VER(ui_botones_paso_se(b, 2, &foco, &mx, &my, E_CLIC, 0, 20, 20, false, espia_se_cb, &se) == -1);
+    VER(!b[0].capturado && b[0].st == 0 && se.n == 0);
+
+    /* 2) Hover suena 0; apretar captura (st=2) sin activar; sacar afuera baja a st=0; soltar afuera cancela */
+    VER(ui_botones_paso_se(b, 2, &foco, &mx, &my, 0, 0, 20, 20, false, espia_se_cb, &se) == -1);
+    VER(b[0].st == 1 && se.n == 1 && se.ids[0] == UI_SE_PASAR);
+    VER(ui_botones_paso_se(b, 2, &foco, &mx, &my, E_CLIC, E_CLIC, 20, 20, false, espia_se_cb, &se) == -1);
+    VER(b[0].capturado && b[0].st == 2 && se.n == 1);
+    VER(ui_botones_paso_se(b, 2, &foco, &mx, &my, E_CLIC, 0, 200, 200, false, espia_se_cb, &se) == -1);
+    VER(b[0].capturado && b[0].st == 0);
+    VER(ui_botones_paso_se(b, 2, &foco, &mx, &my, 0, 0, 200, 200, false, espia_se_cb, &se) == -1);
+    VER(!b[0].capturado && b[0].st == 0 && se.n == 1);
+
+    /* 3) Apretar, salir afuera, volver a entrar y soltar adentro activa y suena 1 (0x499660/0x4997a0) */
+    VER(ui_botones_paso_se(b, 2, &foco, &mx, &my, E_CLIC, E_CLIC, 20, 20, false, espia_se_cb, &se) == -1);
+    VER(b[0].capturado && b[0].st == 2);
+    VER(ui_botones_paso_se(b, 2, &foco, &mx, &my, E_CLIC, 0, 200, 200, false, espia_se_cb, &se) == -1);
+    VER(b[0].st == 0);
+    VER(ui_botones_paso_se(b, 2, &foco, &mx, &my, E_CLIC, 0, 20, 20, false, espia_se_cb, &se) == -1);
+    VER(b[0].st == 2);
+    VER(ui_botones_paso_se(b, 2, &foco, &mx, &my, 0, 0, 20, 20, false, espia_se_cb, &se) == 0);
+    VER(se.n >= 2 && se.ids[se.n - 1] == UI_SE_ACEPTAR);
+
+    /* 4) Sonido 3 al abrir YesNoDialog (0x4a6d60) y SaveMode (0x469850), 1 al cancelar YesNo (0x4a6770) */
+    Fuente *f = fuente_abrir(fuente);
+    UiComun ui = { 0 };
+    VER(ui_comun_abrir(&ui, hd, f));
+    ui.se_sys = espia_se_cb; ui.se_u = &se;
+
+    se.n = 0;
+    UiSiNo d = { 0 };
+    ui_sino_abrir(&d, &ui, "Prueba?", "Si", "No", true);
+    VER(se.n == 1 && se.ids[0] == UI_SE_ABRIR);
+    VER(ui_sino_paso(&d, E_ESC, E_ESC, -1, -1) == SINO_NO);
+    VER(se.n == 2 && se.ids[1] == UI_SE_ACEPTAR);
+    ui_sino_cerrar(&d);
+
+    se.n = 0;
+    PantGuardar pg = { 0 };
+    pant_guardar_abrir(&pg, &ui, "build/prueba_se_", true, 0, -1);
+    VER(se.n == 1 && se.ids[0] == UI_SE_ABRIR);
+    int ran = -1;
+    VER(pant_guardar_paso(&pg, &ui, 0, 0, 0, 740, 545, &ran) == PG_SIGUE && se.n == 2 && se.ids[1] == UI_SE_PASAR);
+    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 740, 545, &ran) == PG_SIGUE);
+    /* Soltar afuera cancela sin cerrar */
+    VER(pant_guardar_paso(&pg, &ui, 0, 0, 0, 1, 1, &ran) == PG_SIGUE && se.n == 2);
+    /* Apretar y soltar adentro cierra y suena 1 */
+    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 740, 545, &ran) == PG_SIGUE);
+    VER(pant_guardar_paso(&pg, &ui, 0, 0, 0, 740, 545, &ran) == PG_CERRAR && se.ids[se.n - 1] == UI_SE_ACEPTAR);
+    pant_guardar_cerrar(&pg);
+
+    /* 5) UiFundido (0x449c40): mezcla intermedia y corte con clic/rueda/Ctrl */
+    Superficie prev = { 0 }, dst = { 0 };
+    VER(sup_crear(&prev, PANT_W, PANT_H, false) && sup_crear(&dst, PANT_W, PANT_H, false));
+    for (int i = 0; i < PANT_W * PANT_H; i++) { prev.px[i] = 0xffff0000u; dst.px[i] = 0xff0000ffu; }
+    UiFundido fun = { 0 };
+    ui_fundido_iniciar(&fun, 300);
+    VER(fun.activo);
+    ui_fundido_dibujar(&fun, &dst, &prev);
+    VER((dst.px[0] & 0xffffffu) == 0xff0000u); /* t=0: 100% pantalla anterior */
+    for (int i = 0; i < PANT_W * PANT_H; i++) dst.px[i] = 0xff0000ffu;
+    VER(ui_fundido_paso(&fun, 150, 0, 0, 0, true) && fun.activo);
+    ui_fundido_dibujar(&fun, &dst, NULL);
+    uint32_t mid = dst.px[0] & 0xffffffu;
+    VER(((mid >> 16) & 255) > 100 && ((mid >> 16) & 255) < 160 && (mid & 255) > 100 && (mid & 255) < 160);
+    /* Clic corta el fundido en el acto y devuelve true (consume el cuadro) */
+    VER(ui_fundido_paso(&fun, 16, E_CLIC, E_CLIC, 0, true) && !fun.activo);
+    /* Rueda corta si rueda_avanza, Ctrl corta siempre */
+    ui_fundido_iniciar(&fun, 300);
+    VER(ui_fundido_paso(&fun, 16, 0, 0, -1, false) && fun.activo);
+    VER(ui_fundido_paso(&fun, 16, 0, 0, -1, true) && !fun.activo);
+    ui_fundido_iniciar(&fun, 300);
+    VER(ui_fundido_paso(&fun, 16, E_CTRL, 0, 0, false) && !fun.activo);
+    ui_fundido_soltar(&fun);
+
+    sup_soltar(&prev); sup_soltar(&dst);
+    ui_comun_cerrar(&ui);
+    fuente_cerrar(f);
+}
+
 int main(int argc, char **argv) {
     const char *hd = (argc > 1 && argv[1][0]) ? argv[1] : NULL;
     const char *fuente = (argc > 2 && argv[2][0]) ? argv[2] : NULL;
+    probar_fase1_base(hd, fuente);
     probar_seleccion(hd, fuente, false);
     probar_seleccion(hd, fuente, true);
     probar_hipervinculo(hd, fuente);
@@ -896,7 +1016,7 @@ int main(int argc, char **argv) {
     probar_historial(hd, fuente);
     probar_pantalla_mz();
     probar_titulo(hd, fuente);
-    printf("prueba_ui OK (seleccion 0x62, hipervinculo 0x46->0x47, si/no, pausa, barras, guardar/cargar, opciones, historial y titulo; hd=%s)\n",
+    printf("prueba_ui OK (base fase1, seleccion 0x62, hipervinculo 0x46->0x47, si/no, pausa, barras, guardar/cargar, opciones, historial y titulo; hd=%s)\n",
            hd ? "real" : "memoria");
     return 0;
 }

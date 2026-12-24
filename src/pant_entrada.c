@@ -14,7 +14,7 @@ bool pant_entrada_abrir(PantEntrada *pe, const char *hd, uint64_t *visitas, uint
     ui_cargar_celdas(hd, "gd.arc", "Entrance.004", pe->cel, 4);
     pe->graf_ok = pe->cel[0].px && pe->cel[1].px && pe->cel[2].px && pe->cel[3].px;
     if (!pe->graf_ok || !sup_crear(&pe->vieja, PANT_W, PANT_H, false)) { pant_entrada_cerrar(pe); return false; }
-    pe->btn = (UiBoton){ 0x120, 0x1be, 0xe1, 0x23, 0, true };
+    pe->btn = (UiBoton){ 0x120, 0x1be, 0xe1, 0x23, 0, true, false };
     *visitas += (uint64_t)(azar_msvc(azar) % 10000);
     pe->numero = (uint32_t)*visitas;
     fundir(pe);
@@ -31,7 +31,7 @@ void pant_entrada_cerrar(PantEntrada *pe) {
 bool pant_entrada_paso(PantEntrada *pe, uint32_t dt, uint32_t input, uint32_t flanco, int mx, int my) {
     if (pe->tr_ms && (pe->tr_t += dt) >= pe->tr_ms) pe->tr_ms = 0;
     if (pe->aceptada) return !pe->tr_ms;
-    if (ui_botones_paso(&pe->btn, 1, &pe->foco, &pe->ult_mx, &pe->ult_my, input, flanco, mx, my, false) == 0 || flanco & E_CTRL) {   /* 0x44f3a0 */
+    if (ui_botones_paso_se(&pe->btn, 1, &pe->foco, &pe->ult_mx, &pe->ult_my, input, flanco, mx, my, false, pe->se_sys, pe->se_u) == 0 || flanco & E_CTRL) {   /* 0x44f3a0 / 0x44f550 */
         pe->aceptada = true; fundir(pe);
     }
     return false;

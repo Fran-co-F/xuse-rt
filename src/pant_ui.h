@@ -53,12 +53,27 @@ enum {
     MENU_SALIR     = 8,
 };
 
+/* Sonidos de sistema (0x480a60 -> k0000.bin entradas 0..4) */
+enum {
+    UI_SE_PASAR   = 0,
+    UI_SE_ACEPTAR = 1,
+    UI_SE_ABRIR   = 3,
+};
+
 /* Boton generico con estados 0=normal, 1=hover, 2=pulsado, 3=deshabilitado */
 typedef struct {
     int x, y, w, h;
     int st;
     bool habilitado;
+    bool capturado;                      /* 0x499660/0x4997a0: apretado sobre este boton, actua al soltar */
 } UiBoton;
+
+/* Fundido entre pantallas (0x449c40: 300 ms abrir/cerrar, 200 ms historial y cierre si/no) */
+typedef struct {
+    bool activo, capturar;
+    uint32_t t, ms;
+    Superficie vieja;
+} UiFundido;
 
 /* Recursos compartidos de pantallas (SubModeCommon.004 en gd.arc, YesNoDialog.004 en wnd.arc) */
 enum { UI_SUBMODE_MAX = 0x37 };
@@ -68,6 +83,8 @@ typedef struct {
     uint8_t bg_alfa;
     uint8_t calidad;
     bool sombra;
+    void (*se_sys)(void *u, int id);     /* 0x480a60 */
+    void *se_u;
 
     bool sino_cargado;
     Superficie sino_cel[4];              /* YesNoDialog.004 celdas 0..3 (wnd.arc, 0x4a7060) */
@@ -90,6 +107,8 @@ typedef struct {
     int ult_mx, ult_my;
     int resultado;                       /* SINO_ESPERANDO / SINO_SI / SINO_NO */
     Superficie fondo;                    /* la pantalla de abajo, velada al dibujar por primera vez */
+    void (*se_sys)(void *u, int id);
+    void *se_u;
 } UiSiNo;
 
 /* Menu contextual ligero sobre Superficie (reemplazo sin Win32 de TrackPopupMenuEx en 0x408130) */
@@ -102,6 +121,8 @@ typedef struct {
     TextoCampo lbl[UI_MENU_N];
     int foco;
     int ult_mx, ult_my;
+    void (*se_sys)(void *u, int id);
+    void *se_u;
 } UiMenu;
 
 /* Estado de pausa del guion al abrir una pantalla modal (0x407690) */
@@ -131,8 +152,16 @@ void ui_velar(Superficie *dst, const Superficie *src);
 void ui_fondo_capturar(Superficie *dst, const Superficie *src, int delta_brillo);
 void ui_texto_crear(TextoCampo *tc, Fuente *f, int fuente_id, const char *s, int tam, int peso, uint32_t col,
                     bool sombra, uint8_t calidad, int max_w, int max_h);
+void ui_sonar(const UiComun *u, int id);
+void ui_fundido_iniciar(UiFundido *f, uint32_t ms);
+void ui_fundido_soltar(UiFundido *f);
+bool ui_fundido_paso(UiFundido *f, uint32_t dt, uint32_t input, uint32_t flanco, int rueda, bool rueda_avanza);
+void ui_fundido_dibujar(UiFundido *f, Superficie *dst, const Superficie *prev);
 int ui_botones_paso(UiBoton *btns, int n, int *foco, int *ult_mx, int *ult_my,
                     uint32_t input, uint32_t flanco, int mx, int my, bool horizontal);
+int ui_botones_paso_se(UiBoton *btns, int n, int *foco, int *ult_mx, int *ult_my,
+                       uint32_t input, uint32_t flanco, int mx, int my, bool horizontal,
+                       void (*se_sys)(void *u, int id), void *se_u);
 
 /* ---- UiSiNo ---- */
 void ui_sino_abrir(UiSiNo *d, UiComun *u, const char *msg, const char *txt_si, const char *txt_no, bool cancelable);

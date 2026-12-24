@@ -45,7 +45,11 @@ typedef struct {
     int btn_arriba_st;                   /* 0..3 (celda 3) */
     int btn_abajo_st;                    /* 0..3 (celda 4) */
     int thumb_st;                        /* 0..3 (celda 2) */
+    int sb_hover;                        /* -1, 0=arriba, 1=abajo, 2=pulgar */
     UiBoton btn_cerrar;                  /* (0x2dc, 0x244, 0x33, 0x12) celda 5 */
+    int foco_cerrar, ult_mx, ult_my;
+    void (*se_sys)(void *u, int id);
+    void *se_u;
 
     bool graf_ok;
     Superficie cel[6];                   /* wnd.arc/LogWnd.004 celdas 0..5 (0x41f0f0) */

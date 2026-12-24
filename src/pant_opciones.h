@@ -22,6 +22,9 @@ typedef struct {
     OpcionesJuego respaldo;              /* copia al abrir para poder cancelar (0x482750) */
     int arrastre_slider;                 /* -1 o indice de deslizador arrastrado */
     int hover_id;                        /* identificador visual para resaltar */
+    int cap_id;                          /* boton/casilla capturado al apretar (actua al soltar) */
+    void (*se_sys)(void *u, int id);
+    void *se_u;
     UiBoton btn_tab[PO_PESTANAS];
     UiBoton btn_defecto;
     UiBoton btn_cancelar;
