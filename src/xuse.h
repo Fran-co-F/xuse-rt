@@ -79,7 +79,7 @@ typedef struct {
     uint32_t extra;
     uint32_t escena, etiqueta, offset;
 } Hipervinculo;                                          /* op 0x46, 0x477460 */
-enum { MAX_PAG = 32 };                                   /* el guion llega a 10 */
+enum { MAX_PAG = 96 };                                   /* la mas larga del guion tiene 47 instrucciones (8:3063); medido con las trazas */
 typedef struct {
     char etiqueta_texto[35]; /* +0x04, op 0x3b, hasta 0x22 bytes + NUL */
     int32_t escena;          /* +0x3c */
@@ -115,6 +115,7 @@ typedef struct {
         int32_t pag_escena;
     } texto;
     char titulo[65];         /* +0x5e8: nombre de la etiqueta por la que se entro a la subescena (0x470990) */
+    int32_t sub_escena; uint32_t sub_etiqueta; /* +0x632, +0x63e: a donde fue el enlace que se siguio desde aca (0x467740); -1 = no se sabe */
 } Estado;
 
 /* ---------- entrada (0x4a7ec0) ---------- */
@@ -198,6 +199,7 @@ struct Motor {
     uint8_t texto_espera;                /* 0x4a1940 (+0x444): 0 nada, 1 escribiendo, 2 brn (0x52), 3 pagina (0x53/modo 0) */
     uint32_t espera_ms;                  /* 0x51ed74: contador de op 0x66 */
     uint32_t auto_ms;                    /* +0x1a0 de 0x4a53f0: lo que falta para que auto avance solo en 0x68 */
+    uint32_t enl_texto; bool enl_vivo;   /* enlaces hasta el ultimo texto mostrado, y si ese texto trajo uno activo (0x48f7e0) */
     uint32_t paginas_mal;                /* para las pruebas: veces que pagina_rehacer no cerro */
     bool texto_ya;                       /* la pagina se esta rehaciendo: el texto sale entero, sin escribirse */
     Tarea *tareas, *guion, *trans, *t_capas;       /* 0x51e794, tarea del guion, 0x51dd18 */

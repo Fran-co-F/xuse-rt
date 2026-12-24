@@ -61,6 +61,7 @@ Terms used below:
 - **Skip** and **auto**: the two reading modes. Most opcodes that show something turn them off when the player cuts, if the option
   says so (`0x470490`).
 - **Variable id**: bit `0x8000` set is a local variable (up to 150), clear is a global one (up to 20).
+- **End of a scene**: after the last instruction comes the first one again (`0x4baa10`).
 - **Band and order**: where something is drawn. The band picks a group and the order, 24 bits, the position inside it. With the
   same order, the newest goes on top.
 
@@ -196,7 +197,7 @@ Both have the same handler; in this script `41` always has a voice and `40` neve
 |---|---|
 | 0 | string 0 is the speaker's name |
 | 1 | a ruby block follows. It is always empty in this game: ruby comes from `44` |
-| 4 | always set; *unknown* |
+| 4 | always set in this script; *unknown* |
 
 - **Voice**: speaker = `(voice - 1) / 100000`, clip = `(voice - 1) % 100000 + 1`; 0 means no voice. A new voice fades the previous one
   out in 400 ms. There is no voice while skipping or holding Ctrl.

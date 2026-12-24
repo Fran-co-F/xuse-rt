@@ -15,11 +15,11 @@ static const Campo CAMPOS[] = {
     UNO("tBAN", texto.banderas), UNO("tNOM", texto.con_nombre), UNO("tVOZ", texto.voz), UNO("tIND", texto.indice), UNO("tMOD", texto.modo), UNO("tEST", texto.estilo), UNO("tWX ", texto.win_x),
     UNO("tWY ", texto.win_y), UNO("tASP", texto.aspecto), UNO("tCFI", texto.cursor_fila), UNO("tCCO", texto.cursor_col), VARIOS("tENL", texto.enlaces), UNO("tNEN", texto.n_enlaces),
     VARIOS("tPAG", texto.pag), UNO("tNPA", texto.n_pag), UNO("tPES", texto.pag_escena), VARIOS("eTIT", titulo),
-    UNO("tLFI", texto.lineas_fijas), UNO("tCOF", texto.col_fija), VARIOS("eSON", sonidos), UNO("eNSO", n_sonidos),
+    UNO("tLFI", texto.lineas_fijas), UNO("tCOF", texto.col_fija), VARIOS("eSON", sonidos), UNO("eNSO", n_sonidos), UNO("eSES", sub_escena), UNO("eSET", sub_etiqueta),
 };
 enum { N_CAMPOS = sizeof CAMPOS / sizeof *CAMPOS, CAB = 16 };
 static const char FIRMA[8] = "XUSERT1";
-_Static_assert(sizeof(Estado) == 43932, "Estado cambio: sumar el campo nuevo a CAMPOS (si hay que guardarlo) y poner aca el tamano nuevo");
+_Static_assert(sizeof(Estado) == 44196, "Estado cambio: sumar el campo nuevo a CAMPOS (si hay que guardarlo) y poner aca el tamano nuevo");
 
 void bloque_soltar(Bloque *b) { free(b->b); memset(b, 0, sizeof *b); }
 static void meter(Bloque *b, const void *p, size_t n) {
@@ -73,7 +73,7 @@ static bool leer_partida(const Bloque *b, Leida *l) {            /* no toca el m
     }
     if (l->cap[3] < 0 || l->cap[3] > MAX_SUBESCENAS) { aviso("la partida tiene %d subescenas", l->cap[3]); return false; }
     uint32_t prof = (uint32_t)l->cap[3]; Estado *e = l->e = calloc(prof + 1, sizeof *e); l->pila = calloc(MAX_SUBESCENAS + 1, sizeof *l->pila); bool ok = e && l->pila; uint32_t vistos = 0;
-    for (uint32_t i = 0; ok && i <= prof; i++) { e[i].escena = -1; for (int k = 0; k < N_CAPAS; k++) e[i].capas[k].preset = -1; }
+    for (uint32_t i = 0; ok && i <= prof; i++) { e[i].escena = e[i].sub_escena = -1; for (int k = 0; k < N_CAPAS; k++) e[i].capas[k].preset = -1; }
     for (o = 0; ok && siguiente(b, &o, c, &p);) for (size_t i = 0; i < N_CAMPOS; i++) {
         const Campo *q = &CAMPOS[i]; if (memcmp(c, q->marca, 4) || c[1] > prof) continue;
         if (c[2] != q->tam || c[3] > q->n) { aviso("la partida es de otra version (%s)", q->marca); ok = false; break; }

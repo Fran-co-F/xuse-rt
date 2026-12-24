@@ -14,9 +14,10 @@ Lo marcado **(pendiente)** no está resuelto: hay que mirarlo en el exe, no supo
 | Números de fondo, bustup, voz, SE y BGM | todos existen en los archivos (`verif_refs.py`) |
 | Esqueleto: instrucciones implementadas, una por una | 80.269 ejecutadas, 0 fallas, con ASan/UBSan |
 
-**Contra el original en marcha** (`tools/comparar`, 50 trazas, 23-12-2026): 17.071 ops de las 47 implementadas, 107.170 llamadas, 0 diferencias en
-valor devuelto, cuadros que tarda, PC, pila, skip/auto/corte, transición viva, capas (id, imagen, x, y, orden, mezcla) y variables.
-No se compara todavía: sonido, cuánto tarda en escribirse el texto (se toma de la traza), los parámetros de los filtros, skip y auto encendidos.
+**Contra el original en marcha** (`tools/comparar`, 24-12-2026): el guion entero, instrucción por instrucción, con clic seguido, con pausas, con skip y con Ctrl; 0 diferencias en
+valor devuelto, cuadros que tarda, PC, pila, skip/corte, transición viva, capas (id, imagen, x, y, orden, mezcla) y variables. Se vieron los 84 saltos condicionales por los dos lados
+y las dos opciones de la elección. Cómo se graba y qué números da: `tools/comparar/README.md`.
+No se compara todavía: sonido, cuánto tarda en escribirse el texto (se toma de la traza), los parámetros de los filtros y el automático encendido.
 El dibujo se compara aparte, píxel por píxel, con las capas leídas del original: sección 4.
 
 ## 1. Archivos de CDFiles
@@ -213,6 +214,9 @@ Implementadas en `src/ops_*.c`. Devuelven 2 salvo que se diga otra cosa.
 - `43` (`0x4772a0`): cierra la ventana. Devuelve 0 si b ≠ 0, si no 2.
 - `44` ruby (`0x495c10` -> `0x494a60` / `0x494b10`): registro `{u16 fila, u16 col, u16 largo, u16 modo, u32 extra}` (12 bytes) y si `largo != 0`, `{u32 tam, u8 texto[tam]}`. Ajusta fila/columna 1-based relativas al cursor (`+0x34/+0x36`) y acota `modo` a 0–3. Devuelve 2.
 - `46` hipervínculo (`0x477460` -> `0x492f00`): registro `{u16 fila, u16 col, u16 largo, u32 var_id, i32 índice_tabla, u32 extra}` (18 bytes). Valida el destino en la tabla y la base de etiquetas y registra el enlace en `Estado.texto`. Devuelve 2.
+  Está activo si su variable no es 0 y su destino no es una página ya abierta (`0x464870`: el padre anota escena y etiqueta del enlace seguido en `+0x632`/`+0x63e`, `0x467740`); si no, es texto común.
+  Mientras el **último** texto mostrado traiga un enlace activo (`0x4a2180` -> `0x48f7e0`; los de textos anteriores de la página no cuentan): al mostrarlo se apagan skip y automático
+  (`0x46d200`, según `0x51ed42` y `0x51ed43`), Ctrl mantenido no pasa la espera (`0x475d50`; un clic, Enter o volver a apretar Ctrl, sí) y al avanzar se autoguarda (`0x467c60(4)`).
 - `47` volver de subescena (`0x4776c0` -> `0x46f570(1, 0)` + `0x467560`): si `0x51ed42`/`0x51ed43` están activas (por defecto `true`, `0x46d000`) apaga skip/auto; falla si profundidad (`0x519588`) == 0; si no, limpia ventanas, capas y texto (`0x46f570(1, 0)`), corta voz y el sonido de la subescena, desapila el `Estado` padre, pone `dt = 0` (`0x519098`), espera `0x51ed7c` (100 ms, `0x477680` devuelve 0) y restaura escena/PC y los sonidos en bucle del padre (`0x46eda0` -> `0x46e6f0` + `0x47d2b0`, devuelve 2). No mata la transición activa. El handler inicial devuelve 2. La apertura vive en `subescena_abrir` (`0x470cc0` -> `0x470990`, copia entera de `Estado`, tope 10).
 - Cursor del texto (`Estado.texto +0x34` fila, `+0x36` columna): se actualiza en `0x475f40` (`0x4b97b0` + `0x487b50`, contando caracteres CP932 con `0x4b9390`; en modo 1 queda fijado con `0x487bc0`), `0x52` (`0x476780`) agrega una línea vacía al cursor y lo fija, y vuelve a 0 al pasar de página (`0x476d20` -> `0x46f4b0` -> `0x4870c0`) o al limpiar todo (`0x46f570`).
 - `48` fijar raíz (`0x477900` -> `0x467670` -> `0x463d50`): si profundidad > 0, descarta los estados padres y deja el actual en nivel 0. Devuelve 2.

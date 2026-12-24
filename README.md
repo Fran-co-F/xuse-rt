@@ -26,7 +26,14 @@ Playable from start to finish: automatic games go from the title to the end and 
 - **Added here**: mods, scripts in UTF-8, quick save, image filters (Anime4K), a texthooker for Yomitan and touch controls.
 - **Not tested yet**: a real Windows machine, a phone and a real gamepad.
 
-It is compared with the original running under Wine, instruction by instruction and frame by frame. The small differences that remain are listed in
+It is compared with the original running under Wine:
+
+| | |
+|---|---|
+| Script | 84,698 of the 84,713 instructions (99.98 %), in all 172 scenes, leave the same state as in the original |
+| Pictures | 2,092 of 2,169 frames taken all over the script are identical, pixel by pixel. Most of the others differ in one letter that Wine cuts wrong |
+
+Sound, typing speed and auto mode are only compared in short recordings. The small differences that remain are listed in
 [tools/comparar/README.md](tools/comparar/README.md) (Spanish).
 
 ## Quick start (Linux)

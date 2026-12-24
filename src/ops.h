@@ -21,6 +21,7 @@ int op55_fondo_n(Motor *, Tarea *), op56_fondo_color(Motor *, Tarea *), op6d_sac
 int op72_cerrar(Motor *, Tarea *), op74_cerrar_blanco(Motor *, Tarea *), op77_mascara(Motor *, Tarea *);
 int op36_cap_inicio(Motor *, Tarea *), op37_cap_fin(Motor *, Tarea *), op38_cap_limpiar(Motor *, Tarea *), op39_cap_borrar_hist(Motor *, Tarea *);
 int op62_seleccion(Motor *, Tarea *), op66_esperar_ms(Motor *, Tarea *), op68_esperar_clic(Motor *, Tarea *), op69_esperar_se(Motor *, Tarea *);
+bool enlace_activo(const Motor *m, const Hipervinculo *h);  /* 0x492bb0 */
 bool espera_atiende(const Motor *m);                     /* 0x62, 0x68 o 0x69 esperando: tambien atienden menu, guardar y cargar */
 void motor_retomar(Motor *m);                             /* 0x46e6f0: rehace la pagina del Estado cargado y deja lista la op guardada */
 int op91_creditos(Motor *, Tarea *), op94_fin_extra(Motor *, Tarea *), op96_fin_juego(Motor *, Tarea *), op97_video(Motor *, Tarea *);

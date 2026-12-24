@@ -47,7 +47,7 @@ void poner_op(Motor *m, Tarea *t) {
     m->pasos++;
     if (m->cobertura && i) bit_poner(m->cobertura, leido_num(m->esc.id, m->pc));
 }
-void siguiente_op(Motor *m, Tarea *t) { m->pc++; poner_op(m, t); }
+void siguiente_op(Motor *m, Tarea *t) { if (++m->pc >= m->esc.n_instr) m->pc = 0; poner_op(m, t); }       /* 0x4729c0: despues de la ultima, la primera (medido en la 168) */
 
 bool destino(Motor *m, uint16_t k, uint32_t *escena, uint32_t *offset) {
     if (k >= m->esc.n_tabla) { aviso("escena %d: destino %u fuera de la tabla", m->esc.id, k); return false; }

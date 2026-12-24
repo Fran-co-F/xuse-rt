@@ -376,8 +376,8 @@ static void probar_grupo_e(void) {
     es.pant_act = true;
     VER(paso(m) == R_CUADRO && es.creds == 1 && es.ult_cred_tipo == 1, "0x91 abre creditos tipo 1 y devuelve 0");
     VER(paso(m) == R_CUADRO && m->pc == 8, "0x91 espera pantalla");
-    es.pant_act = false;
-    VER(paso(m) == R_SEGUIR && m->pc == 9, "0x91 avanza al terminar");
+    es.pant_act = false; m->skip = m->autom = true;
+    VER(paso(m) == R_SEGUIR && m->pc == 9 && !m->skip && !m->autom, "0x91 avanza al terminar, con skip y automatico apagados");
 
     es.pant_act = true;
     VER(paso(m) == R_SEGUIR && es.vids == 1 && es.ult_vid_id == 2 && es.ult_vid_cort, "0x97 abre video 2 cortable y devuelve 2");

@@ -27,7 +27,7 @@ HUECO, FIN = 0x4f6320, 0x4f7000
 CTL = 0x566f00          # final de .data (bss); se verifica que este en cero antes de usarlo
 AZAR = 0x445497, 0x4195ec   # llamadas a rand() que se reemplazan: MeltDown y ruido
 HORA = 0x453eda, 0x4546ec, 0x45477a, 0x45486d, 0x454933   # llamadas a timeGetTime() que se reemplazan: los creditos
-CAMPOS = 'activo buf tam escritos cuadro dt clic escena tarea_guion forzar parar parado leidos todas tecla x y offset foto_cada foto_buf foto_n fotos fotos_leidas azar h_capas h_vars manual pasos entrada previa rueda foto_ya espia mx my'.split()
+CAMPOS = 'activo buf tam escritos cuadro dt clic escena tarea_guion forzar parar parado leidos todas tecla x y offset foto_cada foto_buf foto_n fotos fotos_leidas azar h_capas h_vars manual pasos entrada previa rueda foto_ya espia mx my enl pok_n pok'.split()
 REG = struct.Struct('<16I')
 NOMBRES = 'cuadro tarea accion ret sig sig2 escena pc escena2 pc2 flags flanco n_pila transicion texto extra'.split()
 
@@ -97,6 +97,10 @@ class Original:
         a = CTL + 4 * CAMPOS.index(c)
         return self.u32(a) if v is None else self.w32(a, v)
 
+    def pok(self, pares):
+        """lo que se escribe en Estado y en las variables al empezar la escena: ver Ctl.pok en gancho.c"""
+        a = CTL + 4 * CAMPOS.index('pok'); v = [x & 0xffffffff for p in pares for x in p]; assert len(v) <= 24
+        self.wr(a, struct.pack(f'<{len(v)}I', *v)); self.ctl('pok_n', len(v))
     def compilar(self):
         d = os.path.join(O, 'gancho'); os.makedirs(d, exist_ok=True)
         subprocess.run(['gcc', '-m32', '-march=i686', '-ffreestanding', '-Os', '-fno-pic', '-fno-pie', '-fno-stack-protector', '-fcf-protection=none', '-fno-asynchronous-unwind-tables',
@@ -110,7 +114,7 @@ class Original:
     def enganchar(self, dt=16, clic=0, tam=1 << 18, rapido=True, manual=0):
         assert self.base == 0x400000, f'el exe se cargo en {self.base:#x}'
         b, s = self.gancho or self.compilar(); assert len(b) <= FIN - HUECO, len(b)
-        assert not any(self.rd(HUECO, len(b))) and not any(self.rd(CTL, 4 * len(CAMPOS))), 'el hueco no esta vacio'
+        assert not any(self.rd(HUECO, len(b))) and not any(self.rd(CTL, 0x100)), 'el hueco no esta vacio'
         assert self.rd(0x40932f, 6) == bytes.fromhex('8b571456ffd2') and self.rd(0x406fd3, 5) == bytes.fromhex('e838280000') and all(self.rd(d, 6) == bytes.fromhex('ff15c4714f00') for d in AZAR) and all(self.rd(d, 6) == bytes.fromhex('ff15a4744f00') for d in HORA)
         jmp = lambda de, a, op=0xe9: struct.pack('<Bi', op, a - de - 5)
         for c, v in dict(tam=tam, dt=dt, clic=clic, escena=0xffffffff, activo=1, todas=1, tecla=1, x=400, y=120, azar=1, foto_n=2 if manual else 0, manual=manual).items(): self.ctl(c, v)
