@@ -39,7 +39,7 @@ bool etiquetas_cargar(BaseEtiquetas *b, const char *dir) {
     uint8_t k = 0x1b;                                    /* 0x4bcb20 */
     for (size_t i = 0; i < t; i++) { d[i] ^= k; k = (uint8_t)(((k ^ 0xa1) >> 1) + i); }
     memset(b, 0, sizeof *b);
-    uint32_t ns = t >= 6 ? u32(d) : 0; size_t cap = 0;
+    uint32_t ns = t >= 6 ? u32(d) : 0; size_t cap = 0, nom_n = 0, nom_cap = 0;
     if (!ns || ns > (t - 6) / 4 || crc16(d, ns * 4 + 6)) goto mal;
     for (uint32_t s = 0; s < ns; s++) {                  /* 0x4bce60 */
         size_t o = u32(d + 4 + 4 * s), f = s + 1 < ns ? u32(d + 8 + 4 * s) : t;
@@ -53,7 +53,7 @@ bool etiquetas_cargar(BaseEtiquetas *b, const char *dir) {
             if (tam - p < 0x16 || u32(q + p) > tam - p - 0x16) { free(tmp); goto mal; }
             uint32_t l = u32(q + p); const uint8_t *v = q + p + 4 + l;
             if (crc16(q + p, l + 0x16)) { free(tmp); goto mal; }
-            tmp[j].e = (Etiqueta){ s, u32(v + 8), u32(v + 4), u32(v), (int32_t)u32(v + 12) };
+            tmp[j].e = (Etiqueta){ s, u32(v + 8), u32(v + 4), u32(v), (int32_t)u32(v + 12), 0 };
             tmp[j].nom = q + p + 4; tmp[j].l = l;
             p += l + 0x16;
         }
@@ -66,12 +66,26 @@ bool etiquetas_cargar(BaseEtiquetas *b, const char *dir) {
             if (!x) { free(tmp); goto mal; }
             b->e = x; cap = ncap;
         }
-        for (uint32_t j = 0; j < n; j++) b->e[b->n++] = tmp[j].e;
+        for (uint32_t j = 0; j < n; j++) {
+            size_t need = nom_n + tmp[j].l + 1u;
+            if (need > nom_cap) {
+                size_t nc = nom_cap ? nom_cap : 8192;
+                while (nc < need) nc *= 2;
+                char *np = realloc(b->nombres, nc);
+                if (!np) { free(tmp); goto mal; }
+                b->nombres = np; nom_cap = nc;
+            }
+            tmp[j].e.nom_off = (uint32_t)nom_n;
+            if (tmp[j].l) memcpy(b->nombres + nom_n, tmp[j].nom, tmp[j].l);
+            b->nombres[nom_n + tmp[j].l] = '\0';
+            nom_n += tmp[j].l + 1u;
+            b->e[b->n++] = tmp[j].e;
+        }
         free(tmp);
     }
     b->n_escenas = ns; free(d); return true;
 mal:
-    aviso("0.cd danado"); free(d); free(b->e); memset(b, 0, sizeof *b); return false;
+    aviso("0.cd danado"); free(d); free(b->e); free(b->nombres); memset(b, 0, sizeof *b); return false;
 }
 
 const Etiqueta *etiqueta_buscar(const BaseEtiquetas *b, uint32_t escena, uint32_t id) {

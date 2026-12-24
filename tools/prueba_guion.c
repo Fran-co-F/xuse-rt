@@ -33,7 +33,7 @@ static void nivel(void *u, uint32_t n) { if (n > 256) { fprintf(stderr, "nivel %
 int main(int argc, char **argv) {
     if (argc < 2) { fprintf(stderr, "uso: prueba_guion CDFiles [registros]\n"); return 2; }
     bool registros = argc > 2 && !strcmp(argv[2], "registros"); Cuenta k = { 0 };
-    Salida s = { &k, sonar, callar, suena, texto, listo, completar, ventana, ventana_aspecto, ventana_pos, fuente, ruby, hipervinculo, sangria, sel_abrir, sel_elegida, cred_abrir, vid_abrir, pant_activa, pant_titulo, pant_extra, capturar, nivel };
+    Salida s = { &k, sonar, callar, suena, texto, listo, completar, ventana, ventana_aspecto, ventana_pos, fuente, ruby, hipervinculo, sangria, sel_abrir, sel_elegida, cred_abrir, vid_abrir, pant_activa, pant_titulo, pant_extra, capturar, nivel, NULL, NULL };
     Motor *m = malloc(sizeof *m); if (!m || !motor_abrir(m, argv[1], &s)) return 1;
     uint32_t ne = m->etiquetas.n_escenas; motor_cerrar(m);
     uint64_t usos[0x9e] = { 0 }, faltas[0x9e] = { 0 }, pasos = 0, hechas = 0, malas = 0, cuadros = 0; int fin_guion = 0, fin_pila = 0, fin_cap = 0, fin_error = 0, fin_tope = 0; Bits vistas = { 0 };

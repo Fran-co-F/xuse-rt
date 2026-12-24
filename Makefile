@@ -98,12 +98,13 @@ comparar_fotos: tools/comparar/comparar_fotos.c tools/comparar/fotos.h $(DIBUJO)
 build/asan/comparar_fotos: tools/comparar/comparar_fotos.c tools/comparar/fotos.h $(DIBUJO) $(DIBUJO_HDR) | build/asan
 	$(CC) $(ASAN_FLAGS) -o $@ tools/comparar/comparar_fotos.c $(DIBUJO) -lz -lm
 
-PANT = src/pantalla.c $(filter-out src/xarc.c src/bin.c,$(DIBUJO))
-comparar_traza: $(MOTOR_OBJ) tools/comparar/comparar_traza.c tools/comparar/fotos.h src/pantalla.h $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR)
-	$(CC) $(CFLAGS) -o $@ tools/comparar/comparar_traza.c $(PANT) $(MOTOR_OBJ) -lz -lm
+PANT = src/pantalla.c src/ventana.c src/letra.c src/texto.c $(filter-out src/xarc.c src/bin.c,$(DIBUJO))
+PANT_HDR = src/pantalla.h src/ventana.h src/letra.h src/texto.h src/cp932.h
+comparar_traza: $(MOTOR_OBJ) tools/comparar/comparar_traza.c tools/comparar/fotos.h $(PANT_HDR) $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR)
+	$(CC) $(CFLAGS) $(FT_CFLAGS) -o $@ tools/comparar/comparar_traza.c $(PANT) $(MOTOR_OBJ) $(FT_LIBS) -lz -lm
 
-build/asan/comparar_traza: $(ASAN_MOTOR_OBJ) tools/comparar/comparar_traza.c tools/comparar/fotos.h src/pantalla.h $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR)
-	$(CC) $(ASAN_FLAGS) -o $@ tools/comparar/comparar_traza.c $(PANT) $(ASAN_MOTOR_OBJ) -lz -lm
+build/asan/comparar_traza: $(ASAN_MOTOR_OBJ) tools/comparar/comparar_traza.c tools/comparar/fotos.h $(PANT_HDR) $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR)
+	$(CC) $(ASAN_FLAGS) $(FT_CFLAGS) -o $@ tools/comparar/comparar_traza.c $(PANT) $(ASAN_MOTOR_OBJ) $(FT_LIBS) -lz -lm
 
 TEXTO_SRC = src/letra.c src/texto.c src/lienzo.c
 TEXTO_HDR = src/letra.h src/texto.h src/cp932.h src/lienzo.h

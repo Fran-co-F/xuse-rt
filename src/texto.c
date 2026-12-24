@@ -13,6 +13,7 @@ struct TextoChar {
     LetraEstilo est;         /* +0xe8 */
     uint32_t alin;           /* +0x120 */
     int celda_w, celda_h;    /* +0xde, +0xdc */
+    int cell_inc;            /* +0xe4 (gmCellIncX, usado en ruby 0x48b3f0 / 0x48cb50) */
     int ancho_vis;           /* +0x124 */
     int dx, dy;              /* +0x04, +0x08 */
     int pad_x, pad_y;        /* +0x108, +0x10a */
@@ -77,6 +78,7 @@ static bool construir_char(Fuente *f, TextoChar *c) {
         c->celda_w = tm_h;
         c->celda_h = g.adv;
     }
+    c->cell_inc = g.cell_inc;
     if (!letra_construir(&c->img, &c->dx, &c->dy, &c->pad_x, &c->pad_y, &g, &c->est))
         return false;
     c->img_ok = true;
@@ -328,7 +330,7 @@ bool texto_agregar_ruby(TextoCampo *tc, uint16_t fila, uint16_t col, uint16_t la
     r.base_idx = malloc(cap * sizeof *r.base_idx);
     if (!r.chars || !r.base_idx) { free(r.chars); free(r.base_idx); return false; }
 
-    int ancho_acc = 0;
+    int ancho_acc = 0, rem = 0;
     for (size_t i = 0; i < len; ) {
         if (ruby_cp932[i] == 0) break;
         uint16_t ch = ruby_cp932[i++];
@@ -347,7 +349,8 @@ bool texto_agregar_ruby(TextoCampo *tc, uint16_t fila, uint16_t col, uint16_t la
             return false;
         }
         r.base_idx[r.n_chars] = -1;
-        ancho_acc += rc->celda_w;
+        ancho_acc += rc->celda_w + rem; /* 0x48b3f0 */
+        rem = rc->cell_inc - rc->celda_w;
         r.n_chars++;
     }
     r.ancho_total = ancho_acc;
@@ -487,7 +490,7 @@ static void armar_rubys(TextoCampo *tc) {
                     construir_char(tc->fuente, rc);
                 }
             }
-            pos_fp += ((int64_t)rc->celda_w << 32) + paso_fp;
+            pos_fp += ((int64_t)rc->cell_inc << 32) + paso_fp; /* 0x48cb50 */
         }
     }
 }
@@ -756,6 +759,20 @@ bool texto_rectangulo(TextoCampo *tc, int *x0, int *y0, int *x1, int *y1) {
     if (y0) *y0 = tc->caja_y0;
     if (x1) *x1 = tc->caja_x1;
     if (y1) *y1 = tc->caja_y1;
+    return true;
+}
+
+bool texto_ultimo_char_rect(TextoCampo *tc, int *x0, int *y0, int *x1, int *y1) {
+    if (!texto_armar(tc) || tc->n_vis == 0) return false;
+    const TextoLineaVis *lv = &tc->lineas_vis[tc->n_vis - 1];
+    if (lv->n == 0) return false;
+    const TextoChar *c = &tc->chars[lv->ini + lv->n - 1];
+    int lx = c->pos_x + c->pad_x;
+    int ly = c->pos_y + c->pad_y;
+    if (x0) *x0 = lx;
+    if (y0) *y0 = ly;
+    if (x1) *x1 = lx + c->celda_w;
+    if (y1) *y1 = ly + c->celda_h;
     return true;
 }
 

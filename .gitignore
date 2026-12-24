@@ -5,6 +5,7 @@ corromper
 *.tsv
 prueba_guion
 prueba_ops
+prueba_texto
 comparar_traza
 __pycache__/
 *.trz

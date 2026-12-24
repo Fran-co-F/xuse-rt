@@ -44,7 +44,8 @@ typedef struct {
 typedef struct {
     int w, h;                /* gmBlackBoxX, gmBlackBoxY (tras 2x->1x si calidad >= 4) */
     int ox, oy;              /* gmptGlyphOrigin.x, gmptGlyphOrigin.y */
-    int adv;                 /* abcA + abcB + abcC (0x48971f) */
+    int adv;                 /* abcA + abcB + abcC (0x48971f, +0xda/+0xde) */
+    int cell_inc;            /* gmCellIncX (0x49c8f0 + 0x489768, +0xe4: usado por ruby 0x48b3f0/0x48cb50) */
     int tm_height;
     int tm_ascent;
     int tm_ilead;

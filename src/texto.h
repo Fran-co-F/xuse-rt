@@ -118,6 +118,8 @@ bool texto_armar(TextoCampo *tc);
 size_t texto_lineas_visibles(TextoCampo *tc);
 size_t texto_chars_en_linea(TextoCampo *tc, size_t linea_vis);
 bool texto_rectangulo(TextoCampo *tc, int *x0, int *y0, int *x1, int *y1);
+/* 0x48f690: caja del ultimo caracter de la ultima linea visible (ancla 2 de WaitIcon). */
+bool texto_ultimo_char_rect(TextoCampo *tc, int *x0, int *y0, int *x1, int *y1);
 
 /* 0x4866a0 + 0x48e230: dibuja el campo en (ox, oy) de dst.
  * Si completo == true, dibuja todas las lineas; si no, dibuja lineas_enteras completas + chars_parcial de la siguiente

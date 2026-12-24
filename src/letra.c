@@ -164,6 +164,7 @@ bool fuente_glifo(Fuente *f, int fuente_id, int tam, int peso, uint8_t calidad, 
         *out = (LetraGlifo){
             .w = 0, .h = 0, .ox = 0, .oy = 0,
             .adv = (cp932 > 0xffu ? tam : tam / 2) + (peso >= 550 ? 1 : 0),
+            .cell_inc = (cp932 > 0xffu ? tam : tam / 2),
             .tm_height = m.tm_height, .tm_ascent = m.tm_ascent, .tm_ilead = m.tm_ilead,
             .alfa = NULL,
         };
@@ -182,6 +183,7 @@ bool fuente_glifo(Fuente *f, int fuente_id, int tam, int peso, uint8_t calidad, 
     LetraGlifo g = {
         .w = 0, .h = 0, .ox = 0, .oy = 0,
         .adv = (cp932 > 0xffu ? tam : tam / 2) + (peso >= 550 ? 1 : 0),
+        .cell_inc = (cp932 > 0xffu ? tam : tam / 2),
         .tm_height = met.tm_height, .tm_ascent = met.tm_ascent, .tm_ilead = met.tm_ilead,
         .alfa = NULL,
     };
@@ -203,7 +205,9 @@ bool fuente_glifo(Fuente *f, int fuente_id, int tam, int peso, uint8_t calidad, 
         FT_Set_Pixel_Sizes(face, 0, (FT_UInt)ppem);
         if (FT_Load_Glyph(face, gi, FT_LOAD_NO_BITMAP) == 0) {
             bool bold = peso >= 550;
-            g.adv = (int)(face->glyph->advance.x >> 6) + (bold ? 1 : 0);
+            int adv1x = (int)(face->glyph->advance.x >> 6);
+            g.adv = adv1x + (bold ? 1 : 0);
+            g.cell_inc = (calidad >= 4) ? ((adv1x * 2 + (bold ? 1 : 0)) >> 1) : g.adv;
             if (bold) {
                 /* Wine freetype.c: FT_Outline_Embolden con fuerza = MulFix(upem, y_scale) / 24 */
                 FT_Pos str = FT_MulFix(face->units_per_EM, face->size->metrics.y_scale) / 24;
@@ -236,6 +240,10 @@ bool fuente_glifo(Fuente *f, int fuente_id, int tam, int peso, uint8_t calidad, 
                     bottom &= ~1;
                     top = (top + 1) & ~1;
                 }
+                int max_top = met.tm_ascent * (doble ? 2 : 1);
+                int min_bot = -(met.tm_height - met.tm_ascent) * (doble ? 2 : 1);
+                if (top > max_top) top = max_top;
+                if (bottom < min_bot) bottom = min_bot;
                 int w = right - left, h = top - bottom;
                 if (w > 0 && h > 0) {
                     uint8_t *raw = calloc((size_t)w * (size_t)h, 1);

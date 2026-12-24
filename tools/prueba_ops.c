@@ -61,7 +61,7 @@ static Motor *crear_motor(EstadoSal *es, const Instr *cod, uint32_t n_cod,
     Salida s = { es, cb_sonar, cb_callar, cb_suena, cb_texto, cb_listo, cb_completar,
                  cb_ventana, cb_aspecto, cb_pos, cb_fuente, cb_ruby, cb_hiper, cb_sangria,
                  cb_sel_abrir, cb_sel_elegida, cb_cred, cb_vid, cb_pant_act, cb_titulo, cb_extra,
-                 cb_trans, cb_nivel };
+                 cb_trans, cb_nivel, NULL, NULL };
     Motor *m = calloc(1, sizeof *m);
     if (!m) abort();
     m->sal = s; m->esc.id = 0; m->est.escena = 0; m->cap_id = -1; m->cap_etiq = m->cap_offset = ~0u;
@@ -87,8 +87,8 @@ static int paso(Motor *m) { return m->guion->accion(m, m->guion); }
 static void probar_grupo_a(void) {
     /* Etiquetas en escena 0: id 1 -> pc 10, id 2 -> pc 11, id 3 -> pc 12, id 4 -> pc 13 */
     Etiqueta etiq[] = {
-        { 0, 1, 1, 10 * 12, 0 }, { 0, 2, 2, 11 * 12, 1 },
-        { 0, 3, 3, 12 * 12, 2 }, { 0, 4, 4, 13 * 12, 3 },
+        { 0, 1, 1, 10 * 12, 0, 0 }, { 0, 2, 2, 11 * 12, 1, 0 },
+        { 0, 3, 3, 12 * 12, 2, 0 }, { 0, 4, 4, 13 * 12, 3, 0 },
     };
     Destino tab[] = {
         { 0, 1, 10 * 12 }, { 0, 2, 11 * 12 }, { 0, 3, 12 * 12 }, { 0, 4, 13 * 12 },
@@ -203,7 +203,7 @@ static void probar_grupo_b(void) {
 
 /* ---- Grupo C: texto, hipervinculos y subescenas hasta el tope ---- */
 static void probar_grupo_c(void) {
-    Etiqueta etiq[] = { { 0, 1, 1, 0, 0 }, { 0, 2, 2, 8 * 12, 1 } };
+    Etiqueta etiq[] = { { 0, 1, 1, 0, 0, 0 }, { 0, 2, 2, 8 * 12, 1, 0 } };
     Destino tab[] = { { 0, 1, 0 }, { 0, 2, 8 * 12 } };
     uint8_t pool[128] = { 0 };
     /* +0: 0x3b cadena de 40 bytes (se trunca a 0x22) */
@@ -300,8 +300,8 @@ static void probar_grupo_c(void) {
 /* ---- Grupo E: capitulos 36..39, seleccion 62, esperas 66/68/69 y pantallas 91/94/96/97 ---- */
 static void probar_grupo_e(void) {
     Etiqueta etiq[] = {
-        { 0, 1, 10, 0, 0 },
-        { 0, 2, 20, 2 * 12, 1 },   /* destino de 0x37 -> pc 2 (0x38) */
+        { 0, 1, 10, 0, 0, 0 },
+        { 0, 2, 20, 2 * 12, 1, 0 },   /* destino de 0x37 -> pc 2 (0x38) */
     };
     uint8_t pool[64] = { 0 };
     w32(pool + 0, 1u); w32(pool + 4, 10u);  /* 0x36 */

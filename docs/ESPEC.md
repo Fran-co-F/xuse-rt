@@ -283,7 +283,7 @@ diferencia posible; y nunca coincide el orden de dibujo de un efecto con el de u
 - `96` fin del juego (`0x478330` -> `0x45b6f0` -> `0x45b690`): apaga skip/auto, llama `0x46f570(1, 1)` y pasa a `0x45b6f0` (devuelve 2), que pasa a la pantalla de título `0x45b690` (devuelve 2).
 - `97` video (`0x478ab0` -> `0x409090` -> `0x408ed0` -> `0x478a80`): sin pool; `b = {u16 id, u16 cortable}` (`mv%04u.bin`). Llama `0x46f570(1, 1)`, limpia `trans_saltada`/skip/auto, arranca el video y devuelve 2; al terminar avanza y devuelve 2.
 
-Además están `4c` (modo de texto, arriba) y `4d` (estilo 0–2 en +0x1c, **pendiente** qué cambia).
+Además están `4c` (modo de texto, arriba) y `4d` (estilo de revelado de texto en +0x1c: 0 normal carácter por carácter, 1 instantáneo, 2 simultáneo en todas las líneas; `0x486540`).
 
 ## 7. Lo que se sabe del resto
 
@@ -294,11 +294,24 @@ Las 82 opcodes usadas por el guion están implementadas. Las entradas de `ops_ta
 - **Tabla de fuentes** (`0x4fa870`, `0x488040`): solo dos fuentes registradas en el juego: id `0` (`MS Gothic`, cara 0 de `msgothic.ttc`) e id `1` (`MS PGothic`, cara 1). El archivo de fuente se configura por ruta (no se copia al repo); FreeType es opcional (`FREETYPE=0` compila con métricas de respaldo).
 - **Rasterizado de glifos** (`0x49c5d0` modos 0–3, `0x49c8f0` + `0x49c420` modos 4–6; configuración inicial `0x51ed40 = 6` en `0x46d000`):
   - Modo 6 escala la matriz `MAT2` por 2×, obtiene `GGO_GRAY8_BITMAP` (`0..64` con `(v * 65) >> 8`), reduce 2×2 → 1×1 (`0x49c420`, `(a+b+c+d) >> 2` y bordes impares `>> 1` / `>> 2`), y expande a `0..255` con `(q * 0xff) >> 6`.
-  - Con FreeType y `msgothic.ttc` (`FT_LOAD_NO_BITMAP`): para peso `< 550` (400) la caja 2× sale de coordenadas pares (1× escalada por 2×); para peso `>= 550` (600, seminegrita) aplica `FT_Outline_Embolden` con fuerza `FT_MulFix(upem, y_scale) / 24`, avance `+1` y caja 2× sin redondear a par. Comprobado píxel por píxel contra grabaciones de Wine: 0 píxeles distintos en tamaño 18 regular (0/9.082), tamaño 24 negrita (0/7.020) y tamaño 20 negrita (0/15.571).
+  - Con FreeType y `msgothic.ttc` (`FT_LOAD_NO_BITMAP`): para peso `< 550` (400) la caja 2× sale de coordenadas pares (1× escalada por 2×); para peso `>= 550` (600, seminegrita) aplica `FT_Outline_Embolden` con fuerza `FT_MulFix(upem, y_scale) / 24`, avance `+1` y caja 2× sin redondear a par. El recorte vertical de `GetGlyphOutlineA` recorta el contorno a `[-(tm_height - tm_ascent) * escala, tm_ascent * escala]`. El avance de celda `gmCellIncX` (`+0xe4`, usado por ruby en `0x48b3f0` / `0x48cb50`) es `(adv1x * 2 + bold) >> 1` en 2×.
 - **Sombra y borde** (`0x4897d0`, `0x489a90`, `0x489b80`, `0x489c50`, `0x489f20`, `0x489990`): el borde dilata la máscara en `[-|bx|, +|bx|] × [-|by|, +|by|]` sumando `src / 3` saturado a 255; la sombra/borde/glifo se componen sobre la superficie RGBA de la letra con `0x428b50` -> `0x432320` -> `0x431220` (`((c - d) * a) / na + d`, división entera exacta distinta de `0x4228e0`).
-- **Armado** (`0x48bac0` -> `0x48bd00`, `0x48bfc0`, `0x48c520`, `0x48c5a0`): corte de línea al superar el ancho del campo o en `\n`; verificado en `0x48bd00` que el motor original **no** tiene tabla de kinsoku (reglas de principio/fin de línea). Soporta sangría por fila lógica (`0x4e` / `0x48e730`), formato por rango (`0x49` / `0x4a` / `0x492000`), ruby (`0x44` / `0x48c880` / `0x48a0a0` modos 0–3 con herencia de color), hipervínculos (`0x46` / `0x48e840` / `0x492bb0` con subrayado y sombra en `0x48a3a0`) y sustitución de nombre del jugador (`0x4a3110`).
+- **Armado** (`0x48bac0` -> `0x48bd00`, `0x48bfc0`, `0x48c520`, `0x48c5a0`): corte de línea al superar el ancho del campo o en `\n`; verificado en `0x48bd00` que el motor original **no** tiene tabla de kinsoku (reglas de principio/fin de línea). Soporta sangría por fila lógica (`0x4e` / `0x48e730`), formato por rango (`0x49` / `0x4a` / `0x492000`), ruby (`0x44` / `0x48c880` / `0x48a0a0` modos 0–3 con herencia de color y `gmCellIncX`), hipervínculos (`0x46` / `0x48e840` / `0x492bb0` con comprobación de activo `0x48e5b9` y subrayado con sombra `0x48a3a0`) y sustitución de nombre del jugador (`0x4a3110`).
 
-## 9. Código
+## 9. Ventana de diálogo y las 8 tareas de UI (`src/ventana.c`)
+
+Los recursos viven en `wnd.arc` (`TextWnd0.004`–`TextWnd8.004`, `WaitIcon.004`, `SysTray.004`, `BlogStackBar.004`, `ChapterBar.004`). Las 8 tareas de dibujo del original se intercalan con las capas y efectos en `pantalla_componer` según `orden_dibujo`:
+
+1. `0x4a4da0` (`0x0600272e`, `WindowIconTray`): no dibuja nada (`return 0`).
+2. `0x4a1b70` (`0x06002738`, `TextWindow`): tabla de 9 aspectos en `0x517678` (paso `0xb0`), posición inicial `(67, 50)` (`0x486e3c`/`0x486e43`). Cada piel compone en superficie RGBA celda 0 con alfa `0x80` (`DAT_0051ed12`) + celda 1 con `0x100` (y celdas 2+3 para caja de nombre en aspectos 0 y 6), dibujadas con 4-slice (`0x4a3560` / `0x49c350`).
+3. `0x486d00` (`0x0600274c` cuerpo / `0x06002756` nombre, `AdvText`): revelado (`0x486100` / `0x486540` / `0x4866a0`) con `retardo = 2` cuadros y `vel_ms = 20` (`DAT_0051ed38`), estilos 0/1/2 (`op 0x4d`). Al crearse (`0x485f10` -> `tarea_enlazar(0)`), no dibuja en el cuadro de creación. Los hipervínculos inactivos (`*var == 0` o destino ya en `sub_pila`, `0x492bb0 case 0xb` + `0x48e5b9`) se omiten.
+4. `0x4a57a0` (`0xfe0003e8`, `WindowWaitIcon`): `WaitIcon.004` celdas 0–6 (`0x4fa4cc`, `0x4fa504`, `0x4fa53c`), 150 ms por cuadro, modos 0–5 y 7 (oculto), anclas 0 (pantalla), 1 (ventana) y 2 (fin del último carácter `0x48f690`). `ventanas_ocultar` (`0x46fd80`) solo oculta `T_VISIBLE` sin borrar `wait_mode`; `0x43` (`0x4772a0`) además pone `espera = 0` (`0x4a1940`); `0x66` (`0x475bf0`), `0x68` (`0x4783a0`) y `0x69` (`0x473810`) llaman directamente `0x4a5850`/`0x4a5960`; `0x40` (`0x4a59f0`) re-enlaza la tarea saltando el paso de ese cuadro.
+5. `0x4a4e60` (`0xfe002738`, `WindowIconTray`): `SysTray.004` en `(304, 581)`, celda 0 con `0x80` + celda 1 con `0x100` + 8 botones (`0x4fa558`).
+6. `0x497d10` (`0xfe002774`, `BlogStackBar`): `BlogStackBar.004` barra superior en `(416, 0)`, texto `"root scene"` (o `etiqueta_texto` en subescenas) en MS PGothic 14/400 en `(531, 6)` y botón expandir celdas 2/3 en `(778, 5)`.
+7. `0x497d50` (`0xfe00277e`, `BlogStackBar`): cajón en `(610, 30)`, celdas 13/14, contadores gráficos (`0x488f30`, celda 15, anchos `0x4fa780`) alineados abajo-derecha en `(669, 47)` y `(690, 47)`, y 3 botones (`0x4fa720`–`0x4fa768`).
+8. `0x49b800` (`0xfe002788`, `ChapterBar`): `ChapterBar.004` en `(0, 0)`, celdas 0/1 y nombre de capítulo (`0x475310`, extraído del nombre de etiqueta de `0.cd` tras `'?'` hasta `'|'`) en MS PGothic 12/400 en `(73, 6)`.
+
+## 10. Código
 
 - `src/guion.c` escenas y etiquetas, `tareas.c` planificador, `interp.c` PC y saltos, `ops_*.c` opcodes, `ops_tabla.c` la tabla.
 - Para sumar una op: función en `ops_*.c`, declaración en `ops.h`, puntero en `ops_tabla.c`.
