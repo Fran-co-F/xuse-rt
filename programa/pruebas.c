@@ -33,6 +33,7 @@ static void cobertura_escribir(const char *ruta) {
 }
 int probar(Programa *p, long n, uint32_t semilla) {
     const char *ruta_cob = getenv("XUSE_COBERTURA"); if (ruta_cob) { p->m.cobertura = &cob; poner_op(&p->m, p->m.guion); }
+    int64_t ult_esc = -1, ult_pc = -1;
     long otro_momento = 0, vistas = 0, momentos = 0, mal_momento = 0, enlaces = 0, vueltas = 0, prof = 0, vistos = 0, cuadros_vid = 0; long distintos = 0, leidos = 0, cargas = 0, mal_carga = 0, con_pantalla = 0, mudos = 0, bloques = 0; long pausas = 0, mal_pausa = 0; int r = R_CUADRO; float a[MS_CUADRO * 45 * 2], pico = 0; uint64_t t0 = SDL_GetPerformanceCounter(); long i = 0;
     for (; i < n && r == R_CUADRO; i++) {
         eventos(p); Motor *m = &p->m; Ventana *v = &p->pant.ven; p->flanco = i % 8 == 4 && !p->en_video ? E_CLIC : 0; p->mx = p->my = -1; bool en_enlace = false;
@@ -113,7 +114,8 @@ int probar(Programa *p, long n, uint32_t semilla) {
             if (getenv("XUSE_DIF") && (!ok || !igual || !ve)) { fprintf(stderr, "momento %ld en %d:%u: ok %d estado %d imagen %d;", i, m->esc.id, m->pc, ok, igual, ve); for (size_t k = 0, d = 0; k < sizeof e0 && d < 8; k++) if (((uint8_t *)&e0)[k] != ((uint8_t *)&e1)[k]) { d++; fprintf(stderr, " %zu(%d->%d)", k, ((uint8_t *)&e0)[k], ((uint8_t *)&e1)[k]); } fputc('\n', stderr); }
             mal_momento += !ok || !igual || !ve;
         }
-        if (i % (v->sel.activa ? 400 : 100) == 99 && p->foto.n && p->foto_esc >= 0 && !p->en_video && !espera_jugador(p)) {       /* guardar, cargar y volver a guardar tiene que dar lo mismo, y la pantalla tambien */
+        if (i % (v->sel.activa ? 400 : 100) == 99 && p->foto.n && p->foto_esc >= 0 && (p->foto_esc != ult_esc || p->foto_pc != ult_pc) && !p->en_video && !espera_jugador(p)) {       /* guardar, cargar y volver a guardar tiene que dar lo mismo, y la pantalla tambien */
+            ult_esc = p->foto_esc; ult_pc = p->foto_pc;          /* cada pagina una vez: donde pasan mas de 100 cuadros sin texto volveria atras para siempre */
             Bloque uno = { 0 }, dos = { 0 }; cargas++; bool ok = guardar(p, "prueba.xrt"); uno = p->foto; p->foto = (Bloque){ 0 };
             uint32_t h[2] = { 0 }, era = p->foto_suma; bool con = p->con_suma; con_pantalla += con;
             for (int v = 0; ok && v < 2; v++) {

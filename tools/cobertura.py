@@ -17,7 +17,7 @@ for f in sorted(os.listdir(f'{J}/HD/CDFiles')):
 def correr(nombre, args):
     d = f'{RAIZ}/{nombre}'; os.makedirs(d); e = {k: v for k, v in os.environ.items() if k not in ('DISPLAY', 'WAYLAND_DISPLAY')}
     e.update(SDL_VIDEO_DRIVER='dummy', SDL_AUDIO_DRIVER='dummy', SDL_RENDER_DRIVER='software', XUSE_COBERTURA=f'{d}/cob', XUSE_DIF='1')
-    try: r = subprocess.run(['./xuse-rt', '--datos', d, *args, J], env=e, capture_output=True, text=True, errors='replace', timeout=400); cod, sal, err = r.returncode, r.stdout, r.stderr
+    try: r = subprocess.run(['./xuse-rt', '--datos', d, *args, J], env=e, capture_output=True, text=True, errors='replace', timeout=1500); cod, sal, err = r.returncode, r.stdout, r.stderr
     except subprocess.TimeoutExpired: cod, sal, err = 'tiempo', '', ''
     b = open(f'{d}/cob', 'rb').read() if os.path.exists(f'{d}/cob') else b''; shutil.rmtree(d); v = set()
     for i, (x,) in enumerate(struct.iter_unpack('<I', b)):
