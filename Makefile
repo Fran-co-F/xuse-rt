@@ -154,7 +154,7 @@ build/asan/prueba_mineria: tools/prueba_mineria.c $(MINERIA) $(MINERIA_HDR) $(TE
 	$(CC) $(ASAN_FLAGS) $(FT_CFLAGS) -o $@ tools/prueba_mineria.c $(MINERIA) $(TEXTO_SRC) src/png.c $(FT_LIBS) -lz
 
 # El programa con ventana: necesita SDL3 y vorbisfile. Aparte de `all` para que el resto compile sin ellos.
-PROG = $(addprefix programa/,main.c conexion.c cuadro.c inicio.c lectura.c menu.c movil.c cartel.c mando.c modales.c propias.c partidas.c pruebas.c ventana_sdl.c video.c voces.c ajustes.c ampliar.c mods.c mineria.c pruebas_mineria.c red.c texthooker.c) $(MINERIA) src/gestos.c src/mezcla.c src/partida.c $(PANTALLAS)
+PROG = $(addprefix programa/,main.c conexion.c cuadro.c inicio.c lectura.c menu.c movil.c cartel.c mando.c modales.c propias.c continuar.c partidas.c pruebas.c ventana_sdl.c video.c voces.c ajustes.c ampliar.c mods.c mineria.c pruebas_mineria.c red.c texthooker.c) $(MINERIA) src/gestos.c src/mezcla.c src/partida.c $(PANTALLAS)
 PROG_HDR = programa/programa.h programa/cartel.h programa/video.h $(addprefix programa/,ajustes.h ampliar.h mods.h mineria.h pruebas_mineria.h red.h texthooker.h) $(MINERIA_HDR) src/gestos.h src/mezcla.h src/wav.h src/partida.h src/pantalla.h $(PANTALLAS_HDR) terceros/pl_mpeg.h
 PROG_LIBS = $(FT_CFLAGS) $(shell pkg-config --cflags --libs sdl3 vorbisfile) $(FT_LIBS) $(SHADERC_FLAGS) -lz -lm
 programa: xuse-rt

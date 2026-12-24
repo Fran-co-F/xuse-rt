@@ -108,6 +108,7 @@ The seventh page is not in the original. It holds what goes in `xuse-rt.ini` (`p
 | Draw with Vulkan (only on Android) | `render` | next time the program is opened |
 | Texthooker | `texthooker` | on accepting. The port is the one in the file, or 6677 |
 | Pictures in the texthooker's history | `capturas_historial` | on accepting |
+| Continue button in the title | `continuar` | on accepting |
 | Use mods | `usar_mods` | next time the program is opened |
 
 Each row with arrows goes to the previous value on its left half and to the next one on its right half; with the keyboard, left and right.

@@ -51,6 +51,7 @@ typedef struct {
     bool sin_foco; SDL_Gamepad *mando; uint32_t mando_ejes;
     UiSiNo salir; bool salir_video;      /* la pregunta de cerrar la ventana (0x405760), encima de lo que haya */
     enum { PEND_NADA, PEND_NO_LEIDO } pendiente; int pend_falta;     /* cartel que pidio el guion, y cuantos cuadros faltan */
+    bool continuar;                      /* mostrar el boton de continuar */
     bool prueba, sin_titulo; long textos, voces_mal;
     int gc, gc_falta, gc_carga; bool gc_guardar; Bloque carga;    /* partidas.c: por donde va la pantalla de guardar y cargar, y lo leido */
 } Programa;
@@ -83,6 +84,13 @@ bool s_activa(void *u);
 /* ---------- partidas.c ---------- */
 void ruta_de(const Programa *p, char r[600], const char *nombre);
 bool guardar_sistema(Programa *p);
+bool continuar_paso(Programa *p);                         /* continuar.c: el boton del titulo, y unir las partidas de dos aparatos */
+bool continuar_sobre(int x, int y);
+void continuar_apagar(void);
+void titulo_dibujar(Programa *p);                         /* el titulo, con ese boton */
+void progreso_visto(const Programa *p);
+void progreso_unir(Programa *p);
+int partidas_unir(Programa *p);                           /* cuantos archivos */
 bool guardar(Programa *p, const char *nombre);
 bool en_espera_guion(const Motor *m);
 bool tomar_momento(Programa *p, Bloque *b);

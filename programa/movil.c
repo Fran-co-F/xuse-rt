@@ -47,7 +47,7 @@ static void al_fondo(Programa *p) {
     if (p->en_titulo) guardar_sistema(p); else if (guardar(p, "al_salir.xrt")) SDL_SaveFile(r, "1", 1);
 }
 static void al_frente(Programa *p) {
-    char r[600]; marca(p, r); SDL_RemovePath(r); p->sin_foco = false;
+    char r[600]; marca(p, r); SDL_RemovePath(r); p->sin_foco = false; continuar_apagar();      /* mientras tanto pudo llegar una partida mas nueva: se busca otra vez */
     if (p->audio) SDL_ResumeAudioStreamDevice(p->audio);
     if (p->vid.audio) SDL_ResumeAudioStreamDevice(p->vid.audio);
 }

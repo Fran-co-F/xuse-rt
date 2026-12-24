@@ -5,11 +5,11 @@
 
 void ruta_de(const Programa *p, char r[600], const char *nombre) { snprintf(r, 600, "%.499s%.90s", p->datos, nombre); }
 bool guardar_sistema(Programa *p) {
-    char r[600];
+    char r[600]; progreso_unir(p);
     if (!sistema_tomar(&p->m, &p->z, &p->paso)) return false;
     if (!sistema_agregar_opciones(&p->paso, &p->opc) || !sistema_agregar_visitas(&p->paso, p->visitas) || !sistema_agregar_ultimas(&p->paso, p->ultima_ranura, p->ultima_guardada)) return false;
-    ruta_de(p, r, "sistema.xrt");
-    return bloque_escribir(&p->paso, r);
+    ruta_de(p, r, "sistema.xrt"); bool ok = bloque_escribir(&p->paso, r);
+    progreso_visto(p); return ok;
 }
 static bool copiar(Bloque *dst, const Bloque *src) {
     uint8_t *q = malloc(src->n); if (!q) return false;

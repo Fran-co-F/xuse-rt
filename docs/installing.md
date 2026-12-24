@@ -99,13 +99,23 @@ A gamepad works after turning it on in the options and restarting: A advances, B
 | Windows | `%APPDATA%\xuse-rt` |
 | Android | `xuse-rt/partidas/` in the internal storage |
 
-`--datos FOLDER` uses another one; it has to exist. The format is the same everywhere, so the folder can be copied or synced (with Syncthing, for example). Do not
-keep the game open on two devices that sync. The saves of the original engine are not compatible.
+`--datos FOLDER` uses another one; it has to exist. The format is the same everywhere, so the folder can be copied or synced (with Syncthing, for example). The saves of the original engine are not
+compatible.
+
+**Playing on two devices.** If both saved before syncing, Syncthing keeps the other version as `NAME.sync-conflict-….xrt`, and the program joins them the next time it starts:
+
+- Read text, unlocked extras and heard voices: those of both. The options stay as they were on this device.
+- A slot saved on both: the newest one stays, and the other goes to the next free slot.
+- Quick save and the save made when quitting: the same.
+- If no slot is free, or both are identical, the leftover copy is moved to `fusionados/`. Nothing is deleted.
+
+If the other device's progress arrives while the game is open, it is also added before saving. Still, close the game on one before playing on the other: a slot that arrives
+while the save screen is open is not shown until it is opened again. Tell Syncthing to ignore `*.nuevo`, `*.vieja`, `*.tmp` and `fusionados`.
 
 The folder holds `ranura_01.xrt` to `ranura_50.xrt` (the slots), `rapida.xrt` (quick save), `al_salir.xrt` (made when quitting) and `sistema.xrt` (options, read text and
 unlocked extras).
 
-**`xuse-rt.ini`**, in the same folder, holds what the original does not have. The filter, the texthooker, its pictures, the mods and Vulkan are also in the game's options, on the
+**`xuse-rt.ini`**, in the same folder, holds what the original does not have. The filter, the texthooker, its pictures, the continue button, the mods and Vulkan are also in the game's options, on the
 `xuse-rt` page. Lines are `key=value`, and missing ones keep their default:
 
 | Key | Option | Default | |
@@ -114,6 +124,7 @@ unlocked extras).
 | `shaders` | `--shaders FOLDER` | | another folder with mpv shaders |
 | `texthooker` | `--texthooker PORT` | `6677` | port for the text; 0 turns it off. On Android it is off by default |
 | `capturas_historial` | `--capturas N` | `16` | pages kept with their picture, 0 to 64 |
+| `continuar` | | `1` | 0: no continue button in the title |
 | `usar_mods` | | `1` | 0: load no mods |
 | `mods` | `--mods FOLDER` | | use only the mods in that folder |
 | `mods_registro` | `--mods-registro` | `0` | print each file as it is read |
@@ -121,6 +132,9 @@ unlocked extras).
 | `render` | | | Android only: `gpu` uses Vulkan, and adds the bicubic and Anime4K filters |
 
 Other options: `--seguir` starts from the save made when quitting, and `--fuente FILE` sets the font.
+
+**Continue.** When there is a save, the title shows a 続きから button with its date. It loads the newest one, whether it is a slot, the quick save or the one made when quitting. With
+the keyboard it is C, and with a gamepad the top button.
 
 **Image filters.** The game is drawn at 800x600 and enlarged to the window, so they are noticeable with a window larger than that. Besides linear, nearest and bicubic there are four
 versions of [Anime4K](https://github.com/bloc97/Anime4K), from `S` (light) to `VL` (best). Bicubic and Anime4K need Vulkan; without it only the first two appear.

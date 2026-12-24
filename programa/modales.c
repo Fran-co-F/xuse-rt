@@ -52,7 +52,7 @@ int fin_modal(Programa *p, uint32_t dt) {
     mezcla_paso(&p->z, dt);
     if (p->pausa.pausado) componer_modal(p);
     else if (p->en_titulo && p->p_extra.activo) pant_extra_dibujar(&p->p_extra, &p->ui, &p->m, &p->pant.cuadro);
-    else if (p->en_titulo) pant_titulo_dibujar(&p->p_titulo, &p->ui, &p->pant.cuadro);
+    else if (p->en_titulo) titulo_dibujar(p);
     else { p->m.dt = 0; pantalla_componer(&p->pant, &p->m); }
     ui_fundido_dibujar(&p->fundido, &p->pant.cuadro, NULL);
     return R_CUADRO;

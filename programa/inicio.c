@@ -139,6 +139,7 @@ int paso_extra(Programa *p, uint32_t dt) {
 /* pantalla de titulo (0x459320) */
 int paso_titulo(Programa *p, uint32_t dt) {
     Motor *m = &p->m;
+    if (continuar_paso(p)) p->flanco = 0;
     int act = pant_titulo_paso(&p->p_titulo, dt, p->input, p->flanco, p->rueda, (int)p->mx, (int)p->my);
     if (p->p_titulo.callar_ms) { mezcla_callar(&p->z, CANAL_BGM, 0, p->p_titulo.callar_ms); p->p_titulo.callar_ms = 0; }
     if (p->p_titulo.bgm_volver) {                            /* 0x456870 */
@@ -152,17 +153,17 @@ int paso_titulo(Programa *p, uint32_t dt) {
         return R_CUADRO;
     }
     if (act == PT_CARGAR) {
-        pant_titulo_dibujar(&p->p_titulo, &p->ui, &p->pant.cuadro);
+        titulo_dibujar(p);
         abrir_guardar(p, false); mezcla_paso(&p->z, dt);
         return R_CUADRO;
     }
     if (act == PT_OPCIONES) {
-        pant_titulo_dibujar(&p->p_titulo, &p->ui, &p->pant.cuadro);
+        titulo_dibujar(p);
         abrir_opciones(p);
         return fin_modal(p, dt);
     }
     if (act == PT_MENU) {
-        pant_titulo_dibujar(&p->p_titulo, &p->ui, &p->pant.cuadro);
+        titulo_dibujar(p);
         abrir_menu(p);
         return fin_modal(p, dt);
     }
@@ -176,6 +177,6 @@ int paso_titulo(Programa *p, uint32_t dt) {
         return R_CUADRO;
     }
     mezcla_paso(&p->z, dt);
-    pant_titulo_dibujar(&p->p_titulo, &p->ui, &p->pant.cuadro);
+    titulo_dibujar(p);
     return R_CUADRO;
 }

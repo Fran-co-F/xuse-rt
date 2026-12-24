@@ -20,7 +20,10 @@
 #define JP_PR_MODS_AY "\201\165\155\157\144\163\201\166\203\164\203\110\203\213\203\137\201\133\202\314\203\164\203\100\203\103\203\213\202\360\201\101\214\263\202\314\203\164\203\100\203\103\203\213\202\314\221\343\202\355\202\350\202\311\216\147\202\242\202\334\202\267\201\102"    /* 「mods」フォルダーのファイルを、元のファイルの代わりに使います。 */
 #define JP_PR_TX_MAL "\203\145\203\114\203\130\203\147\203\164\203\142\203\112\201\133\202\360\212\112\216\156\202\305\202\253\202\334\202\271\202\361\202\305\202\265\202\275\201\102"    /* テキストフッカーを開始できませんでした。 */
 
-enum { PR_FILTRO, PR_VULKAN, PR_TX, PR_CAP, PR_MODS, PR_N };
+#define JP_PR_CONT "\203\136\203\103\203\147\203\213\202\311\201\165\221\261\202\253\202\251\202\347\201\166\202\360\225\134\216\246"    /* タイトルに「続きから」を表示 */
+#define JP_PR_CONT_AY "\210\352\224\324\220\126\202\265\202\242\203\132\201\133\203\165\203\146\201\133\203\136\202\360\202\267\202\256\202\311\223\307\202\335\215\236\202\336\203\173\203\136\203\223\202\305\202\267\201\102\203\114\201\133\202\315\103\201\101\203\160\203\142\203\150\202\315\217\343\202\314\203\173\203\136\203\223\202\305\202\267\201\102"    /* 一番新しいセーブデータをすぐに読み込むボタンです。キーはC、パッドは上のボタンです。 */
+
+enum { PR_FILTRO, PR_VULKAN, PR_TX, PR_CAP, PR_CONT, PR_MODS, PR_N };
 static const int CAPTURAS[] = { 0, 4, 8, 16, 32, MIN_CAPTURAS }; enum { N_CAP = sizeof CAPTURAS / sizeof *CAPTURAS };
 static int puerto_tx = 6677, capturas_tx = 16, cual[PO_PROPIAS], n_cual;           /* cual[i]: que PR_* es el renglon i */
 
@@ -41,6 +44,7 @@ void propias_abrir(Programa *p) {
 #endif
     FILA_(PR_TX, JP_PR_TX, JP_PR_TX_AY, texthooker_activo(), 0, TX_DEF, NULL);
     FILA_(PR_CAP, JP_PR_CAP, JP_PR_CAP_AY, cerca(capturas_tx), N_CAP, cerca(16), nombre_captura);
+    FILA_(PR_CONT, JP_PR_CONT, JP_PR_CONT_AY, ajuste_entero(ini, "continuar", 0, 1, 1), 0, 1, NULL);
     FILA_(PR_MODS, JP_PR_MODS, JP_PR_MODS_AY, ajuste_entero(ini, "usar_mods", 0, 1, 1), 0, 1, NULL);
 #undef FILA_
     pant_opciones_propias(&p->p_opciones, JP_PR_PAGINA, v, n_cual);
@@ -58,6 +62,7 @@ void propias_guardar(Programa *p, const PropiasValores *v) {
         case PR_VULKAN: ajuste_poner(ini, "render", x ? "gpu" : "opengles2"); break;
         case PR_TX: tx = x != 0; rehacer = true; snprintf(s, sizeof s, "%d", x ? puerto_tx : 0); ajuste_poner(ini, "texthooker", s); break;
         case PR_CAP: capturas_tx = CAPTURAS[x]; rehacer = true; snprintf(s, sizeof s, "%d", capturas_tx); ajuste_poner(ini, "capturas_historial", s); break;
+        case PR_CONT: p->continuar = x != 0; ajuste_poner(ini, "continuar", x ? "1" : "0"); break;
         case PR_MODS: ajuste_poner(ini, "usar_mods", x ? "1" : "0"); break;
         default: break;
         }

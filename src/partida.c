@@ -137,6 +137,23 @@ bool sistema_poner(Motor *m, Mezcla *z, const Bloque *b) {
     return true;
 }
 
+/* todo es de prender y no apagar: bits, banderas, y las variables globales, que el guion solo pone en 1 (dos op 01 en total) */
+bool sistema_unir(Motor *m, const Bloque *b, uint64_t *visitas) {
+    if (!sano(b)) return false;
+    uint32_t c[4]; const uint8_t *p; size_t o = 0; Bits *const v[5] = { &m->leido, &m->etiqueta_vista, &m->cg_vista, &m->memoria, &m->memoria_vista };
+    while (siguiente(b, &o, c, &p)) {
+        size_t t = (size_t)c[2] * c[3]; uint32_t x;
+        if (es(c, "sBIT", 4) && c[1] < 5 && t) {
+            Bits *d = v[c[1]]; if (d->n < c[3]) { uint32_t *q = realloc(d->bits, t); if (!q) return false; memset(q + d->n, 0, t - (size_t)d->n * 4); d->bits = q; d->n = c[3]; }
+            for (uint32_t i = 0; i < c[3]; i++) { memcpy(&x, p + 4 * i, 4); d->bits[i] |= x; }
+        } else if (es(c, "sVAR", 4) && c[3] <= N_VAR_GLOBAL) { for (uint32_t i = 0; i < c[3]; i++) { int32_t y; memcpy(&y, p + 4 * i, 4); if (y > m->vars_global[i]) m->vars_global[i] = y; } }
+        else if (es(c, "sEXT", 4) && c[3] == 1) { memcpy(&x, p, 4); m->banderas_extra |= x; }
+        else if (es(c, "sVOZ", 4) && c[3] == 1) { memcpy(&x, p, 4); m->voz_vista |= x; }
+    }
+    uint64_t n = 0; if (visitas && sistema_leer_visitas(b, &n) && n > *visitas) *visitas = n;
+    return true;
+}
+
 static FILE *abrir_guardado(const char *ruta) {                  /* si se corto justo entre los dos renombrados de bloque_escribir, la buena es la corrida */
     char vieja[1100]; FILE *f = fopen(ruta, "rb"); if (f) return f;
     return (size_t)snprintf(vieja, sizeof vieja, "%s.vieja", ruta) < sizeof vieja ? fopen(vieja, "rb") : NULL;
