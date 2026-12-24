@@ -255,6 +255,11 @@ static void pagina5(Programa *p) {
             VER(elegir_menu(p, MENU_SALIR) && p->salir.activo); contestar(p, &p->salir, false);
         }
     }
+    {                                                            /* cerrar en medio de un video: queda detenido, y con No sigue */
+        g_textos(p, 2, 0); hasta_esperar(p); s_video(p, 0, true); nada(p, 10); SDL_Event q = { .type = SDL_EVENT_QUIT }; long c = p->vid.cuadros;
+        VER(p->en_video && evento(p, &q) && p->salir.activo); nada(p, 1); recordar(p); nada(p, 30); VER(cambio(p) == 0 && p->vid.cuadros == c);
+        contestar(p, &p->salir, false); nada(p, 30); VER(p->en_video && p->vid.cuadros > c); video_cerrar(&p->vid); p->en_video = false;
+    }
     listo(4, 0x41f); listo(4, 0x422); listo(4, 0x423);
     for (int s = 0; s < 2; s++) {                                /* 0x50bae8 y 0x50bb10 */
         int x, y; g_textos(p, 2, 0); hasta_esperar(p);
