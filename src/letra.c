@@ -49,6 +49,7 @@ typedef struct {
 
 struct Fuente {
     bool con_ft;
+    bool sustituta;          /* no es MS Gothic: se la acomoda a sus medidas, porque las posiciones del texto cuentan con ellas */
 #ifdef XUSE_FREETYPE
     FT_Library lib;
     FT_Face caras[2];        /* 0x4fa870: 0 = MS Gothic, 1 = MS PGothic */
@@ -73,6 +74,21 @@ static size_t hash_clave(uint64_t k) {
     return (size_t)(k & (GLIFO_CACHE - 1));
 }
 
+#ifdef XUSE_FREETYPE
+/* las tres caras de msgothic.ttc se llaman MS Gothic, MS PGothic y MS UI Gothic */
+static bool es_ms_gothic(FT_Face c) { return c->family_name && !strncmp(c->family_name, "MS ", 3) && strstr(c->family_name, "Gothic"); }
+/* un archivo con varias caras (Noto CJK, la de Android) trae una por idioma y los kanji no son iguales: la que dice JP; si no hay, la primera */
+static void cara_japonesa(Fuente *f, const char *ruta) {
+    FT_Long n = f->caras[0]->num_faces; FT_Face c;
+    if (f->caras[0]->family_name && strstr(f->caras[0]->family_name, " JP")) return;
+    for (FT_Long i = 1; i < n; i++) {
+        if (FT_New_Face(f->lib, ruta, i, &c)) continue;
+        if (c->family_name && strstr(c->family_name, " JP")) { FT_Done_Face(f->caras[0]); f->caras[0] = c; return; }
+        FT_Done_Face(c);
+    }
+}
+#endif
+
 Fuente *fuente_abrir(const char *ruta_fuente) {
     Fuente *f = calloc(1, sizeof *f);
     if (!f) return NULL;
@@ -81,7 +97,9 @@ Fuente *fuente_abrir(const char *ruta_fuente) {
         if (FT_Init_FreeType(&f->lib) == 0) {
             if (FT_New_Face(f->lib, ruta_fuente, 0, &f->caras[0]) == 0) {
                 f->con_ft = true;
-                if (FT_New_Face(f->lib, ruta_fuente, 1, &f->caras[1]) != 0)
+                f->sustituta = !es_ms_gothic(f->caras[0]);
+                if (f->sustituta) cara_japonesa(f, ruta_fuente);
+                else if (FT_New_Face(f->lib, ruta_fuente, 1, &f->caras[1]) != 0)
                     f->caras[1] = NULL;
             } else {
                 FT_Done_FreeType(f->lib);
@@ -109,6 +127,7 @@ void fuente_cerrar(Fuente *f) {
 bool fuente_tiene_freetype(const Fuente *f) {
     return f && f->con_ft;
 }
+bool fuente_es_sustituta(const Fuente *f) { return f && f->con_ft && f->sustituta; }
 
 #ifdef XUSE_FREETYPE
 static FT_Face cara_de(Fuente *f, int fid) {
@@ -160,6 +179,7 @@ bool fuente_metrica(Fuente *f, int fuente_id, int tam, int peso, LetraMetrica *o
         int win_asc = os2 ? (int)os2->usWinAscent : (int)face->ascender;
         int win_desc = os2 ? (int)os2->usWinDescent : (int)(-face->descender);
         int total = win_asc + win_desc;
+        if (f->sustituta) { upem = total = 256; win_asc = 220; }         /* las de MS Gothic: 220 y 36 de 256 */
         if (total <= 0) total = upem;
         int ppem = (tam * upem + total / 2) / total;
         int asc = (win_asc * ppem + upem / 2) / upem;
@@ -220,7 +240,7 @@ bool fuente_glifo(Fuente *f, int fuente_id, int tam, int peso, uint8_t calidad, 
         int win_asc = os2 ? (int)os2->usWinAscent : (int)face->ascender;
         int win_desc = os2 ? (int)os2->usWinDescent : (int)(-face->descender);
         int total = win_asc + win_desc;
-        if (total <= 0) total = upem;
+        if (total <= 0 || f->sustituta) total = upem;
         int ppem = (tam * upem + total / 2) / total;
 
         uint32_t uc = cp932_a_unicode(cp932);
@@ -229,6 +249,12 @@ bool fuente_glifo(Fuente *f, int fuente_id, int tam, int peso, uint8_t calidad, 
         if (FT_Load_Glyph(face, gi, FT_LOAD_NO_BITMAP) == 0) {
             bool bold = peso >= 550;
             int adv1x = (int)(face->glyph->advance.x >> 6);
+            if (f->sustituta && !fuente_id) {                    /* MS Gothic es de ancho fijo: entera o media, con la letra en el medio (y apretada, si no entra) */
+                int fijo = cp932 > 0xffu ? tam : (tam + 1) / 2;
+                if (adv1x > fijo) { FT_Matrix aprieta = { FT_DivFix(fijo, adv1x), 0, 0, 0x10000 }; FT_Outline_Transform(&face->glyph->outline, &aprieta); }
+                else FT_Outline_Translate(&face->glyph->outline, (FT_Pos)(fijo - adv1x) * 32, 0);
+                adv1x = fijo;
+            }
             g.adv = adv1x + (bold ? 1 : 0);
             g.cell_inc = (calidad >= 4) ? ((adv1x * 2 + (bold ? 1 : 0)) >> 1) : g.adv;
             if (bold) {

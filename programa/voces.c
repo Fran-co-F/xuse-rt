@@ -2,6 +2,7 @@
  * El original deja elegir una carpeta y arma el nombre; aca se elige el archivo, con ese nombre ya puesto. */
 #include "programa.h"
 #include "cartel.h"
+#include "../src/mineria.h"
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -18,8 +19,7 @@ static void a_utf8(const char *cp932, char *s, size_t n) {
 #ifdef _WIN32                                                    /* el iconv de SDL no trae CP932 */
     wchar_t w[300]; if (MultiByteToWideChar(932, 0, cp932, -1, w, 300)) WideCharToMultiByte(CP_UTF8, 0, w, -1, s, (int)n, NULL, NULL);
 #else
-    char *u = SDL_iconv_string("UTF-8", "CP932", cp932, strlen(cp932) + 1); if (u) snprintf(s, n, "%s", u);
-    SDL_free(u);
+    min_utf8(s, n, (const uint8_t *)cp932, strlen(cp932), false);  /* con nuestra tabla: el de Android tampoco */
 #endif
 }
 bool voz_nombre(const Programa *p, uint32_t idx0, char *s, size_t n) {      /* 0x50942c: "%s-%s.wav", quien y que linea */
@@ -37,7 +37,7 @@ static void SDLCALL respuesta(void *u, const char *const *l, int filtro) {
     (void)u; (void)filtro; int e = l ? DLG_NADA : DLG_FALLO;
     if (l && l[0]) {
         const char *b = l[0]; for (const char *q = b; *q; q++) if (*q == '/' || *q == '\\') b = q + 1;
-        e = (size_t)snprintf(dlg.ruta, sizeof dlg.ruta, "%s%s", l[0], dlg.sistema || strchr(b, '.') ? "" : ".wav") < sizeof dlg.ruta ? DLG_ELEGIDO : DLG_FALLO;
+        e = (size_t)snprintf(dlg.ruta, sizeof dlg.ruta, "%s%s", l[0], dlg.sistema || strchr(b, '.') || !strncmp(l[0], "content://", 10) ? "" : ".wav") < sizeof dlg.ruta ? DLG_ELEGIDO : DLG_FALLO;
     }
     SDL_SetAtomicInt(&dlg.est, e);
 }

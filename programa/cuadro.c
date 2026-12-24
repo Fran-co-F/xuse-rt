@@ -30,7 +30,7 @@ int cuadro(Programa *p, uint32_t dt) {
         bool quiere_txt = p->p_guardar.activo && p->p_guardar.com_activo;
         if (quiere_txt != p->text_input_on) {
             p->text_input_on = quiere_txt;
-            if (quiere_txt) SDL_StartTextInput(p->ven); else SDL_StopTextInput(p->ven);
+            if (quiere_txt) movil_escribir(p); else SDL_StopTextInput(p->ven);
         }
     }
     if (p->gc && !(p->gc == GC_FUNDE && p->fundido.activo)) return paso_gc(p, dt);                            /* guardar y cargar: abrir, la pantalla, cerrar y lo que sigue */

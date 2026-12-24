@@ -214,6 +214,7 @@ void ventana_dibujar(Ventana *v, Superficie *dst, int id);
 
 /* Interaccion con las tres barras (0x4a5230, 0x498160, 0x49bab0): actualiza estados y devuelve BARRA_* */
 bool ventana_sobre_barra(const Ventana *v, int mx, int my);
+bool ventana_barra_escondida(const Ventana *v, int mx, int my);   /* ahi va una barra que ahora no se ve: con el puntero encima vuelve */
 int ventana_barras_paso(Ventana *v, Motor *m, uint32_t *nivel_out);
 
 #endif

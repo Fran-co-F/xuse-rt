@@ -98,6 +98,7 @@ typedef struct {
     uint16_t bg_alfa;                    /* 0..256 (0x51ed12) */
     uint8_t calidad;
     bool sombra;
+    bool dedos;                          /* se esta usando con el dedo: el menu, con renglones mas altos */
     void (*se_sys)(void *u, int id);     /* 0x480a60 */
     void *se_u;
 

@@ -1209,6 +1209,10 @@ static void barras_esconder(Ventana *v, const Motor *m) {
         }
     }
 }
+bool ventana_barra_escondida(const Ventana *v, int mx, int my) {
+    int i = my >= 571 && mx >= 294 ? 0 : my >= 0 && my < v->blog_cel[0].h && mx >= 416 && mx < 416 + v->blog_cel[0].w ? 1 : my >= 0 && my < v->cap_cel[0].h && mx >= 0 && mx < v->cap_cel[0].w ? 2 : -1;
+    return i >= 0 && (v->escondida[i].fase == BARRA_OCULTA || v->escondida[i].fase == BARRA_YENDOSE);
+}
 static int barra_peso(const Ventana *v, int i) { return 0x100 - v->escondida[i].quitado; }
 
 void ventana_cb_cuadro(void *u, const Motor *m) {

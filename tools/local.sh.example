@@ -1,3 +1,5 @@
 # Copiar a tools/local.sh (no va al repo) y poner las rutas de esta maquina.
 export JUEGO=/ruta/a/iso                 # carpeta con HD/ y CD/
 export XUSE_OG_DIR=/ruta/a/saihate-og    # copia del prefijo de Wine para correr el original sin ventana (ver tools/comparar/README.md)
+export ANDROID_NDK_HOME=/ruta/a/android-ndk-r27d   # solo para make android (docs/android.md)
+export ANDROID_HOME=/ruta/a/android-sdk             # con build-tools/35.0.0 y platforms/android-35

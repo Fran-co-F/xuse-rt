@@ -47,6 +47,8 @@ make asan
 
 También se puede pasar `JUEGO=/ruta/al/iso` a `make test` y `make asan` para incluir copias en memoria de archivos reales en `corromper`.
 
+Para Android (`make android`), ver [docs/android.md](docs/android.md).
+
 ## Créditos
 
 El esquema de claves y descifrado de GAF4/XARC está basado en [GARbro](https://github.com/morkt/GARbro)
