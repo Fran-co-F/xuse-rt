@@ -45,4 +45,5 @@ textless picture must give the complete one.
 ```
 
 runs without a window and, every 7 frames, reduces what the window shows to 800x600 and compares it letter by letter with the frame: missing letters, displacement, amount of ink. It only
-prints numbers. `XUSE_CADA=N` measures one frame out of N, `XUSE_DETALLE=1` lists the letters that do not match, and `XUSE_SUMAS=file` writes a checksum of every frame, to compare two builds.
+prints numbers. `XUSE_CADA=N` measures one frame out of N, `XUSE_DETALLE=1` lists the letters that do not match, `XUSE_CAMBIOS=1`
+(only with `--prueba`) resizes the window and throws the textures away every 40 frames, and `XUSE_SUMAS=file` writes a checksum of every frame, to compare two builds.
