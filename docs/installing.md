@@ -40,8 +40,6 @@ desktop's scale on Wayland, start it with `SDL_VIDEO_WAYLAND_SCALE_TO_DISPLAY=0`
 
 If the text does not appear, install the Japanese Supplemental Fonts (Settings, Optional features). The program is not signed, so Windows may warn the first time.
 
-> Tested under Wine, not on a real Windows machine yet.
-
 ## Android
 
 Android 7 or newer, 64-bit.

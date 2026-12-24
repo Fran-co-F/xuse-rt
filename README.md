@@ -24,7 +24,7 @@ Playable from start to finish: automatic games go from the title to the end and 
 
 - **Everything in the original**: all 82 opcodes the script uses, text with ruby and links, transitions, filters, sound, videos, saves, options, history, chapter jumps, the Extra menu and the credits.
 - **Added here**: mods, scripts in UTF-8, quick save, continuing from the title with one tap, joining the saves of two synced devices, image filters (Anime4K), a texthooker for Yomitan and touch controls.
-- **Not tested yet**: a real Windows machine and a real gamepad.
+- **Tried by hand** on Linux, Windows and an Android phone, with a gamepad, and with yomiocr on the texthooker.
 
 It is compared with the original running under Wine:
 

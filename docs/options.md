@@ -92,7 +92,7 @@ On reaching new text a click cuts skip even with `0x418` off: the original does 
 | `0x45c` picture of the save when saving | `0x51ed5f` | `PantGuardar.mostrar_prev` | whether it is seen | works |
 | `0x461` keys in the menu | `0x51ed60` | `menu_abrir` | whether they are drawn | works |
 | `0x484` go on without focus | `0x51ed64` | `vuelta` (`0x405760`) | whether the text keeps being written | works |
-| `0x486` gamepad | `0x51ed6c` | `mando.c` (`0x4adb90`) | simulated events: whether Enter advances | works; not tried with a real gamepad |
+| `0x486` gamepad | `0x51ed6c` | `mando.c` (`0x4adb90`) | simulated events: whether Enter advances | works, also with a real gamepad |
 | `0x41b` choose where the system voice is saved | `0x51ed5c` | `voz_sistema` (`0x45d320`) | the simulated answer of the folder dialog | works; only Windows has that button |
 
 `0x446` is enabled with `0x414`. The gamepad is looked for at startup: if the option is turned on, it works from the next time.
