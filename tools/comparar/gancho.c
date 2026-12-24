@@ -32,7 +32,10 @@ typedef struct {
     uint32_t manual, pasos, entrada, previa, rueda, foto_ya;     /* a mano: corre 'pasos' cuadros con esa entrada y espera (guion.py) */
     uint32_t espia;                          /* anotar los pedidos de sonido */
     uint32_t mx, my;                         /* donde estaba el mouse en el cuadro anterior */
+    uint32_t enl;                            /* 0 no; 1 = pasar a manual (pasos = 0) al esperar en una pagina con enlaces: 2 = hay enlaces en la pagina que se arma, 3 = ya se freno en esta */
+    uint32_t pok_n, pok[20];                 /* al empezar la escena: pares (donde, valor); donde: 1 << 28 | variable local, 2 << 28 | global, 3 << 28 | direccion, si no Estado + donde */
 } Ctl;
+_Static_assert(sizeof(Ctl) <= 0x100, "Ctl llega al final de .data");
 #define C ((volatile Ctl *)CTL)
 
 typedef struct {
@@ -107,10 +110,18 @@ void espiar(uint32_t i, const uint32_t *r) {                      /* r: edi esi 
     anotar(a);
 }
 
+static void poner(void) {
+    for (uint32_t i = 0; i < C->pok_n; i += 2) { uint32_t d = C->pok[i], q = d >> 28, n = d & 0xfffffff; U32(q == 3 ? n : q ? U32(q == 1 ? 0x51955c : 0x51954c) + 4 * n : U32(0x51f868) + n) = C->pok[i + 1]; }
+    C->pok_n = 0;
+}
 uint32_t gancho_tarea(uint32_t t, uint32_t arg) {
     Reg r; uint32_t a = U32(t + 0x14);
     if (C->forzar && t == C->tarea_guion) { a = 0x46eb40; U32(t + 0x14) = a; U32(t + 0x18) = 0; C->forzar = 0; C->cuadro = 1; C->azar = 1; }   /* el cuadro vuelve a 1: el ritmo de clic no depende de cuando se engancho */
-    if (a == 0x46ea80 && C->escena != ~0u && U32(0x51f868)) { U32(U32(0x51f868) + 0x3c) = C->escena; U32(U32(0x51f868) + 0x40) = C->offset; C->escena = ~0u; }
+    if (a == 0x46ea80 && C->escena != ~0u && U32(0x51f868)) { U32(U32(0x51f868) + 0x3c) = C->escena; U32(U32(0x51f868) + 0x40) = C->offset; C->escena = ~0u; poner(); }
+    if (C->enl && t == C->tarea_guion) {
+        if (a == 0x477460 || a == 0x46eda0) C->enl = 2;                /* la op 0x46, y la vuelta de una subescena */
+        else if (C->enl == 2 && (a == 0x476d20 || a == 0x476780)) { C->enl = 3; C->manual = 1; C->pasos = C->previa = 0; U32(0x52056c) = U32(0x520570) = U32(0x520574) = U32(0x520578) = 0; }   /* sin el clic de este cuadro: pasaria la pagina */
+    }
     r.cuadro = C->cuadro; r.tarea = C->todas ? t : timeGetTime();   /* grabando solo el guion, la hora real */ r.accion = a; donde(&r.escena, &r.pc);
     r.flanco = U32(0x520570);
     r.ret = ((uint32_t(*)(uint32_t))a)(arg);

@@ -271,6 +271,7 @@ int op97_video(Motor *m, Tarea *t) {                     /* 0x478ab0 -> 0x409090
     bool cortable = (b >> 16) != 0u;
     limpiar_todo(m);                                     /* 0x46f570 */
     m->trans_saltada = false; m->skip = false; m->autom = false;
+    fondo_vacio(m);                                      /* 0x409046: debajo del video, y lo que queda si llega al final */
     m->sal.video_abrir(m->sal.u, id, cortable);
     t->accion = op97_esperar; t->accion_sig = NULL;
     return R_SEGUIR;                                     /* 0x478af8: 2 */

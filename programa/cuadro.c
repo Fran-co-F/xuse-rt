@@ -10,6 +10,7 @@ int cuadro(Programa *p, uint32_t dt) {
         if (video_paso(&p->vid, dt) && !corta) return R_CUADRO;
         if (corta && p->inicio == INI_VIDEO && p->vid.px)        /* 0x408d50: el cuadro cortado queda en pantalla y el titulo funde desde ahi */
             for (int y = 0; y < PANT_H; y++) for (int x = 0; x < PANT_W; x++) p->pant.cuadro.px[y * PANT_W + x] = p->vid.px[y * p->vid.h / PANT_H * p->vid.w + x * p->vid.w / PANT_W];
+        else if (corta && p->vid.px) pantalla_video_cortado(&p->pant, m, p->vid.px, p->vid.w, p->vid.h);
         p->espera_titulo = corta ? 3 : 2;                        /* 0x408d50, 0x408d00, 0x45b6f0 */
         video_cerrar(&p->vid); p->en_video = false; m->flanco = p->flanco = 0;
     }

@@ -98,6 +98,11 @@ build/asan/prueba_ops.o: tools/prueba_ops.c $(MOTOR_HDR) | build/asan
 build/asan/prueba_ops: $(ASAN_MOTOR_OBJ) build/asan/prueba_ops.o
 	$(CC) $(ASAN_FLAGS) -o $@ $^ -lm
 
+prueba_paginas: $(MOTOR_OBJ) tools/prueba_paginas.c $(MOTOR_HDR)
+	$(CC) $(CFLAGS) -o $@ tools/prueba_paginas.c $(MOTOR_OBJ) -lm
+build/asan/prueba_paginas: $(ASAN_MOTOR_OBJ) tools/prueba_paginas.c $(MOTOR_HDR)
+	$(CC) $(ASAN_FLAGS) -o $@ tools/prueba_paginas.c $(ASAN_MOTOR_OBJ) -lm
+
 DIBUJO = src/dibujo.c src/escala.c src/trans.c src/lienzo.c src/filtro.c src/png.c src/imagen.c src/gaf.c src/efectos.c src/xarc.c src/bin.c
 DIBUJO_HDR = src/efectos.h src/curva.h src/dibujo.h src/escala.h src/trans.h src/trans_tiempo.h src/lienzo.h src/filtro.h src/png.h src/imagen.h src/gaf.h src/xarc.h
 comparar_fotos: tools/comparar/comparar_fotos.c tools/comparar/fotos.h $(DIBUJO) $(DIBUJO_HDR)
@@ -209,7 +214,7 @@ fotos: comparar_fotos
 comparar: comparar_traza
 	./comparar_traza "$(JUEGO)/HD/CDFiles" $(TRAZAS)/*.trz
 
-test: manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui prueba_lectura prueba_guardar prueba_mineria
+test: manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui prueba_lectura prueba_guardar prueba_mineria prueba_paginas
 	./corromper $(JUEGO)
 	./prueba_ops
 	./prueba_texto
@@ -223,11 +228,12 @@ ifdef JUEGO
 	./prueba_lectura "$(JUEGO)/HD"
 	./prueba_mineria "$(JUEGO)/HD/CDFiles"
 	./manifiesto "$(JUEGO)" > /dev/null
+	./prueba_paginas "$(JUEGO)/HD/CDFiles"
 	./prueba_guion "$(JUEGO)/HD/CDFiles" registros
 	./prueba_guion "$(JUEGO)/HD/CDFiles"
 endif
 
-asan: build/asan/manifiesto build/asan/corromper build/asan/prueba_guion build/asan/prueba_ops build/asan/prueba_texto build/asan/prueba_ui build/asan/prueba_lectura build/asan/prueba_guardar build/asan/prueba_mineria
+asan: build/asan/manifiesto build/asan/corromper build/asan/prueba_guion build/asan/prueba_ops build/asan/prueba_texto build/asan/prueba_ui build/asan/prueba_lectura build/asan/prueba_guardar build/asan/prueba_mineria build/asan/prueba_paginas
 	./build/asan/corromper $(JUEGO)
 	./build/asan/prueba_ops
 	./build/asan/prueba_texto
@@ -241,11 +247,12 @@ ifdef JUEGO
 	./build/asan/prueba_lectura "$(JUEGO)/HD"
 	./build/asan/prueba_mineria "$(JUEGO)/HD/CDFiles"
 	./build/asan/manifiesto "$(JUEGO)" > /dev/null
+	./build/asan/prueba_paginas "$(JUEGO)/HD/CDFiles"
 	./build/asan/prueba_guion "$(JUEGO)/HD/CDFiles" registros
 	./build/asan/prueba_guion "$(JUEGO)/HD/CDFiles"
 endif
 
 clean:
-	rm -rf build manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui prueba_lectura prueba_guardar comparar_traza comparar_fotos xuse-rt prueba_mezcla prueba_partida prueba_video prueba_opciones prueba_mineria
+	rm -rf build manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui prueba_lectura prueba_guardar comparar_traza comparar_fotos xuse-rt prueba_mezcla prueba_partida prueba_video prueba_opciones prueba_mineria prueba_paginas
 
 .PHONY: probar_opciones probar_opciones_asan all programa probar_programa probar_mineria comparar fotos test asan clean

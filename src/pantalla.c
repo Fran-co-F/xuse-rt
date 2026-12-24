@@ -48,12 +48,19 @@ void pantalla_conectar(Pantalla *p, Salida *s) {
     s->texto_evento = pant_cb_evento; s->cuadro = pant_cb_cuadro; s->enlace_clic = pant_cb_enlace_clic;
 }
 
+void pantalla_video_cortado(Pantalla *p, Motor *m, const uint32_t *px, int w, int h) {
+    Capa *c = capa_ver(m, CAPA_FONDO + 1); ImgCache *v = &p->img[0]; if (!c) return;
+    for (int i = 0; i < PANT_CACHE; i++) { if (p->img[i].uso && !p->img[i].n) { v = &p->img[i]; break; } if (p->img[i].uso < v->uso) v = &p->img[i]; }
+    sup_soltar(&v->s); v->n = 0; v->uso = ++p->reloj; c->imagen = 0;
+    if ((v->ok = sup_crear(&v->s, PANT_W, PANT_H, false))) for (int y = 0; y < PANT_H; y++) for (int x = 0; x < PANT_W; x++) v->s.px[y * PANT_W + x] = px[y * h / PANT_H * w + x * w / PANT_W];
+}
 static const Superficie *imagen(Pantalla *p, int32_t n) {
     ImgCache *v = &p->img[0]; p->reloj++;
     for (int i = 0; i < PANT_CACHE; i++) {
         ImgCache *c = &p->img[i]; if (c->uso && c->n == n) { c->uso = p->reloj; return c->ok ? &c->s : NULL; }
         if (c->uso < v->uso) v = c;
     }
+    if (!n) return NULL;                                 /* el cuadro de un video cortado, y ya no esta: se cargo una partida */
     char e[200]; sup_soltar(&v->s); v->n = n; v->uso = p->reloj; v->ok = imagen_cargar(&v->s, p->dir, n, e, sizeof e);
     if (!v->ok) aviso("imagen %d: %s", n, e);
     return v->ok ? &v->s : NULL;
@@ -149,7 +156,7 @@ static bool una_capa(Pantalla *p, Motor *m, const Capa *c) {
     }
     CapaDib d = { .x = c->x, .y = c->y, .dx = c->dx, .dy = c->dy, .peso = c->peso, .mezcla = c->mezcla_px, .ancla = c->ancla, .ex = c->ex, .ey = c->ey, .ang = c->ang };
     if (c->imagen == 6 * BANCO) { d.w = PANT_W; d.h = PANT_H; return capa_lisa(&p->cuadro, &d, 0x100, MZ_NORMAL, c->color); }          /* 0x412fe0 modo 1 */
-    const Superficie *s = imagen(p, c->imagen); if (!s) return false;
+    const Superficie *s = imagen(p, c->imagen); if (!s) return !c->imagen;
     d.w = s->w; d.h = s->h; int malos = 0; const Preset *v = c->preset >= 0 ? preset_ver(m, (uint32_t)c->preset) : NULL; bool con = v && v->n;
     for (int i = 0; i < N_MODS && !con; i++) con = m->est.mods[i].tipo && m->est.mods[i].tipo != MOD_MOVER && m->est.mods[i].capa == c->id;
     if (con) {                                           /* 0x40ebf0: los modulos trabajan sobre una copia de la imagen */

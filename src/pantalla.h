@@ -29,6 +29,7 @@ void pantalla_conectar(Pantalla *p, Salida *s);                  /* conecta tran
 int pantalla_orden(const Motor *m, const Capa *v[N_CAPAS]);      /* las capas a la vista, de abajo hacia arriba; devuelve cuantas */
 void pantalla_componer(Pantalla *p, Motor *m);    /* una vez por cuadro, despues de tareas_cuadro */
 bool pantalla_hace_falta(const Pantalla *p, const Motor *m);      /* este cuadro hay que componerlo aunque no se muestre: algo se guarda de el */
+void pantalla_video_cortado(Pantalla *p, Motor *m, const uint32_t *px, int w, int h);      /* 0x408d50: el cuadro en que se corto un video queda de fondo, y lo que sigue funde desde ahi */
 void pantalla_trans_capturar(void *p, const RegTrans *t);
 void pantalla_trans_nivel(void *p, uint32_t nivel);
 uint32_t capa_orden_dibujo(const Capa *c);        /* 0x4126c0 */

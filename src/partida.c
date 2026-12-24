@@ -19,7 +19,7 @@ static const Campo CAMPOS[] = {
 };
 enum { N_CAMPOS = sizeof CAMPOS / sizeof *CAMPOS, CAB = 16 };
 static const char FIRMA[8] = "XUSERT1";
-_Static_assert(sizeof(Estado) == 43932, "Estado cambio: sumar el campo nuevo a CAMPOS (si hay que guardarlo) y poner aca el tamano nuevo");
+_Static_assert(sizeof(Estado) == 44188, "Estado cambio: sumar el campo nuevo a CAMPOS (si hay que guardarlo) y poner aca el tamano nuevo");
 
 void bloque_soltar(Bloque *b) { free(b->b); memset(b, 0, sizeof *b); }
 static void meter(Bloque *b, const void *p, size_t n) {

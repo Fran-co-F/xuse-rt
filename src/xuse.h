@@ -79,7 +79,7 @@ typedef struct {
     uint32_t extra;
     uint32_t escena, etiqueta, offset;
 } Hipervinculo;                                          /* op 0x46, 0x477460 */
-enum { MAX_PAG = 32 };                                   /* el guion llega a 10 */
+enum { MAX_PAG = 96 };                                   /* la mas larga del guion tiene 47 instrucciones (8:3063); medido con las trazas */
 typedef struct {
     char etiqueta_texto[35]; /* +0x04, op 0x3b, hasta 0x22 bytes + NUL */
     int32_t escena;          /* +0x3c */
