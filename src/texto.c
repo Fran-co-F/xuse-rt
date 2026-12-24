@@ -280,6 +280,20 @@ bool texto_aplicar_formato(TextoCampo *tc, uint16_t fila, uint16_t col, uint16_t
     return true;
 }
 
+static void reestilar(Fuente *f, TextoChar *c, uint8_t calidad, bool sombra) {
+    if (c->cp932 == '\n') return;
+    c->est.calidad = calidad;
+    c->est.banderas = sombra ? c->est.banderas | LETRA_SOMBRA : c->est.banderas & ~(uint32_t)LETRA_SOMBRA;
+    construir_char(f, c);
+}
+void texto_reestilar(TextoCampo *tc, uint8_t calidad, bool sombra) {
+    if (!tc) return;
+    for (size_t i = 0; i < tc->n_chars; i++) reestilar(tc->fuente, &tc->chars[i], calidad, sombra);
+    for (size_t i = 0; i < tc->n_rubys; i++)
+        for (size_t j = 0; j < tc->rubys[i].n_chars; j++) reestilar(tc->fuente, &tc->rubys[i].chars[j], calidad, sombra);
+    tc->sucio_armado = tc->sucio_enlaces = tc->sucio_caja = true;
+}
+
 bool texto_poner_sangria(TextoCampo *tc, uint16_t fila, uint16_t col) {
     if (!tc) return false;
     for (size_t i = 0; i < tc->n_sangrias; i++) {

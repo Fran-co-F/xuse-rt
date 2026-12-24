@@ -40,7 +40,7 @@ int partida_inspeccionar(const char *ruta, PartidaMeta *meta);   /* devuelve PAR
 typedef struct {
     int32_t vol[N_CANALES];              /* 0..255 (0x51ed24..30: def 153, 153, 255, 153) */
     uint8_t mudo[N_CANALES];             /* 0/1 (0x51ed20 bits 0..3: def 0) */
-    uint8_t bg_alfa;                     /* 0..255 (0x51ed12: def 128) */
+    uint16_t bg_alfa;                    /* 0..256 (0x51ed12: def 128) */
     uint32_t vel_texto;                  /* 0..100 ms/letra (0x51ed38: def 20) */
     uint32_t auto_base;                  /* 0..5000 ms (0x51ed3c: def 2500) */
     uint32_t auto_letra;                 /* 0..500 ms (0x51ed68: def 50) */
@@ -59,6 +59,29 @@ typedef struct {
     uint8_t confirmar_borrar;            /* 0/1 (0x51ed1c bit 6: def 1) */
     uint8_t mostrar_prev;                /* 0/1 (0x51ed5f: def 1) */
     uint8_t barras_fijas;                /* 0/1 (0x51ed61 == 0: def 1) */
+    /* desde aca, en el bloque "sOP2" */
+    uint32_t voces;                      /* bit por personaje: 1 = suena (0x51ed34: def todos) */
+    uint8_t avisar_no_leido;             /* 0/1 (0x51ed1c bit 0: def 1) */
+    uint8_t confirmar_rapido_guardar;    /* 0/1 (bit 3: def 1); en el original no lo lee nadie, aca F5 */
+    uint8_t confirmar_rapido_cargar;     /* 0/1 (bit 4: def 1); aca F9 */
+    uint8_t confirmar_auto;              /* 0/1 (bit 5: def 1) */
+    uint8_t confirmar_titulo;            /* 0/1 (bit 7: def 1) */
+    uint8_t confirmar_salir;             /* 0/1 (bit 8: def 1) */
+    uint8_t confirmar_opciones;          /* 0/1 (bit 9: def 1) */
+    uint8_t confirmar_descartar;         /* 0/1 (bit 10: def 1) */
+    uint8_t confirmar_capitulo;          /* 0/1 (bit 13: def 1) */
+    uint8_t avisar_capitulo;             /* 0/1 (bit 14: def 1) */
+    uint8_t cap_sobrescribe;             /* 0 = pasar a otro capitulo, 1 = sobrescribir (0x51ed62: def 0) */
+    uint8_t cuadros;                     /* 0..3 = 15, 30, 60 fps, sin limite (0x51ed11: def 1) */
+    uint8_t menu_pos;                    /* 0 abajo a la derecha, 1 arriba a la izquierda, 2 puntero (0x51ed50: def 0) */
+    uint8_t menu_atajos;                 /* 0/1 (0x51ed60: def 0) */
+    uint8_t partes;                      /* 0/1 (0x51ed18 bit 2: def 1) */
+    uint8_t sin_foco;                    /* 0/1 seguir sin foco (0x51ed64: def 0) */
+    uint8_t rueda_marcas;                /* 1..10 marcas de rueda por paso (0x51ed58: def 1) */
+    uint8_t rueda_cierra_hist;           /* 0/1 (0x51ed59: def 1) */
+    uint8_t cg_voz;                      /* 0/1 (0x51ed5b: def 1) */
+    uint8_t sysvoz_carpeta;              /* 0/1 (0x51ed5c: def 0): sin efecto, la pantalla que lo lee guarda sonidos de Windows */
+    uint8_t mando;                       /* 0/1 (0x51ed6c: def 1), al volver a abrir */
 } OpcionesJuego;
 
 void opciones_defecto(OpcionesJuego *o);

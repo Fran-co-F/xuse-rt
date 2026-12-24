@@ -93,7 +93,7 @@ typedef struct {
     Fuente *fuente;
 
     /* Configuracion por defecto (0x46d000) */
-    uint8_t bg_alfa;                 /* DAT_0051ed12 = 0x80 */
+    uint16_t bg_alfa;                /* DAT_0051ed12 = 0x80 (0..256) */
     uint8_t calidad;                 /* DAT_0051ed40 = 6 */
     bool sombra;                     /* DAT_0051ed41 = 1 */
     uint32_t vel_ms;                 /* DAT_0051ed38 = 20 */
@@ -183,6 +183,8 @@ bool ventana_fuente(Ventana *v, const char *ruta_fuente);
 void ventana_origen(const Ventana *v, int *x, int *y);             /* donde empieza el texto en la pantalla */
 void ventana_reiniciar(Ventana *v, const Motor *m);               /* se cargo una partida: nada a la vista y la pagina vacia */
 void ventana_motor(Ventana *v, const Motor *m);
+/* 0x49c060 + 0x486300: cambio la opacidad, el suavizado o la sombra; se rehace la caja y el texto que ya esta en pantalla */
+void ventana_rehacer(Ventana *v);
 
 /* Callbacks para conectar a Salida */
 void ventana_cb_texto(void *u, const RegTexto *t);

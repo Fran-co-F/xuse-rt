@@ -176,7 +176,7 @@ static int op68_cuadro0(Motor *m, Tarea *t) {            /* 0x478370 */
 }
 int op68_esperar_clic(Motor *m, Tarea *t) {              /* 0x4784b0 */
     if (op_actual(m)->b == 0) { m->autom = false; m->skip = false; }
-    m->trans_saltada = false; m->auto_ms = m->autom ? 2500 : 0;            /* 0x4a53f0(0x51ed3c) */
+    m->trans_saltada = false; m->auto_ms = m->autom ? m->cfg.auto_base : 0; /* 0x4a53f0(0x51ed3c) */
     if (m->sal.texto_evento) m->sal.texto_evento(m->sal.u, TX_EV_ESPERA_MOSTRAR);
     t->accion = op68_cuadro0; t->accion_sig = NULL;
     return R_SEGUIR;                                     /* 0x47863f: 2 */

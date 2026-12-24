@@ -46,8 +46,7 @@ int probar(Programa *p, long n, uint32_t semilla) {
                 p->flanco = p->input = 0; cuadro(p, MS_CUADRO);
                 p->flanco = p->input = E_ESC; cuadro(p, MS_CUADRO);
             } else if (modo == 1) {
-                pausar(p, PANT_MENU);
-                ui_menu_abrir(&p->pausa.menu, &p->ui, 200, 200, true, true, true);
+                abrir_menu(p);
                 p->flanco = p->input = 0; cuadro(p, MS_CUADRO);
                 p->flanco = p->input = E_ESC; cuadro(p, MS_CUADRO);
             } else if (modo == 2) {
@@ -66,7 +65,8 @@ int probar(Programa *p, long n, uint32_t semilla) {
             } else if (modo == 5) {
                 abrir_opciones(p);
                 for (int f = 0; f < 25 && p->fundido.activo; f++) { p->flanco = p->input = 0; cuadro(p, MS_CUADRO); }
-                p->flanco = p->input = E_ESC; cuadro(p, MS_CUADRO);
+                p->flanco = p->input = E_ESC; cuadro(p, MS_CUADRO);                              /* pregunta si se descartan los cambios (0x50bb10): si */
+                p->flanco = p->input = E_IZQ; cuadro(p, MS_CUADRO); p->flanco = p->input = E_ENTER; cuadro(p, MS_CUADRO);
             } else {
                 abrir_historial(p);
                 for (int f = 0; f < 20 && p->fundido.activo; f++) { p->flanco = p->input = 0; cuadro(p, MS_CUADRO); }
@@ -195,7 +195,7 @@ int probar_fase4(Programa *p) {
     abrir_guardar(p, true); cuadro(p, MS_CUADRO); CHECK_ESTADO("modal_guardar");
     abrir_opciones(p); cuadro(p, MS_CUADRO); CHECK_ESTADO("modal_opciones");
     abrir_historial(p); cuadro(p, MS_CUADRO); CHECK_ESTADO("modal_historial");
-    pausar(p, PANT_MENU); ui_menu_abrir(&p->pausa.menu, &p->ui, 100, 100, true, true, true); cuadro(p, MS_CUADRO); CHECK_ESTADO("modal_menu");
+    abrir_menu(p); cuadro(p, MS_CUADRO); CHECK_ESTADO("modal_menu");
     pausar(p, PANT_OCULTAR); cuadro(p, MS_CUADRO); CHECK_ESTADO("modal_ocultar");
     /* Estado 17: En juego -> F5 guarda y F9 carga */
     for (int f = 0; f < 10 && !p->foto.n; f++) cuadro(p, MS_CUADRO);

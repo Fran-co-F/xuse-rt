@@ -36,6 +36,7 @@ typedef struct {
     bool activo;
     const Historial *hist;
     int top;                             /* indice logico de la primera fila visible (0..max_top) */
+    bool rueda_cierra;                   /* 0x51ed59; al abrir queda en true */
     int hover_fila;                      /* -1 o 0..14 */
     int hover_bloque;                    /* -1 o bloque resaltado (0x420300) */
     bool hover_con_voz;

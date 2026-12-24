@@ -100,8 +100,8 @@ build/asan/comparar_fotos: tools/comparar/comparar_fotos.c tools/comparar/fotos.
 
 PANT = src/pantalla.c src/ventana.c src/pant_ui.c src/letra.c src/texto.c $(filter-out src/xarc.c src/bin.c,$(DIBUJO))
 PANT_HDR = src/pantalla.h src/ventana.h src/pant_ui.h src/letra.h src/texto.h src/cp932.h
-PANTALLAS = src/pant_guardar.c src/pant_opciones.c src/pant_historial.c src/pant_titulo.c src/pant_entrada.c src/pant_extra.c src/pant_capitulos.c src/exe.c
-PANTALLAS_HDR = src/pant_guardar.h src/pant_opciones.h src/pant_historial.h src/pant_titulo.h src/pant_entrada.h src/pant_extra.h src/pant_capitulos.h src/datos_extra.h src/exe.h
+PANTALLAS = src/pant_guardar.c src/pant_opciones.c src/pant_historial.c src/pant_titulo.c src/pant_entrada.c src/pant_extra.c src/pant_capitulos.c src/pant_menu.c src/exe.c src/exe_rec.c
+PANTALLAS_HDR = src/pant_guardar.h src/pant_opciones.h src/pant_historial.h src/pant_titulo.h src/pant_entrada.h src/pant_extra.h src/pant_capitulos.h src/pant_menu.h src/datos_extra.h src/exe.h src/exe_rec.h
 comparar_traza: $(MOTOR_OBJ) tools/comparar/comparar_traza.c tools/comparar/fotos.h $(PANT_HDR) $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR)
 	$(CC) $(CFLAGS) $(FT_CFLAGS) -o $@ tools/comparar/comparar_traza.c $(PANT) $(MOTOR_OBJ) $(FT_LIBS) -lz -lm
 
@@ -124,14 +124,34 @@ build/asan/prueba_ui: $(ASAN_MOTOR_OBJ) tools/prueba_ui.c $(PANT_HDR) $(PANT) $(
 	$(CC) $(ASAN_FLAGS) $(FT_CFLAGS) -o $@ tools/prueba_ui.c $(PANT) $(PANTALLAS) src/partida.c $(ASAN_MOTOR_OBJ) $(FT_LIBS) -lz -lm
 
 # El programa con ventana: necesita SDL3 y vorbisfile. Aparte de `all` para que el resto compile sin ellos.
-PROG = $(addprefix programa/,main.c conexion.c cuadro.c inicio.c lectura.c menu.c modales.c partidas.c pruebas.c ventana_sdl.c video.c) src/mezcla.c src/partida.c $(PANTALLAS)
-PROG_HDR = programa/programa.h programa/video.h src/mezcla.h src/partida.h src/pantalla.h $(PANTALLAS_HDR) terceros/pl_mpeg.h
+PROG = $(addprefix programa/,main.c conexion.c cuadro.c inicio.c lectura.c menu.c cartel.c mando.c modales.c partidas.c pruebas.c ventana_sdl.c video.c) src/mezcla.c src/partida.c $(PANTALLAS)
+PROG_HDR = programa/programa.h programa/cartel.h programa/video.h src/mezcla.h src/partida.h src/pantalla.h $(PANTALLAS_HDR) terceros/pl_mpeg.h
 PROG_LIBS = $(FT_CFLAGS) $(shell pkg-config --cflags --libs sdl3 vorbisfile) $(FT_LIBS) -lz -lm
 programa: xuse-rt
 xuse-rt: $(PROG) $(PROG_HDR) $(MOTOR_OBJ) $(PANT) $(PANT_HDR) $(DIBUJO_HDR) $(MOTOR_HDR)
 	$(CC) $(CFLAGS) -o $@ $(PROG) $(PANT) $(MOTOR_OBJ) $(PROG_LIBS)
 build/asan/xuse-rt: $(PROG) $(PROG_HDR) $(ASAN_MOTOR_OBJ) $(PANT) $(PANT_HDR) $(DIBUJO_HDR) $(MOTOR_HDR)
 	$(CC) $(ASAN_FLAGS) -o $@ $(PROG) $(PANT) $(ASAN_MOTOR_OBJ) $(PROG_LIBS)
+# las opciones y el menu, por su efecto en el programa entero; hace falta el juego (y SDL3 y vorbisfile, si no se saltea)
+PRUEBA_OPC = tools/prueba_opciones.c $(filter-out programa/main.c,$(PROG)) $(PANT)
+CON_SDL := $(shell pkg-config --exists sdl3 vorbisfile && echo 1)
+prueba_opciones: $(PRUEBA_OPC) programa/main.c $(PROG_HDR) $(MOTOR_OBJ) $(PANT_HDR) $(DIBUJO_HDR) $(MOTOR_HDR)
+	$(CC) $(CFLAGS) -o $@ $(PRUEBA_OPC) $(MOTOR_OBJ) $(PROG_LIBS)
+build/asan/prueba_opciones: $(PRUEBA_OPC) programa/main.c $(PROG_HDR) $(ASAN_MOTOR_OBJ) $(PANT_HDR) $(DIBUJO_HDR) $(MOTOR_HDR)
+	$(CC) $(ASAN_FLAGS) -o $@ $(PRUEBA_OPC) $(ASAN_MOTOR_OBJ) $(PROG_LIBS)
+ifeq ($(CON_SDL),1)
+ifdef JUEGO
+test: probar_opciones
+asan: probar_opciones_asan
+endif
+endif
+probar_opciones: prueba_opciones
+	mkdir -p build/datos_opc
+	$(SIN_NADA) ./prueba_opciones "$(JUEGO)" build/datos_opc
+probar_opciones_asan: build/asan/prueba_opciones
+	mkdir -p build/datos_opc_asan
+	$(SIN_NADA) ./build/asan/prueba_opciones "$(JUEGO)" build/datos_opc_asan
+
 prueba_mezcla: tools/prueba_mezcla.c src/mezcla.c src/mezcla.h
 	$(CC) $(CFLAGS) -o $@ tools/prueba_mezcla.c src/mezcla.c $(shell pkg-config --cflags --libs vorbisfile) -lm
 
@@ -149,6 +169,7 @@ probar_programa: xuse-rt prueba_mezcla prueba_partida prueba_video
 	./prueba_partida "$(JUEGO)/HD/CDFiles" build/datos/paso.xrt
 	for i in 0 1 2; do ./prueba_video "$(JUEGO)/HD/mv000$$i.bin" || exit 1; done
 	for i in 1 2 3; do $(SIN_NADA) ./xuse-rt --datos build/datos --semilla $$i --prueba 4000 "$(JUEGO)" || exit 1; done
+	for i in tools/comparar/guiones/solo_xuse_rt/*.txt; do $(SIN_NADA) ./xuse-rt --datos build/datos --entrada $$i "$(JUEGO)" || exit 1; done
 
 # make fotos JUEGO=... FOTOS=carpeta: nuestro dibujo contra cuadros del original
 fotos: comparar_fotos
@@ -183,6 +204,6 @@ ifdef JUEGO
 endif
 
 clean:
-	rm -rf build manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui comparar_traza comparar_fotos xuse-rt prueba_mezcla prueba_partida prueba_video
+	rm -rf build manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui comparar_traza comparar_fotos xuse-rt prueba_mezcla prueba_partida prueba_video prueba_opciones
 
-.PHONY: all programa probar_programa comparar fotos test asan clean
+.PHONY: probar_opciones probar_opciones_asan all programa probar_programa comparar fotos test asan clean

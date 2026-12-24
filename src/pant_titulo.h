@@ -13,12 +13,13 @@ enum {
     PT_SIGUE         = 0,
     PT_EMPEZAR       = 1,
     PT_CARGAR        = 2,
-    PT_OPCIONES      = 3,  /* O, clic derecho o Espacio (en submenu extra solo Espacio y O: 0x45b5d0) */
+    PT_OPCIONES      = 3,  /* O (0x45b5d0) */
     PT_SALIR         = 4,
     PT_EXTRA_CG      = 5,  /* 0x45b470 case 0 -> 0x44cbd0 */
     PT_EXTRA_BGM     = 6,  /* 0x45b470 case 1 -> 0x44b490 */
     PT_EXTRA_ESCENAS = 7,  /* 0x45b470 case 2 -> 0x4524c0 */
     PT_EXTRA_VOZ     = 8,  /* 0x45b470 case 3 -> 0x45dd50 */
+    PT_MENU          = 9,  /* clic derecho o Espacio; en el submenu Extra, solo Espacio (0x45b5d0) */
 };
 
 typedef struct {

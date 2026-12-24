@@ -57,6 +57,7 @@ bool ui_comun_abrir(UiComun *u, const char *hd, Fuente *fuente) {
 
 void ui_comun_cerrar(UiComun *u) {
     for (int i = 0; i < 4; i++) sup_soltar(&u->sino_cel[i]);
+    for (int i = 0; i < 2; i++) sup_soltar(&u->aviso_cel[i]);
     for (int i = 0; i < UI_SUBMODE_MAX; i++) sup_soltar(&u->sub_cel[i]);
     memset(u, 0, sizeof *u);
 }
@@ -161,6 +162,36 @@ void ui_texto_crear(TextoCampo *tc, Fuente *f, int fuente_id, const char *s, int
     if (s && s[0])
         texto_agregar(tc, (const uint8_t *)s, strlen(s), fuente_id, tam, peso, &est, TX_ALIN_DEFECTO);
     texto_armar(tc);
+}
+
+void ui_rect(Superficie *dst, int x, int y, int w, int h, uint32_t col, int peso) { sup_solido_alfa(dst, x, y, w, h, col, NULL, 0, peso, NULL); }
+void ui_dibujar_tilde(Superficie *dst, int x, int y, uint32_t col) { for (int j = 0; j < 9; j++) ui_rect(dst, x + j, y + (j < 3 ? 5 + j : 10 - j), 1, 3, col, 0x100); }
+
+int ui_texto_ancho(Fuente *f, int fuente_id, const char *s, int tam, int peso, uint8_t calidad) {
+    int x = 0;
+    for (const uint8_t *p = (const uint8_t *)s; *p; ) {
+        uint16_t c = *p++;
+        if (letra_es_doble((uint8_t)c) && *p) c = (uint16_t)(c << 8 | *p++);
+        LetraGlifo g;
+        if (fuente_glifo(f, fuente_id, tam, peso, calidad, false, c, &g)) x += g.adv;
+    }
+    return x;
+}
+
+void ui_sin_amp(const char *s, char *dst, size_t cap, char *letra, int *pos) {
+    size_t n = 0; if (letra) *letra = 0; if (pos) *pos = -1;
+    for (const uint8_t *p = (const uint8_t *)s; *p && n + 2 < cap; p++) {
+        if (letra_es_doble(*p) && p[1]) { dst[n++] = (char)*p++; dst[n++] = (char)*p; continue; }
+        if (*p == '&' && p[1]) {
+            p++;
+            if (*p != '&') {
+                if (letra) *letra = (char)(*p >= 'A' && *p <= 'Z' ? *p + 32 : *p);
+                if (pos) *pos = (int)n;
+            }
+        }
+        dst[n++] = (char)*p;
+    }
+    dst[n] = 0;
 }
 
 void ui_sonar(const UiComun *u, int id) {
@@ -418,6 +449,34 @@ void ui_sino_abrir(UiSiNo *d, UiComun *u, const char *msg, const char *txt_si, c
     ui_sonar(u, UI_SE_ABRIR); /* 0x4a6d60 */
 }
 
+/* 0x49f770 -> 0x49f060: un cartel sin botones, centrado; hasta dos lineas (0x49e910) */
+void ui_aviso_abrir(UiSiNo *d, UiComun *u, const char *msg) {
+    ui_sino_cerrar(d);
+    Fuente *f = u ? u->fuente : NULL;
+    uint8_t cal = u ? u->calidad : 6;
+    char l[2][256] = { "", "" }; int k = 0; size_t n = 0;
+    for (const uint8_t *p = (const uint8_t *)(msg ? msg : ""); *p; p++) {
+        if (*p == '\n') { if (k) break; k = 1; n = 0; continue; }
+        if (n + 2 >= sizeof l[0]) continue;
+        l[k][n++] = (char)*p; if (letra_es_doble(*p) && p[1]) l[k][n++] = (char)*++p;
+        l[k][n] = 0;
+    }
+    d->dos_lineas = k;
+    int w = 0, h;
+    for (int i = 0; i <= k; i++) {
+        ui_texto_crear(&d->msg[i], f, 1, l[i], 16, 600, 0xffffffu, u ? u->sombra : true, cal, 600, 20);
+        int wi = medir_texto(f, l[i], 16, 600, cal, &h); if (wi > w) w = wi;
+        d->lbl_w[i] = h;                                         /* alto de cada linea */
+    }
+    d->msg_h = k ? d->lbl_w[0] + d->lbl_w[1] + 2 : d->lbl_w[0] + 2;       /* 0x49ee05: con una sola linea quedan los 2 de mas */
+    d->box_w = w + 0x94; if (d->box_w > 0x208) d->box_w = 0x208;
+    d->box_h = 0x5b;                                             /* 0x49eb40 */
+    d->box_x = 400 - (d->box_w >> 1); d->box_y = 300 - (d->box_h >> 1);
+    d->activo = d->aviso = true;
+    d->se_sys = u ? u->se_sys : NULL; d->se_u = u ? u->se_u : NULL;
+    ui_sonar(u, UI_SE_ABRIR);                                    /* 0x49f25b */
+}
+
 /* 0x43e670(2, 1) + 0x436510(-20) */
 void ui_velar(Superficie *dst, const Superficie *src) {
     ui_fondo_capturar(dst, src, 0);
@@ -439,6 +498,13 @@ void ui_sino_cerrar(UiSiNo *d) {
 
 int ui_sino_paso(UiSiNo *d, uint32_t input, uint32_t flanco, int mx, int my) {
     if (!d || !d->activo) return SINO_ESPERANDO;
+    if (d->aviso) {                                              /* 0x49f590 */
+        bool cierra = (flanco & (E_ENTER | E_ESC)) != 0;
+        if (!d->apretado) d->apretado = (flanco & E_CLIC) != 0; else if (!(input & E_CLIC)) cierra = true;
+        if (!cierra) return SINO_ESPERANDO;
+        d->activo = false; d->resultado = SINO_SI;
+        return SINO_SI;
+    }
     /* 0x4a6770: Esc o clic derecho cancelan como No si cancelable */
     if (d->cancelable && (flanco & (E_ESC | E_CLIC_DER))) {
         d->btn[0].st = 0;
@@ -474,6 +540,18 @@ void ui_sino_dibujar(UiSiNo *d, UiComun *u, Superficie *dst) {
     if (d->fondo.px && d->fondo.w == dst->w && d->fondo.h == dst->h)
         memcpy(dst->px, d->fondo.px, (size_t)dst->w * (size_t)dst->h * 4);
 
+    if (d->aviso) {                                              /* 0x49eeb0 */
+        static const int SL_AV[4] = { 0x40, 0x5b, 0x40, 0 };
+        if (u && !u->aviso_cargado) { u->aviso_cargado = true; cargar_celdas_arc(u->hd, "wnd.arc", "MessageDialog.004", u->aviso_cel, 2); }
+        if (u && u->aviso_cel[0].px && u->aviso_cel[1].px) {
+            ui_dibujar_4slice(dst, &u->aviso_cel[0], d->box_x, d->box_y, d->box_w, d->box_h, 0, 0x208, 0x5b, SL_AV, alfa);
+            ui_dibujar_4slice(dst, &u->aviso_cel[1], d->box_x, d->box_y, d->box_w, d->box_h, 0, 0x208, 0x5b, SL_AV, 0x100);
+        } else sup_solido_alfa(dst, d->box_x, d->box_y, d->box_w, d->box_h, 0x182230u, NULL, 0, 0xe0, NULL);
+        int y = d->box_y + ((d->box_h - d->msg_h) >> 1);
+        for (int i = 0; i <= d->dos_lineas; i++) { texto_dibujar(&d->msg[i], dst, d->box_x + 0x4a, y, 0x100, NULL); y += d->lbl_w[i] + 2; }
+        return;
+    }
+
     /* Marco (0x4a6b40) */
     if (tiene_gaf) {
         ui_dibujar_4slice(dst, &u->sino_cel[0], d->box_x, d->box_y, d->box_w, d->box_h, 0, 0x208, 0x5b, SL_BOX, alfa);
@@ -506,85 +584,142 @@ void ui_sino_dibujar(UiSiNo *d, UiComun *u, Superficie *dst) {
     }
 }
 
-/* ---- UiMenu (reemplazo sin Win32 de TrackPopupMenuEx en 0x408130) ---- */
+/* ---- UiMenu (TrackPopupMenuEx en 0x408130) ---- */
 
-void ui_menu_abrir(UiMenu *mn, UiComun *u, int mx, int my, bool puede_guardar, bool puede_cargar, bool puede_historial) {
-    static const char *const TEXTO[UI_MENU_N] = {
-        "Guardar", "Cargar", "Opciones", "Historial", "Ocultar ventana", "Volver al titulo", "Salir"
-    };
-    static const int ACC[UI_MENU_N] = {
-        MENU_GUARDAR, MENU_CARGAR, MENU_OPCIONES, MENU_HISTORIAL, MENU_OCULTAR, MENU_TITULO, MENU_SALIR
-    };
-    ui_menu_cerrar(mn);
-    int w = 188, rh = 28, pad = 6;
-    int h = UI_MENU_N * rh + pad * 2;
-    int x = (mx >= 0 && mx < 800) ? mx : (400 - w / 2);
-    int y = (my >= 0 && my < 600) ? my : (300 - h / 2);
-    if (x + w > 796) x = 796 - w;
-    if (y + h > 596) y = 596 - h;
-    if (x < 4) x = 4;
-    if (y < 4) y = 4;
+enum { MN_TAM = 15, MN_FILA = 21, MN_SEP = 9, MN_IZQ = 26, MN_DER = 24, MN_BORDE = 4 };
 
-    mn->activo = true;
-    mn->x = x; mn->y = y; mn->w = w; mn->h = h;
-    mn->foco = -1;
-    mn->ult_mx = mx; mn->ult_my = my;
-    mn->se_sys = u ? u->se_sys : NULL;
-    mn->se_u = u ? u->se_u : NULL;
+UiMenuItem *ui_menu_agregar(UiMenu *mn, int panel, int accion, const char *txt) {
+    UiMenuPanel *p = &mn->p[panel];
+    if (p->n == UI_MENU_ITEMS) return NULL;
+    UiMenuItem *it = &p->it[p->n++]; memset(it, 0, sizeof *it);
+    it->accion = accion; snprintf(it->txt, sizeof it->txt, "%s", txt);
+    return it;
+}
+void ui_menu_separador(UiMenu *mn) { UiMenuItem *it = ui_menu_agregar(mn, 0, MENU_NADA, ""); if (it) it->sep = true; }
 
-    bool hab[UI_MENU_N] = { puede_guardar, puede_cargar, true, puede_historial, true, true, true };
-    Fuente *f = u ? u->fuente : NULL;
-    bool som = u ? u->sombra : true;
-    uint8_t cal = u ? u->calidad : 6;
-    for (int i = 0; i < UI_MENU_N; i++) {
-        mn->accion[i] = ACC[i];
-        mn->item[i] = (UiBoton){ x + pad, y + pad + i * rh, w - pad * 2, rh - 2, hab[i] ? 0 : 3, hab[i], false };
-        uint32_t col = hab[i] ? 0xffffffu : 0x808080u;
-        ui_texto_crear(&mn->lbl[i], f, 1, TEXTO[i], 14, 400, col, som, cal, w - 20, rh);
+static void medir_panel(UiMenuPanel *p, UiComun *u) {
+    Fuente *f = u ? u->fuente : NULL; bool som = u ? u->sombra : true; uint8_t cal = u ? u->calidad : 6;
+    int w = 0, wa = 0, y = MN_BORDE;
+    for (int i = 0; i < p->n; i++) {
+        UiMenuItem *it = &p->it[i]; char t[96]; int pos;
+        it->y = y; it->h = it->sep ? MN_SEP : MN_FILA; y += it->h;
+        if (it->sep) continue;
+        uint32_t col = it->gris ? 0x808890u : 0xffffffu;
+        ui_sin_amp(it->txt, t, sizeof t, &it->letra, &pos);
+        ui_texto_crear(&it->lbl, f, 1, t, MN_TAM, 400, col, som, cal, 600, MN_FILA);
+        if (it->atajo[0]) ui_texto_crear(&it->atj, f, 1, it->atajo, MN_TAM, 400, col, som, cal, 200, MN_FILA);
+        int wl = ui_texto_ancho(f, 1, t, MN_TAM, 400, cal), wt = ui_texto_ancho(f, 1, it->atajo, MN_TAM, 400, cal);
+        if (pos >= 0) { char l[2] = { t[pos], 0 }; it->sub_w = ui_texto_ancho(f, 1, l, MN_TAM, 400, cal); t[pos] = 0; it->sub_x = ui_texto_ancho(f, 1, t, MN_TAM, 400, cal); }
+        if (wl > w) w = wl;
+        if (wt > wa) wa = wt;
     }
+    p->w = MN_IZQ + w + (wa ? 24 + wa : 0) + MN_DER; p->h = y + MN_BORDE; p->foco = -1;
+}
+static int acotar(int v, int lo, int hi) { return v > hi ? hi < lo ? lo : hi : v < lo ? lo : v; }
+
+void ui_menu_mostrar(UiMenu *mn, UiComun *u, int x, int y, int ancla) {
+    for (int k = 0; k < 2; k++) medir_panel(&mn->p[k], u);
+    UiMenuPanel *p = &mn->p[0], *q = &mn->p[1];
+    if (ancla) { x -= p->w; y -= p->h; }
+    else if (y + p->h > PANT_H && y - p->h >= 0) y -= p->h;      /* como Windows: si no entra para abajo, sale para arriba */
+    p->x = acotar(x, 0, PANT_W - p->w); p->y = acotar(y, 0, PANT_H - p->h);
+    mn->sub_de = -1;
+    for (int i = 0; i < p->n; i++) if (p->it[i].sub) mn->sub_de = i;
+    if (mn->sub_de >= 0) {
+        q->x = p->x + p->w - 3 + q->w <= PANT_W ? p->x + p->w - 3 : acotar(p->x - q->w + 3, 0, PANT_W - q->w);
+        q->y = acotar(p->y + p->it[mn->sub_de].y - MN_BORDE, 0, PANT_H - q->h);
+    }
+    mn->activo = true; mn->apretado = -1; mn->ult_mx = mn->ult_my = -10000;
+    mn->se_sys = u ? u->se_sys : NULL; mn->se_u = u ? u->se_u : NULL;
 }
 
 void ui_menu_cerrar(UiMenu *mn) {
     if (!mn) return;
-    for (int i = 0; i < UI_MENU_N; i++) texto_soltar(&mn->lbl[i]);
+    for (int k = 0; k < 2; k++) for (int i = 0; i < mn->p[k].n; i++) { texto_soltar(&mn->p[k].it[i].lbl); texto_soltar(&mn->p[k].it[i].atj); }
     memset(mn, 0, sizeof *mn);
-    mn->foco = -1;
-    mn->ult_mx = mn->ult_my = -1;
+    mn->p[0].foco = mn->p[1].foco = mn->sub_de = mn->apretado = -1;
 }
 
-int ui_menu_paso(UiMenu *mn, uint32_t input, uint32_t flanco, int mx, int my) {
+static bool en_panel(const UiMenuPanel *p, int mx, int my) { return mx >= p->x && mx < p->x + p->w && my >= p->y && my < p->y + p->h; }
+static int fila_en(const UiMenuPanel *p, int mx, int my) {
+    if (!en_panel(p, mx, my)) return -1;
+    for (int i = 0; i < p->n; i++) if (my >= p->y + p->it[i].y && my < p->y + p->it[i].y + p->it[i].h) return p->it[i].sep ? -1 : i;
+    return -1;
+}
+static void mover_foco(UiMenuPanel *p, int d) {
+    for (int k = 1, i = p->foco < 0 ? d > 0 ? -1 : 0 : p->foco; k <= p->n; k++) {
+        int j = ((i + d * k) % p->n + p->n) % p->n;
+        if (!p->it[j].sep) { p->foco = j; return; }
+    }
+}
+static void abrir_sub(UiMenu *mn, bool con_foco) {
+    mn->sub_abierto = true; mn->en_sub = con_foco; mn->p[1].foco = -1; if (con_foco) mover_foco(&mn->p[1], 1);
+}
+/* elegir un item: lo que devuelve ui_menu_paso */
+static int elegir(UiMenu *mn, int panel, int i, bool teclado) {
+    UiMenuItem *it = &mn->p[panel].it[i];
+    if (it->gris || it->sep) return MENU_NADA;
+    if (it->sub) { abrir_sub(mn, teclado); return MENU_NADA; }
+    int acc = it->accion;
+    if (mn->se_sys) mn->se_sys(mn->se_u, UI_SE_ACEPTAR);
+    ui_menu_cerrar(mn);
+    return acc;
+}
+
+int ui_menu_paso(UiMenu *mn, uint32_t input, uint32_t flanco, char letra, int mx, int my) {
     if (!mn || !mn->activo) return MENU_NADA;
-    if (flanco & (E_ESC | E_CLIC_DER | 0x2000u)) { /* Esc, clic der o Espacio cierran el menu */
-        ui_menu_cerrar(mn);
-        return MENU_CERRAR;
+    int sub = mn->sub_abierto ? fila_en(&mn->p[1], mx, my) : -1;
+    bool dentro_sub = mn->sub_abierto && en_panel(&mn->p[1], mx, my), dentro = en_panel(&mn->p[0], mx, my);
+    int pan = dentro_sub ? 1 : 0, fila = dentro_sub ? sub : fila_en(&mn->p[0], mx, my);
+    if (flanco & (E_CLIC | E_CLIC_DER) && !dentro && !dentro_sub) { ui_menu_cerrar(mn); return MENU_CERRAR; }
+    if (flanco & E_ESC) {                                        /* Esc cierra de a un nivel */
+        if (mn->en_sub) { mn->sub_abierto = mn->en_sub = false; return MENU_NADA; }
+        ui_menu_cerrar(mn); return MENU_CERRAR;
     }
-    if ((flanco & E_CLIC) &&
-        (mx < mn->x || mx >= mn->x + mn->w || my < mn->y || my >= mn->y + mn->h)) {
-        ui_menu_cerrar(mn);
-        return MENU_CERRAR;
+    if (mx != mn->ult_mx || my != mn->ult_my) {
+        bool primera = mn->ult_mx == -10000;
+        mn->ult_mx = mx; mn->ult_my = my;
+        if (!primera && (dentro || dentro_sub)) {
+            if (fila >= 0 && fila != mn->p[pan].foco && mn->se_sys) mn->se_sys(mn->se_u, UI_SE_PASAR);
+            mn->p[pan].foco = fila; mn->en_sub = pan == 1;
+            if (pan == 1) mn->p[0].foco = mn->sub_de;
+            else if (fila >= 0) { if (fila == mn->sub_de && !mn->p[0].it[fila].gris) { if (!mn->sub_abierto) abrir_sub(mn, false); } else mn->sub_abierto = false; }
+        } else if (!primera && !mn->en_sub && !mn->sub_abierto) mn->p[0].foco = -1;
     }
-    int act = ui_botones_paso_se(mn->item, UI_MENU_N, &mn->foco, &mn->ult_mx, &mn->ult_my, input, flanco, mx, my, false, mn->se_sys, mn->se_u);
-    if (act >= 0) {
-        int acc = mn->accion[act];
-        ui_menu_cerrar(mn);
-        return acc;
+    if (flanco & E_CLIC) mn->apretado = fila < 0 ? -1 : pan * 100 + fila;
+    else if (mn->apretado >= 0 && !(input & E_CLIC)) {           /* actua al soltar, aunque se haya arrastrado a otro item */
+        mn->apretado = -1; if (fila >= 0) return elegir(mn, pan, fila, false);
     }
+    UiMenuPanel *p = &mn->p[mn->en_sub]; int antes = p->foco;
+    if (flanco & E_ARRIBA) mover_foco(p, -1);
+    else if (flanco & E_ABAJO) mover_foco(p, 1);
+    else if (flanco & E_DER && !mn->en_sub && p->foco >= 0 && p->foco == mn->sub_de && !p->it[p->foco].gris) abrir_sub(mn, true);
+    else if (flanco & E_IZQ && mn->en_sub) mn->sub_abierto = mn->en_sub = false;
+    else if (flanco & E_ENTER && p->foco >= 0) return elegir(mn, mn->en_sub, p->foco, true);
+    else if (letra)
+        for (int i = 0; i < p->n; i++) if (p->it[i].letra == letra) { p->foco = i; return elegir(mn, mn->en_sub, i, true); }
+    if (p->foco != antes) { if (!mn->en_sub && p->foco != mn->sub_de) mn->sub_abierto = false; if (mn->se_sys) mn->se_sys(mn->se_u, UI_SE_PASAR); }
     return MENU_NADA;
 }
 
 void ui_menu_dibujar(UiMenu *mn, UiComun *u, Superficie *dst) {
     if (!mn || !mn->activo || !dst || !dst->px) return;
     (void)u;
-    sup_solido_alfa(dst, mn->x, mn->y, mn->w, mn->h, 0x101824u, NULL, 0, 0xdc, NULL);
-    sup_solido_alfa(dst, mn->x, mn->y, mn->w, 1, 0x80a8c0u, NULL, 0, 0x100, NULL);
-    sup_solido_alfa(dst, mn->x, mn->y + mn->h - 1, mn->w, 1, 0x80a8c0u, NULL, 0, 0x100, NULL);
-    sup_solido_alfa(dst, mn->x, mn->y, 1, mn->h, 0x80a8c0u, NULL, 0, 0x100, NULL);
-    sup_solido_alfa(dst, mn->x + mn->w - 1, mn->y, 1, mn->h, 0x80a8c0u, NULL, 0, 0x100, NULL);
-    for (int i = 0; i < UI_MENU_N; i++) {
-        const UiBoton *b = &mn->item[i];
-        if (b->st == 1 || b->st == 2)
-            sup_solido_alfa(dst, b->x, b->y, b->w, b->h, b->st == 2 ? 0x386888u : 0x264860u, NULL, 0, 0xe8, NULL);
-        texto_dibujar(&mn->lbl[i], dst, b->x + 10, b->y + 5, 0x100, NULL);
+    for (int k = 0; k <= (mn->sub_abierto ? 1 : 0); k++) {
+        UiMenuPanel *p = &mn->p[k];
+        ui_rect(dst, p->x, p->y, p->w, p->h, 0x101824u, 0xe6);
+        ui_rect(dst, p->x, p->y, p->w, 1, 0x80a8c0u, 0x100); ui_rect(dst, p->x, p->y + p->h - 1, p->w, 1, 0x80a8c0u, 0x100);
+        ui_rect(dst, p->x, p->y, 1, p->h, 0x80a8c0u, 0x100); ui_rect(dst, p->x + p->w - 1, p->y, 1, p->h, 0x80a8c0u, 0x100);
+        for (int i = 0; i < p->n; i++) {
+            UiMenuItem *it = &p->it[i]; int y = p->y + it->y; uint32_t col = it->gris ? 0x808890u : 0xffffffu;
+            if (it->sep) { ui_rect(dst, p->x + 6, y + MN_SEP / 2, p->w - 12, 1, 0x506880u, 0x100); continue; }
+            if (i == p->foco) ui_rect(dst, p->x + 3, y, p->w - 6, it->h, it->gris ? 0x283440u : 0x2c5878u, 0x100);
+            if (it->tilde) ui_dibujar_tilde(dst, p->x + 9, y + 5, col);
+            texto_dibujar(&it->lbl, dst, p->x + MN_IZQ, y + 3, 0x100, NULL);
+            if (it->sub_w) ui_rect(dst, p->x + MN_IZQ + it->sub_x, y + 3 + MN_TAM, it->sub_w, 1, col, 0x100);
+            if (it->atajo[0]) texto_dibujar(&it->atj, dst, p->x + p->w - MN_DER - ui_texto_ancho(u ? u->fuente : NULL, 1, it->atajo, MN_TAM, 400, u ? u->calidad : 6), y + 3, 0x100, NULL);
+            if (it->sub) for (int j = 0; j < 5; j++) ui_rect(dst, p->x + p->w - 14 + j, y + 6 + j, 1, 9 - 2 * j, col, 0x100);
+        }
     }
 }
 
@@ -592,7 +727,7 @@ void ui_menu_dibujar(UiMenu *mn, UiComun *u, Superficie *dst) {
 
 void ui_pausa_iniciar(UiPausa *p) {
     memset(p, 0, sizeof *p);
-    p->menu.foco = -1;
+    ui_menu_cerrar(&p->menu);
     p->sino.foco = -1;
 }
 
@@ -611,7 +746,7 @@ void ui_pausa_entrar(UiPausa *p, int pantalla, Ventana *v) {
         p->vis_vent = v->visible;
         p->vis_wait = v->wait_visible;
     }
-    if (v && pantalla != PANT_MENU) {
+    if (v && pantalla != PANT_MENU && pantalla != PANT_CARTEL) {
         /* 0x407690(0): oculta sin destruir el contenido ni las posiciones */
         v->visible = false;
         v->wait_visible = false;

@@ -2,6 +2,7 @@
 #include "../src/ops.h"
 #include "../src/pant_guardar.h"
 #include "../src/pant_historial.h"
+#include "../src/pant_menu.h"
 #include "../src/pant_opciones.h"
 #include "../src/pant_entrada.h"
 #include "../src/pant_titulo.h"
@@ -336,23 +337,24 @@ static void probar_sino_y_pausa(const char *hd, const char *fuente) {
     VER(ui_sino_paso(&d, E_CLIC_DER, E_CLIC_DER, -1, -1) == SINO_NO);
     ui_sino_cerrar(&d);
 
-    /* D) Menu contextual: clic en boton habilitado, clic en deshabilitado ignorado, clic afuera cierra */
-    UiMenu mn;
+    /* D) Menu contextual: clic en boton habilitado, clic en deshabilitado ignorado, clic afuera cierra (los items del original: prueba_opciones) */
+    UiMenu mn; MenuDatos md = { .modo = 1, .autos = { -1, -1, -1 }, .pos = 2, .mx = 100, .my = 100 };
     memset(&mn, 0, sizeof mn);
-    ui_menu_abrir(&mn, &ui, 100, 100, false, true, true);
+    menu_abrir(&mn, &ui, &md);
     memset(dst.px, 0, (size_t)PANT_W * PANT_H * 4);
     ui_menu_dibujar(&mn, &ui, &dst);
     VER(contar_no_negros(&dst) > 1000);
-    /* item 0 = Guardar (deshabilitado) */
-    VER(ui_menu_paso(&mn, E_CLIC, E_CLIC, mn.item[0].x + 10, mn.item[0].y + 10) == MENU_NADA);
-    VER(ui_menu_paso(&mn, 0, 0, mn.item[0].x + 10, mn.item[0].y + 10) == MENU_NADA);
-    VER(mn.activo);
-    /* item 2 = Opciones (habilitado, actua al soltar) */
-    VER(ui_menu_paso(&mn, E_CLIC, E_CLIC, mn.item[2].x + 10, mn.item[2].y + 10) == MENU_NADA && mn.activo);
-    VER(ui_menu_paso(&mn, 0, 0, mn.item[2].x + 10, mn.item[2].y + 10) == MENU_OPCIONES);
-    VER(!mn.activo);
-    ui_menu_abrir(&mn, &ui, 100, 100, true, true, true);
-    VER(ui_menu_paso(&mn, E_CLIC, E_CLIC, 1, 1) == MENU_CERRAR);
+    bool sin_guardar = true; int kx = 0, ky = 0, gx = 0, gy = 0;
+    for (int i = 0; i < mn.p[0].n; i++) {
+        const UiMenuItem *it = &mn.p[0].it[i]; sin_guardar &= it->accion != MENU_GUARDAR && it->accion != MENU_CARGAR && !it->sub;       /* modo 1: 0x408130 */
+        if (it->accion == MENU_OPCIONES) { kx = mn.p[0].x + 20; ky = mn.p[0].y + it->y + it->h / 2; }
+        if (it->accion == MENU_OCULTAR) { VER(it->gris); gx = mn.p[0].x + 20; gy = mn.p[0].y + it->y + it->h / 2; }
+    }
+    VER(sin_guardar && ky && gy);
+    VER(ui_menu_paso(&mn, 0, 0, 0, gx, gy) == MENU_NADA && ui_menu_paso(&mn, E_CLIC, E_CLIC, 0, gx, gy) == MENU_NADA && ui_menu_paso(&mn, 0, 0, 0, gx, gy) == MENU_NADA && mn.activo);
+    VER(ui_menu_paso(&mn, E_CLIC, E_CLIC, 0, kx, ky) == MENU_NADA && ui_menu_paso(&mn, 0, 0, 0, kx, ky) == MENU_OPCIONES && !mn.activo);
+    menu_abrir(&mn, &ui, &md);
+    VER(ui_menu_paso(&mn, E_CLIC, E_CLIC, 0, 1, 1) == MENU_CERRAR);
     ui_menu_cerrar(&mn);
 
     /* E) Pausa modal sobre una pagina viva con enlace: al volver coinciden pixeles, enlaces y estado */
@@ -636,86 +638,6 @@ static void probar_guardar(const char *hd, const char *fuente) {
     soltar_motor_ui(m, &pant);
 }
 
-/* ---- Fase 4: pantalla de opciones, efecto inmediato, cancelar, por defecto y sistema.xrt ---- */
-static void probar_opciones(const char *hd, const char *fuente) {
-    Instr ins[2] = { { 0x05, 0, 10, 1 }, { 0x9f, 0, 0, 2 } };
-    Pantalla pant = { 0 };
-    Motor *m = armar_motor_ui(&pant, hd, fuente, ins, 2, NULL, 0, NULL, 0, NULL, 0);
-    Mezcla z = { 0 };
-    OpcionesJuego opc = { 0 };
-    opciones_defecto(&opc);
-    opciones_aplicar(&opc, m, &pant.ven, &z);
-    VER(z.volumen[0] == 0x99 && z.volumen[2] == 0xff && !z.mudo[0]);
-    VER(pant.ven.bg_alfa == 0x80 && pant.ven.vel_ms == 20 && pant.ven.sombra);
-
-    UiComun ui = { 0 };
-    VER(ui_comun_abrir(&ui, hd, pant.ven.fuente));
-    Superficie s1 = { 0 }, s2 = { 0 };
-    VER(sup_crear(&s1, PANT_W, PANT_H, false) && sup_crear(&s2, PANT_W, PANT_H, false));
-
-    PantOpciones po = { 0 };
-    pant_opciones_abrir(&po, &opc);
-    pant_opciones_dibujar(&po, &ui, &s1);
-
-    /* 1) Pestana Sonido: clic al 50% en deslizador BGM (x=256+120=376, y=152) y clic (apretar+soltar) en Silenciar SE (x=590, y=210) */
-    #define CLIC_PO(X, Y, EXP) do { \
-        VER(pant_opciones_paso(&po, E_CLIC, E_CLIC, (X), (Y)) == PO_SIGUE); \
-        VER(pant_opciones_paso(&po, 0, 0, (X), (Y)) == (EXP)); \
-    } while (0)
-    VER(pant_opciones_paso(&po, E_CLIC, E_CLIC, 376, 152) == PO_CAMBIO);
-    VER(pant_opciones_paso(&po, 0, 0, 376, 152) == PO_SIGUE);
-    VER(po.actual.vol[0] >= 125 && po.actual.vol[0] <= 130);
-    opciones_aplicar(&po.actual, m, &pant.ven, &z);
-    VER(z.volumen[0] == po.actual.vol[0]);
-    CLIC_PO(590, 210, PO_CAMBIO); VER(po.actual.mudo[1] == 1);
-    opciones_aplicar(&po.actual, m, &pant.ven, &z);
-    VER(z.mudo[1]);
-    pant_opciones_dibujar(&po, &ui, &s2);
-    VER(memcmp(s1.px, s2.px, (size_t)PANT_W * PANT_H * 4) != 0);
-
-    /* 2) Cancelar (x=460, y=510) restaura los valores previos */
-    CLIC_PO(460, 510, PO_CANCELAR);
-    VER(po.actual.vol[0] == 0x99 && po.actual.mudo[1] == 0);
-    opciones_aplicar(&po.actual, m, &pant.ven, &z);
-    VER(z.volumen[0] == 0x99 && !z.mudo[1]);
-
-    /* 3) Reabrir, cambiar a pestana Texto (x=320, y=75), cambiar velocidad y sombra; luego pestana Juego (x=480, y=75), activar skip_no_leido */
-    pant_opciones_abrir(&po, &opc);
-    CLIC_PO(320, 75, PO_SIGUE); VER(po.pestana == 1);
-    VER(pant_opciones_paso(&po, E_CLIC, E_CLIC, 256, 210) == PO_CAMBIO && po.actual.vel_texto == 0);
-    VER(pant_opciones_paso(&po, 0, 0, 256, 210) == PO_SIGUE);
-    CLIC_PO(120, 396, PO_CAMBIO); VER(po.actual.sombra == 0);
-    CLIC_PO(480, 75, PO_SIGUE); VER(po.pestana == 2);
-    CLIC_PO(120, 146, PO_CAMBIO); VER(po.actual.skip_no_leido == 1);
-    CLIC_PO(620, 510, PO_ACEPTAR);
-    opc = po.actual;
-    opciones_aplicar(&opc, m, &pant.ven, &z);
-    VER(pant.ven.vel_ms == 0 && !pant.ven.sombra && m->cfg.skip_no_leido);
-
-    /* 4) Guardar y releer en sistema.xrt */
-    Bloque b = { 0 }, b2 = { 0 };
-    VER(sistema_tomar(m, &z, &b) && sistema_agregar_opciones(&b, &opc));
-    const char *rsis = "build/prueba_sistema_opc.xrt";
-    VER(bloque_escribir(&b, rsis));
-    OpcionesJuego opc2 = { 0 };
-    opciones_defecto(&opc2);
-    VER(bloque_leer(&b2, rsis) && sistema_leer_opciones(&b2, &opc2));
-    VER(opc2.vel_texto == 0 && opc2.sombra == 0 && opc2.skip_no_leido == 1);
-    remove(rsis);
-    bloque_soltar(&b); bloque_soltar(&b2);
-
-    /* 5) Boton Por defecto (x=150, y=510) restaura todo a 0x46d000 */
-    pant_opciones_abrir(&po, &opc2);
-    CLIC_PO(150, 510, PO_CAMBIO);
-    #undef CLIC_PO
-    VER(po.actual.vel_texto == 20 && po.actual.sombra == 1 && po.actual.skip_no_leido == 0);
-
-    sup_soltar(&s1); sup_soltar(&s2);
-    pant_opciones_cerrar(&po);
-    ui_comun_cerrar(&ui);
-    soltar_motor_ui(m, &pant);
-}
-
 /* ---- Fase 5: historial / backlog (LogWnd.004, limite 500, rueda, teclas, barra y voz) ---- */
 static void empujar_reg_xor53(Historial *h, const char *nom, const char *txt, uint32_t voz) {
     uint8_t buf[512];
@@ -868,7 +790,7 @@ static void probar_titulo(const char *hd, const char *fuente) {
 
     VER(pant_titulo_paso(&pt, 10, E_CLIC, E_CLIC, 0, 650, 265) == PT_SIGUE && pt.btn[1].st == 2);
     VER(pant_titulo_paso(&pt, 10, 0, 0, 0, 650, 265) == PT_CARGAR);
-    VER(pant_titulo_paso(&pt, 10, E_CLIC_DER, E_CLIC_DER, 0, 650, 348) == PT_OPCIONES);
+    VER(pant_titulo_paso(&pt, 10, E_CLIC_DER, E_CLIC_DER, 0, 650, 348) == PT_MENU);
 
     /* Clic en Extra (650, 315): abre submenu Extra (en_extra == true, 5 botones) */
     VER(pant_titulo_paso(&pt, 10, E_CLIC, E_CLIC, 0, 650, 315) == PT_SIGUE);
@@ -1386,7 +1308,6 @@ int main(int argc, char **argv) {
     probar_sino_y_pausa(hd, fuente);
     probar_barras(hd, fuente);
     probar_guardar(hd, fuente);
-    probar_opciones(hd, fuente);
     probar_historial(hd, fuente);
     probar_pantalla_mz();
     probar_titulo(hd, fuente);

@@ -113,6 +113,8 @@ typedef struct {
 void pant_extra_abrir(PantExtra *pe, UiComun *u, Motor *m, int modo, int char_ini, bool abrir_lista_rm);
 void pant_extra_cerrar(PantExtra *pe);
 bool pant_extra_listo(const PantExtra *pe);                    /* termino de moverse y atiende clics */
+/* la pantalla esta armada y sin nada a medio hacer: se puede abrir el menu (Espacio) o las opciones (O) */
+bool pant_extra_quieta(const PantExtra *pe);
 int pant_extra_paso(PantExtra *pe, UiComun *u, Motor *m, uint32_t dt,
                     uint32_t input, uint32_t flanco, int rueda, int mx, int my,
                     uint32_t *param1, uint32_t *param2);

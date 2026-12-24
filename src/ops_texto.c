@@ -134,7 +134,7 @@ static int mostrar(Motor *m, Tarea *t) {                 /* 0x477140 -> 0x475f40
     m->est.texto.voz = r.voz; m->est.texto.indice = r.indice; m->est.texto.banderas |= 1; m->est.texto.con_nombre = r.flags & 1;
     /* 0x4761a8: el skip se corta con una entrada o al llegar a un texto no leido; mientras sigue, no hay voz */
     bool leido = m->cfg.skip_no_leido || bit_ver(&m->leido, leido_num(m->est.escena, r.indice));
-    if (m->skip && (corta(m) || !leido)) m->skip = false;
+    if (m->skip && (corta(m) || !leido)) { m->skip = false; if (!leido && m->no_leido_cb) m->no_leido_cb(m->hooks_u); }
     else if (m->skip || m->input & E_CTRL) r.voz = 0;
     m->texto_espera = 1;
     pagina_anotar(m); m->sal.ventana(m->sal.u, true); m->sal.texto(m->sal.u, &r);
@@ -146,7 +146,8 @@ static int mostrar(Motor *m, Tarea *t) {                 /* 0x477140 -> 0x475f40
     if (r.voz) {
         uint32_t ch = (r.voz - 1u) / 100000u;
         if (ch < 16u) m->voz_vista |= 1u << ch;           /* 0x45ffe0 */
-        motor_sonar(m, CANAL_VOZ, (r.voz - 1u) % 100000u + 1u, 0, false); /* 0x41f080 */
+        if (ch >= 32u || !(m->cfg.voces_mudas >> ch & 1u))
+            motor_sonar(m, CANAL_VOZ, (r.voz - 1u) % 100000u + 1u, 0, false); /* 0x41f080 */
     }
     return res;
 }

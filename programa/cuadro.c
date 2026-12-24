@@ -7,6 +7,7 @@ static bool en_espera_guion(const Motor *m) {
 /* un cuadro: R_CUADRO, R_SALIR o R_ERROR */
 int cuadro(Programa *p, uint32_t dt) {
     Motor *m = &p->m; m->dt = dt; m->input = p->input; m->flanco = p->flanco; m->rueda = p->rueda; m->mx = (int)p->mx; m->my = (int)p->my; p->cartel_ms -= dt < p->cartel_ms ? dt : p->cartel_ms;
+    if (p->salir.activo) return paso_salir(p, dt);
     if (p->en_video) {
         bool corta = p->video_cortable && (p->flanco & E_CORTA || p->input & E_CTRL || (m->cfg.rueda_avanza && p->rueda)); /* 0x408e30 */
         if (video_paso(&p->vid, dt) && !corta) return R_CUADRO;
@@ -47,23 +48,11 @@ int cuadro(Programa *p, uint32_t dt) {
     }
     /* Pantalla de titulo (0x459320) y pantallas de Extra (0x45b470) */
     if (p->en_titulo && p->inicio) { paso_inicio(p, dt); mezcla_paso(&p->z, dt); return R_CUADRO; }
-    if (p->en_titulo && p->p_extra.activo) return paso_extra(p, dt);
+    if (p->en_titulo && p->p_extra.activo && !p->pausa.pausado) return paso_extra(p, dt);
     if (p->en_titulo && !p->pausa.pausado) return paso_titulo(p, dt);
     /* Si hay una pantalla modal o cartel si/no abierto, el guion queda detenido */
     if (p->pausa.pausado) {
-        if (p->pausa.sino.activo) {
-            int sr = ui_sino_paso(&p->pausa.sino, p->input, p->flanco, (int)p->mx, (int)p->my);
-            if (sr == SINO_SI) {
-                int acc = p->pausa.sino_accion;
-                ui_pausa_salir(&p->pausa, &p->pant.ven);
-                if (acc == MENU_SALIR) return R_SALIR;
-                if (acc == MENU_TITULO) { entrar_titulo(p); mezcla_paso(&p->z, dt); return R_CUADRO; }
-            } else if (sr == SINO_NO) {
-                fundir_pant(p, 200);                             /* 0x4a7460 */
-                ui_pausa_salir(&p->pausa, &p->pant.ven);
-            }
-            return fin_modal(p, dt);
-        }
+        if (p->pausa.sino.activo) return paso_sino(p, dt);
         if (p->pausa.pantalla == PANT_OCULTAR) {
             ui_ocultar_paso(&p->pausa, &p->pant.ven, p->flanco);
             mezcla_paso(&p->z, dt);
@@ -79,6 +68,7 @@ int cuadro(Programa *p, uint32_t dt) {
         default: break;
         }
     }
+    if (p->pendiente) { abrir_pendiente(p, dt); return fin_modal(p, dt); }           /* el cartel que pidio el guion en el cuadro anterior */
     /* 0x4a5230 / 0x498160 / 0x49bab0: barras antes que el guion; un clic en una barra no avanza el texto */
     if (p->pant.ven.visible && !m->trans && !p->pant.ven.sel.activa) {
         uint32_t niv = 0;
@@ -153,23 +143,24 @@ int cuadro(Programa *p, uint32_t dt) {
             return R_CUADRO;
         }
         if (p->flanco & (E_CLIC_DER | 0x2000u)) { /* 0x408830 -> 0x408130: menu contextual */
-            pausar(p, PANT_MENU);
-            ui_menu_abrir(&p->pausa.menu, &p->ui, (int)p->mx, (int)p->my, m->modo_juego != 1, m->modo_juego != 1, true);
+            abrir_menu(p);
             mezcla_paso(&p->z, dt);
             componer_modal(p);
             return R_CUADRO;
         }
     }
-    sacar_foto(p); bool skip = m->skip, autom = m->autom;
+    sacar_foto(p); bool skip = m->skip, autom = m->autom; const Instr *q = op_actual(m);
+    bool atiende = m->texto_espera || (q && (q->op == 0x62 || q->op == 0x68 || q->op == 0x69));       /* 0x4a5230 solo se llama desde 0x476f50 y 0x477d90 */
     int r = tareas_cuadro(m);
     if (r == R_SALIR && p->volver_titulo && !p->sin_titulo) {
         entrar_titulo(p);
         mezcla_paso(&p->z, dt);
         return R_CUADRO;
     }
+    if (r == R_SALIR && p->en_titulo) { mezcla_paso(&p->z, dt); return R_CUADRO; }                   /* 0x46f150: termino la repeticion de una escena */
     if (r != R_CUADRO) return r;
-    if (p->flanco & 0x20000) { m->skip = !skip; m->autom = false; }                   /* S y A tambien cortan: por eso se mira como estaban antes */
-    if (p->flanco & 0x40000) { m->autom = !autom; m->skip = false; p->auto_armado = false; }
+    if (atiende && p->flanco & 0x20000) { m->skip = !skip; m->autom = false; }        /* S y A tambien cortan: por eso se mira como estaban antes */
+    if (atiende && p->flanco & 0x40000) { m->autom = !autom; m->skip = false; p->auto_armado = false; }
     mezcla_paso(&p->z, dt); if (!p->en_video) pantalla_componer(&p->pant, m);
     return R_CUADRO;
 }

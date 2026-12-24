@@ -1,5 +1,6 @@
 /* ventana_sdl.c - la ventana de verdad: eventos, imagen y fuente. */
 #include "programa.h"
+#include "cartel.h"
 
 /* ---------- entrada (0x4adb90) ---------- */
 static uint32_t tecla(SDL_Keycode k) {
@@ -12,7 +13,6 @@ static uint32_t tecla(SDL_Keycode k) {
     }
 }
 static uint32_t boton(uint8_t b) { return b == SDL_BUTTON_LEFT ? E_CLIC : b == SDL_BUTTON_RIGHT ? E_CLIC_DER : b == SDL_BUTTON_MIDDLE ? E_CLIC_MED : 0; }
-void cartel(Programa *p, const char *s) { snprintf(p->cartel, sizeof p->cartel, "%s", s); p->cartel_ms = 1500; }
 static char *realpath_de(const char *f) {                        /* para recordarla aunque la den relativa */
     char *c = f[0] == '/' || f[0] == '\\' || (f[0] && f[1] == ':') ? NULL : SDL_GetCurrentDirectory(), *s = NULL; if (SDL_asprintf(&s, "%s%s", c ? c : "", f) < 0) s = SDL_strdup(f); SDL_free(c); return s;
 }
@@ -23,16 +23,18 @@ bool poner_fuente(Programa *p, const char *f) {
     if ((t = SDL_LoadFile(r, &n))) { snprintf(g, sizeof g, "%.599s", t); SDL_free(t); }
     return (*g && pantalla_fuente(&p->pant, g)) || pantalla_fuente(&p->pant, "C:/Windows/Fonts/msgothic.ttc");
 }
+void conmutar_pantalla(Programa *p) { SDL_SetWindowFullscreen(p->ven, !(SDL_GetWindowFlags(p->ven) & SDL_WINDOW_FULLSCREEN)); }
 bool eventos(Programa *p) {
-    SDL_Event e; p->flanco = 0; p->rueda = 0;
+    SDL_Event e; p->flanco = 0; p->rueda = 0; p->letra = 0;
     while (SDL_PollEvent(&e)) {
         SDL_ConvertEventToRenderCoordinates(p->ren, &e); uint32_t b;
         switch (e.type) {
-        case SDL_EVENT_QUIT: return false;
-        case SDL_EVENT_WINDOW_FOCUS_LOST: p->input = 0; break;                        /* si no, Ctrl queda apretado al cambiar de ventana */
+        case SDL_EVENT_QUIT: if (!pedir_salir(p)) return false; break;
+        case SDL_EVENT_WINDOW_FOCUS_LOST: p->input = 0; p->sin_foco = true; break;                        /* si no, Ctrl queda apretado al cambiar de ventana */
+        case SDL_EVENT_WINDOW_FOCUS_GAINED: p->sin_foco = false; break;
         case SDL_EVENT_WINDOW_MOUSE_LEAVE: p->mx = p->my = -1; break;
         case SDL_EVENT_MOUSE_MOTION: p->mx = e.motion.x; p->my = e.motion.y; break;
-        case SDL_EVENT_MOUSE_WHEEL: p->rueda += e.wheel.y > 0 ? 1 : e.wheel.y < 0 ? -1 : 0; break;
+        case SDL_EVENT_MOUSE_WHEEL: rueda_girar(p, e.wheel.y); break;
         case SDL_EVENT_MOUSE_BUTTON_DOWN: b = boton(e.button.button); p->mx = e.button.x; p->my = e.button.y; p->input |= b; p->flanco |= b; break;
         case SDL_EVENT_MOUSE_BUTTON_UP: p->input &= ~boton(e.button.button); break;
         case SDL_EVENT_KEY_UP: p->input &= ~tecla(e.key.key); break;
@@ -46,11 +48,12 @@ bool eventos(Programa *p) {
                 break;
             }
             if (e.key.repeat) break;
-            if (e.key.key == SDLK_F11 || (e.key.key == SDLK_RETURN && e.key.mod & SDL_KMOD_ALT)) { SDL_SetWindowFullscreen(p->ven, !(SDL_GetWindowFlags(p->ven) & SDL_WINDOW_FULLSCREEN)); break; }
-            if (e.key.key == SDLK_F5) { if (en_juego_guardable(p)) cartel(p, guardar_rapida(p) ? "Guardado" : "No se pudo guardar"); break; }
-            if (e.key.key == SDLK_F9) { cartel(p, cargar(p, "rapida.xrt") ? "Cargado" : "No hay partida para cargar"); break; }
+            if (e.key.key == SDLK_F11 || (e.key.key == SDLK_RETURN && e.key.mod & SDL_KMOD_ALT)) { conmutar_pantalla(p); break; }
+            if (e.key.key == SDLK_F5) { tecla_rapida(p, false); break; }
+            if (e.key.key == SDLK_F9) { tecla_rapida(p, true); break; }
+            if (e.key.key > 32 && e.key.key < 127 && !(e.key.mod & SDL_KMOD_CTRL)) p->letra = (char)e.key.key;
             b = tecla(e.key.key); p->input |= b; p->flanco |= b; break;
-        default: break;
+        default: mando_evento(p, &e); break;
         }
     }
     return true;
@@ -61,5 +64,5 @@ void mostrar(Programa *p) {
         if (p->vid.nuevo && p->tex_vid) { SDL_UpdateTexture(p->tex_vid, NULL, p->vid.px, p->vid.w * 4); p->video_visto = true; }
         if (p->video_visto) SDL_RenderTexture(p->ren, p->tex_vid, NULL, NULL);
     } else { SDL_UpdateTexture(p->tex, NULL, p->pant.cuadro.px, PANT_W * 4); SDL_RenderTexture(p->ren, p->tex, NULL, NULL); }
-    if (p->cartel_ms) { SDL_SetRenderDrawColor(p->ren, 255, 255, 255, 255); SDL_RenderDebugText(p->ren, 8, 8, p->cartel); }
+    cartel_mostrar(p);
 }

@@ -14,8 +14,8 @@ void fundir_pant(Programa *p, uint32_t ms) {
 void pausar(Programa *p, int pantalla) {
     if (!p->pausa.pausado) ui_fondo_capturar(&p->pausa.foto, &p->pant.cuadro, 0);
     ui_pausa_entrar(&p->pausa, pantalla, &p->pant.ven);
-    if (!p->en_titulo && pantalla != PANT_MENU) { p->m.dt = 0; pantalla_componer(&p->pant, &p->m); }
-    ui_pausa_fondo(&p->pausa, &p->pant.cuadro, pantalla != PANT_MENU && pantalla != PANT_OCULTAR);
+    if (!p->en_titulo && pantalla != PANT_MENU && pantalla != PANT_CARTEL) { p->m.dt = 0; pantalla_componer(&p->pant, &p->m); }
+    ui_pausa_fondo(&p->pausa, &p->pant.cuadro, pantalla != PANT_MENU && pantalla != PANT_OCULTAR && pantalla != PANT_CARTEL);   /* el cartel hace su propio velo */
 }
 void cerrar_modales(Programa *p) {
     pant_guardar_cerrar(&p->p_guardar);
@@ -53,6 +53,7 @@ void componer_modal(Programa *p) {
 int fin_modal(Programa *p, uint32_t dt) {
     mezcla_paso(&p->z, dt);
     if (p->pausa.pausado) componer_modal(p);
+    else if (p->en_titulo && p->p_extra.activo) pant_extra_dibujar(&p->p_extra, &p->ui, &p->m, &p->pant.cuadro);
     else if (p->en_titulo) pant_titulo_dibujar(&p->p_titulo, &p->ui, &p->pant.cuadro);
     else { p->m.dt = 0; pantalla_componer(&p->pant, &p->m); }
     ui_fundido_dibujar(&p->fundido, &p->pant.cuadro, NULL);

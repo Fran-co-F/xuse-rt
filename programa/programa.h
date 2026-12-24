@@ -9,6 +9,7 @@
 #include "../src/pant_titulo.h"
 #include "../src/pant_extra.h"
 #include "../src/pant_capitulos.h"
+#include "../src/pant_menu.h"
 #include "../src/pant_ui.h"
 #include "../src/pantalla.h"
 #include "../src/partida.h"
@@ -19,7 +20,7 @@
 #include <string.h>
 #include <time.h>
 
-enum { MS_CUADRO = 16, AUTO_BASE = 2500, AUTO_LETRA = 50 };      /* 0x4fb4e8[2]; 0x51ed3c; 0x51ed68 */
+enum { MS_CUADRO = 16 };                                         /* el paso de las pruebas; el del juego sale de las opciones (falta_cuadro) */
 typedef struct {
     Pantalla pant;                                               /* primero: pantalla_trans_* reciben este puntero */
     Motor m; Mezcla z; Video vid;
@@ -41,7 +42,13 @@ typedef struct {
     Historial hist;
     OpcionesJuego opc;
     int ultima_ranura, ultima_guardada;
-    char cartel[64]; uint32_t cartel_ms;
+    char cartel[128]; uint32_t cartel_ms;
+    char letra;                          /* la tecla de este cuadro, en minuscula, para los menus */
+    float rueda_resto; uint32_t rueda_quieta;    /* 0x51fbd4, 0x51fbdc */
+    bool sin_foco; SDL_Gamepad *mando; uint32_t mando_ejes;
+    UiSiNo salir; bool salir_video;    /* la pregunta de cerrar la ventana (0x405760), encima de lo que haya */
+    enum { PEND_NADA, PEND_NO_LEIDO, PEND_CAP_PREGUNTA, PEND_CAP_AVISO, PEND_CAP_IR } pendiente; int pend_falta;     /* cartel que pidio el guion, y cuantos cuadros faltan */
+    enum { CAP_NADA, CAP_ESPERA, CAP_SOBRESCRIBE, CAP_PASA } cap_decide;                               /* 0x51ed78 */
     bool prueba, sin_titulo; long textos, voces_mal;
 } Programa;
 extern Programa P;
@@ -77,6 +84,7 @@ bool cargar_ranura(Programa *p, int ranura);
 bool cargar(Programa *p, const char *nombre);
 void sacar_foto(Programa *p);
 int cb_cap_inicio(void *u);
+void cb_no_leido(void *u);
 void cb_cap_borrar(void *u);
 void cb_auto(void *u, uint8_t tipo);
 void abrir_guardar(Programa *p, bool modo_guardar);
@@ -87,9 +95,30 @@ int paso_historial(Programa *p, uint32_t dt);
 void abrir_capitulos(Programa *p, bool forzado);
 int paso_capitulos(Programa *p, uint32_t dt);
 /* ---------- menu.c ---------- */
+/* pausa.sino_accion, ademas de los MENU_* */
+enum { PEND_CUADROS = 1 };
+enum { ACC_AVISO = 100, ACC_CAPITULO, ACC_RAPIDA_GUARDAR, ACC_RAPIDA_CARGAR };
 void abrir_opciones(Programa *p);
 int paso_opciones(Programa *p, uint32_t dt);
+void abrir_menu(Programa *p);
 int paso_menu(Programa *p, uint32_t dt);
+int paso_sino(Programa *p, uint32_t dt);                  /* el cartel de pausa.sino, segun pausa.sino_accion */
+void abrir_pendiente(Programa *p, uint32_t dt);           /* al final del cuadro: el cartel que pidio el guion */
+bool pedir_salir(Programa *p);                            /* false: salir ya */
+int paso_salir(Programa *p, uint32_t dt);
+void tecla_rapida(Programa *p, bool cargar);              /* F5 y F9 */
+int vuelta(Programa *p, uint32_t dt);                     /* un cuadro, salvo que este detenido por no tener el foco (0x405760) */
+uint32_t falta_cuadro(const Programa *p, uint64_t van);   /* cuantos ms dormir despues de un cuadro que tardo `van` (0x406f30) */
+void rueda_girar(Programa *p, float marcas);              /* 0x405700 */
+/* ---------- cartel.c ---------- */
+/* s en CP932; despues de un \t puede venir como decirlo en ASCII si no hay fuente */
+void cartel(Programa *p, const char *s);
+bool cartel_pintar(Programa *p, Superficie *s);
+void cartel_mostrar(Programa *p);
+/* ---------- mando.c ---------- */
+void mando_encender(Programa *p);
+void mando_apagar(Programa *p);
+bool mando_evento(Programa *p, const SDL_Event *e);
 /* ---------- modales.c ---------- */
 void fundir_pant(Programa *p, uint32_t ms);
 void pausar(Programa *p, int pantalla);
@@ -107,8 +136,8 @@ bool empezar_desde_titulo(Programa *p);
 int paso_extra(Programa *p, uint32_t dt);
 int paso_titulo(Programa *p, uint32_t dt);
 /* ---------- ventana_sdl.c ---------- */
-void cartel(Programa *p, const char *s);
 bool poner_fuente(Programa *p, const char *f);
+void conmutar_pantalla(Programa *p);
 bool eventos(Programa *p);
 void mostrar(Programa *p);
 /* ---------- pruebas.c ---------- */

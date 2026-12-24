@@ -1,0 +1,18 @@
+escena 4
+# S con el texto siguiente sin leer: el aviso de 0x49f770. No se cierra al apretar sino al soltar el clic, en cualquier lado; o con Enter
+300 0 400 300 0
+4 1 400 300 0
+400 0 400 300 0 v0
+4 20000 400 300 0
+1 0 400 300 0 v1
+5 0 400 300 0 v2
+40 0 400 300 0 v3
+40 0 700 100 0 v4
+4 1 700 100 0 v5
+1 0 700 100 0 v6
+40 0 700 100 0 v7
+400 0 700 100 0
+4 20000 700 100 0
+40 0 700 100 0 v8
+4 4000 700 100 0
+40 0 700 100 0 v9

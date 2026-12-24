@@ -1,161 +1,94 @@
-/* pant_opciones.c - pantalla de opciones sobre Superficie (0x4840f0 / 0x4822d0 / 0x46d000). Sin SDL. */
+/* pant_opciones.c - opciones: marco 0x481530, paginas 0x4830a0, 0x483c60, 0x4831f0, 0x483fd0, 0x483e60 y 0x4836a0. Ver pant_opciones.h. */
 #include "pant_opciones.h"
+#include "pantalla.h"
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 
-/* Geometria del panel centrado en 800x600 */
-enum {
-    PAN_X = 72, PAN_Y = 44, PAN_W = 656, PAN_H = 512,
-    SL_X = 256, SL_W = 240, SL_H = 18,
-};
+enum { POC_ROTULO, POC_MARCO, POC_LINEA, POC_CASILLA, POC_RADIO, POC_DESLIZ, POC_LISTA, POC_PREVIA };
 
-typedef struct {
-    int id;
-    int x, y, w, h;
-    const char *etiqueta;
-    int min_v, max_v;
-} DefSlider;
-
-typedef struct {
-    int id;
-    int x, y, w, h;
-    const char *etiqueta;
-} DefToggle;
-
-/* Deslizadores por pestana */
-static const DefSlider SL_SONIDO[4] = {
-    { 0, SL_X, 146, SL_W, SL_H, "Volumen BGM",     0, 255 },
-    { 1, SL_X, 204, SL_W, SL_H, "Volumen SE",      0, 255 },
-    { 2, SL_X, 262, SL_W, SL_H, "Volumen Voz",     0, 255 },
-    { 3, SL_X, 320, SL_W, SL_H, "Volumen CG/Vid",  0, 255 },
+/* ---- que valor cambia cada control ---- */
+enum { V_CASILLA, V_BIT, V_RADIO, V_DESLIZ, V_RUEDA, V_NADA };
+typedef struct { uint8_t pag; uint16_t id; uint8_t tipo; uint16_t donde; uint8_t tam; int16_t arg, min, max, salto; } Def;
+#define CAMPO(c) (uint16_t)offsetof(OpcionesJuego, c), (uint8_t)sizeof(((OpcionesJuego *)0)->c)
+#define CASILLA(p, i, c) { p, i, V_CASILLA, CAMPO(c), 0, 0, 0, 0 }
+#define VOZ(i, n) { 1, i, V_BIT, CAMPO(voces), n, 0, 0, 0 }
+#define RADIO(p, i, c, v) { p, i, V_RADIO, CAMPO(c), v, 0, 0, 0 }
+/* arg: cuanto vale cada posicion; salto: el de RePag/AvPag y el de la pista */
+#define DESLIZ(p, i, c, f, lo, hi, s) { p, i, V_DESLIZ, CAMPO(c), f, lo, hi, s }
+static const Def DEF[] = {
+    /* 1: 0x4830a0 */
+    { 0, 0x407, V_NADA, 0, 0, 0, 0, 255, 0x33 }, { 0, 0x408, V_NADA, 0, 0, 0, 0, 255, 0x33 }, { 0, 0x422, V_NADA, 0, 0, 0, 0, 0, 0 },      /* mezclador de Windows */
+    DESLIZ(0, 0x402, vol[0], 1, 0, 255, 0x33), DESLIZ(0, 0x403, vol[1], 1, 0, 255, 0x33), DESLIZ(0, 0x404, vol[2], 1, 0, 255, 0x33), DESLIZ(0, 0x405, vol[3], 1, 0, 255, 0x33),
+    CASILLA(0, 0x423, mudo[0]), CASILLA(0, 0x424, mudo[1]), CASILLA(0, 0x425, mudo[2]), CASILLA(0, 0x427, mudo[3]),
+    /* 2: 0x483c60; personaje -> control en 0x4fae70 */
+    CASILLA(1, 0x41c, voz_sigue), CASILLA(1, 0x419, cg_voz),
+    VOZ(0x461, 0), VOZ(0x462, 1), VOZ(0x459, 3), VOZ(0x45a, 4), VOZ(0x45b, 5), VOZ(0x45c, 6), VOZ(0x45d, 7), VOZ(0x45e, 8), VOZ(0x45f, 9), VOZ(0x460, 10),
+    VOZ(0x465, 11), VOZ(0x466, 12), VOZ(0x467, 13),
+    /* 3: 0x4831f0 */
+    DESLIZ(2, 0x408, bg_alfa, 1, 0, 256, 0x33), DESLIZ(2, 0x40a, vel_texto, 10, 0, 10, 2), DESLIZ(2, 0x424, auto_base, 500, 0, 10, 2), DESLIZ(2, 0x485, auto_letra, 50, 0, 10, 2),
+    { 2, 0x461, V_NADA, 0, 0, 0, 0, 0, 0 },
+    CASILLA(2, 0x413, suavizado), CASILLA(2, 0x415, sombra), CASILLA(2, 0x416, sel_corta_skip), CASILLA(2, 0x417, sel_corta_auto),
+    CASILLA(2, 0x418, input_corta_skip), CASILLA(2, 0x419, input_corta_auto), CASILLA(2, 0x483, skip_no_leido),
+    /* 4: 0x483fd0 */
+    CASILLA(3, 0x44b, rueda_avanza), CASILLA(3, 0x41d, rueda_cierra_hist), { 3, 0x443, V_RUEDA, CAMPO(rueda_marcas), 0, 1, 10, 2 },       /* 0x51ed58 = 11 - posicion */
+    /* 5: 0x483e60; bits en 0x4fae00 */
+    CASILLA(4, 0x47a, confirmar_sobrescribir), CASILLA(4, 0x41a, confirmar_cargar), CASILLA(4, 0x424, confirmar_borrar), CASILLA(4, 0x41f, confirmar_auto),
+    CASILLA(4, 0x425, confirmar_capitulo), RADIO(4, 0x480, cap_sobrescribe, 1), RADIO(4, 0x482, cap_sobrescribe, 0), CASILLA(4, 0x426, avisar_capitulo),
+    CASILLA(4, 0x420, confirmar_opciones), CASILLA(4, 0x421, confirmar_descartar), CASILLA(4, 0x479, avisar_no_leido), CASILLA(4, 0x422, confirmar_titulo),
+    CASILLA(4, 0x423, confirmar_salir), CASILLA(4, 0x41b, confirmar_rapido_guardar), CASILLA(4, 0x41e, confirmar_rapido_cargar),
+    /* 6: 0x4836a0 */
+    RADIO(5, 0x45d, cuadros, 0), RADIO(5, 0x45e, cuadros, 1), RADIO(5, 0x45f, cuadros, 2), RADIO(5, 0x460, cuadros, 3),
+    RADIO(5, 0x405, menu_pos, 0), RADIO(5, 0x406, menu_pos, 1), RADIO(5, 0x407, menu_pos, 2),
+    CASILLA(5, 0x414, efectos), CASILLA(5, 0x446, partes), CASILLA(5, 0x45c, mostrar_prev), CASILLA(5, 0x461, menu_atajos), CASILLA(5, 0x484, sin_foco), CASILLA(5, 0x486, mando),
+    { 5, 0x41b, V_NADA, 0, 0, 0, 0, 0, 0 },                      /* donde guardar los sonidos de Windows: PENDIENTE, no hay a que aplicarlo */
 };
-static const DefToggle TG_SONIDO[5] = {
-    { 0, 572, 142, 128, 26, "Silenciar" },
-    { 1, 572, 200, 128, 26, "Silenciar" },
-    { 2, 572, 258, 128, 26, "Silenciar" },
-    { 3, 572, 316, 128, 26, "Silenciar" },
-    { 4, 100, 384, 340, 28, "Voz sigue al avanzar texto" },
-};
+enum { N_DEF = sizeof DEF / sizeof *DEF };
 
-static const DefSlider SL_TEXTO[4] = {
-    { 4, SL_X, 146, SL_W, SL_H, "Opacidad ventana", 0, 255  },
-    { 5, SL_X, 204, SL_W, SL_H, "Velocidad texto",  0, 100  },
-    { 6, SL_X, 262, SL_W, SL_H, "Auto: espera base",0, 5000 },
-    { 7, SL_X, 320, SL_W, SL_H, "Auto: por letra",  0, 500  },
-};
-static const DefToggle TG_TEXTO[2] = {
-    { 5, 100, 384, 280, 28, "Sombra en el texto" },
-    { 6, 404, 384, 280, 28, "Suavizado de fuente" },
-};
-
-static const DefToggle TG_JUEGO[12] = {
-    {  7, 100, 136, 290, 28, "Saltar texto no leido" },
-    {  8, 100, 180, 290, 28, "Eleccion corta skip" },
-    {  9, 100, 224, 290, 28, "Eleccion corta auto" },
-    { 10, 100, 268, 290, 28, "Clic corta skip" },
-    { 11, 100, 312, 290, 28, "Clic corta auto" },
-    { 12, 100, 356, 290, 28, "Rueda avanza texto" },
-    { 13, 412, 136, 290, 28, "Efectos graficos" },
-    { 14, 412, 180, 290, 28, "Barras siempre visibles" },
-    { 15, 412, 224, 290, 28, "Vista previa al guardar" },
-    { 16, 412, 268, 290, 28, "Confirmar sobrescribir" },
-    { 17, 412, 312, 290, 28, "Confirmar al cargar" },
-    { 18, 412, 356, 290, 28, "Confirmar al borrar" },
-};
-
-static bool en_rect(int mx, int my, int x, int y, int w, int h) {
-    return mx >= x && my >= y && mx < x + w && my < y + h;
+static uint32_t leer(const OpcionesJuego *o, const Def *d) {
+    const uint8_t *p = (const uint8_t *)o + d->donde; uint32_t v4; uint16_t v2;
+    if (d->tam == 1) return *p;
+    if (d->tam == 2) { memcpy(&v2, p, 2); return v2; }
+    memcpy(&v4, p, 4); return v4;
 }
-
-static bool en_btn(const UiBoton *b, int mx, int my) {
-    return b->habilitado && en_rect(mx, my, b->x, b->y, b->w, b->h);
+static void poner(OpcionesJuego *o, const Def *d, uint32_t v) {
+    uint8_t *p = (uint8_t *)o + d->donde; uint16_t v2 = (uint16_t)v;
+    if (d->tam == 1) *p = (uint8_t)v; else if (d->tam == 2) memcpy(p, &v2, 2); else memcpy(p, &v, 4);
 }
-
-static void rellenar(Superficie *dst, int x, int y, int w, int h, uint32_t col) {
-    int x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y;
-    int x1 = x + w > dst->w ? dst->w : x + w, y1 = y + h > dst->h ? dst->h : y + h;
-    for (int py = y0; py < y1; py++) {
-        uint32_t *row = dst->px + (size_t)py * (size_t)dst->w;
-        for (int px = x0; px < x1; px++) row[px] = col;
+/* casilla o radio marcado; o la posicion del deslizador */
+static int valor(const OpcionesJuego *o, const Def *d) {
+    if (d->tipo == V_NADA) return d->max;
+    int v = (int)leer(o, d), pos;
+    switch (d->tipo) {
+    case V_BIT: return (int)(leer(o, d) >> d->arg & 1u);
+    case V_RADIO: return v == d->arg;
+    case V_DESLIZ: pos = (v + d->arg / 2) / d->arg; break;
+    case V_RUEDA: pos = 11 - v; break;
+    default: return v != 0;
+    }
+    return pos < d->min ? d->min : pos > d->max ? d->max : pos;
+}
+static void cambiar(OpcionesJuego *o, const Def *d, int v) {
+    if (d->tipo >= V_DESLIZ) v = v < d->min ? d->min : v > d->max ? d->max : v;
+    switch (d->tipo) {
+    case V_CASILLA: poner(o, d, v != 0); break;
+    case V_BIT: poner(o, d, v ? leer(o, d) | 1u << d->arg : leer(o, d) & ~(1u << d->arg)); break;
+    case V_RADIO: if (v) poner(o, d, (uint32_t)d->arg); break;
+    case V_DESLIZ: poner(o, d, (uint32_t)(v * d->arg)); break;
+    case V_RUEDA: poner(o, d, (uint32_t)(11 - v)); break;
+    default: break;
     }
 }
 
-static void borde(Superficie *dst, int x, int y, int w, int h, uint32_t col) {
-    rellenar(dst, x, y, w, 1, col);
-    rellenar(dst, x, y + h - 1, w, 1, col);
-    rellenar(dst, x, y, 1, h, col);
-    rellenar(dst, x + w - 1, y, 1, h, col);
+/* ---- aplicar ---- */
+void opciones_volumen(const OpcionesJuego *o, Mezcla *z) {
+    for (int i = 0; i < N_CANALES; i++) z->volumen[i] = o->vol[i] < 0 ? 0 : o->vol[i] > 255 ? 255 : o->vol[i];
 }
-
-static void dibujar_texto(UiComun *u, Superficie *dst, const char *s, int x, int y,
-                          int tam, uint32_t col, int max_w, int max_h) {
-    if (!u || !u->fuente || !s || !s[0]) return;
-    TextoCampo tc = { 0 };
-    ui_texto_crear(&tc, u->fuente, 1, s, tam, 600, col, u->sombra, u->calidad, max_w, max_h);
-    if (tc.n_chars > 0) texto_dibujar(&tc, dst, x, y, 256, NULL);
-    texto_soltar(&tc);
-}
-
-static int leer_slider(const OpcionesJuego *o, int id) {
-    switch (id) {
-    case 0: return o->vol[0];
-    case 1: return o->vol[1];
-    case 2: return o->vol[2];
-    case 3: return o->vol[3];
-    case 4: return o->bg_alfa;
-    case 5: return (int)o->vel_texto;
-    case 6: return (int)o->auto_base;
-    case 7: return (int)o->auto_letra;
-    default: return 0;
-    }
-}
-
-static bool escribir_slider(OpcionesJuego *o, int id, int v) {
-    int antes = leer_slider(o, id);
-    if (v == antes) return false;
-    switch (id) {
-    case 0: o->vol[0] = v; break;
-    case 1: o->vol[1] = v; break;
-    case 2: o->vol[2] = v; break;
-    case 3: o->vol[3] = v; break;
-    case 4: o->bg_alfa = (uint8_t)v; break;
-    case 5: o->vel_texto = (uint32_t)v; break;
-    case 6: o->auto_base = (uint32_t)v; break;
-    case 7: o->auto_letra = (uint32_t)v; break;
-    default: return false;
-    }
-    return true;
-}
-
-static uint8_t *ptr_toggle(OpcionesJuego *o, int id) {
-    switch (id) {
-    case 0: return &o->mudo[0];
-    case 1: return &o->mudo[1];
-    case 2: return &o->mudo[2];
-    case 3: return &o->mudo[3];
-    case 4: return &o->voz_sigue;
-    case 5: return &o->sombra;
-    case 6: return &o->suavizado;
-    case 7: return &o->skip_no_leido;
-    case 8: return &o->sel_corta_skip;
-    case 9: return &o->sel_corta_auto;
-    case 10: return &o->input_corta_skip;
-    case 11: return &o->input_corta_auto;
-    case 12: return &o->rueda_avanza;
-    case 13: return &o->efectos;
-    case 14: return &o->barras_fijas;
-    case 15: return &o->mostrar_prev;
-    case 16: return &o->confirmar_sobrescribir;
-    case 17: return &o->confirmar_cargar;
-    case 18: return &o->confirmar_borrar;
-    default: return NULL;
-    }
-}
-
 void opciones_aplicar(const OpcionesJuego *o, Motor *m, Ventana *v, Mezcla *z) {
     if (!o) return;
     if (m) {
         m->cfg.efectos = o->efectos != 0;
+        m->cfg.partes = o->partes != 0;
         m->cfg.skip_no_leido = o->skip_no_leido != 0;
         m->cfg.sel_corta_skip = o->sel_corta_skip != 0;
         m->cfg.sel_corta_auto = o->sel_corta_auto != 0;
@@ -163,224 +96,400 @@ void opciones_aplicar(const OpcionesJuego *o, Motor *m, Ventana *v, Mezcla *z) {
         m->cfg.input_corta_auto = o->input_corta_auto != 0;
         m->cfg.rueda_avanza = o->rueda_avanza != 0;
         m->cfg.voz_sigue = o->voz_sigue != 0;
+        m->cfg.voces_mudas = ~o->voces;
+        m->cfg.auto_base = o->auto_base;
     }
     if (v) {
-        v->bg_alfa = o->bg_alfa;
+        uint8_t cal = o->suavizado ? 6 : 0; bool som = o->sombra != 0;
+        bool rehacer = v->bg_alfa != o->bg_alfa || v->calidad != cal || v->sombra != som;
+        v->bg_alfa = o->bg_alfa; v->calidad = cal; v->sombra = som;
         v->vel_ms = o->vel_texto;
-        v->sombra = o->sombra != 0;
-        v->calidad = o->suavizado ? 6 : 0;
         v->barras_fijas = o->barras_fijas != 0;
+        if (rehacer) ventana_rehacer(v);                         /* 0x4822d0: 0x49c060 y 0x486300 */
     }
     if (z) {
-        for (int i = 0; i < N_CANALES; i++) {
-            z->volumen[i] = o->vol[i] < 0 ? 0 : o->vol[i] > 255 ? 255 : o->vol[i];
-            z->mudo[i] = o->mudo[i] != 0;
-        }
+        opciones_volumen(o, z);
+        for (int i = 0; i < N_CANALES; i++) z->mudo[i] = o->mudo[i] != 0;
     }
 }
 
-void pant_opciones_abrir(PantOpciones *po, const OpcionesJuego *actual) {
-    memset(po, 0, sizeof *po);
-    po->activo = true;
-    po->pestana = 0;
-    po->arrastre_slider = -1;
-    po->hover_id = -1;
-    po->cap_id = -1;
-    if (actual) po->actual = *actual;
-    else opciones_defecto(&po->actual);
-    po->respaldo = po->actual;
+/* ---- lugar en la pantalla ----
+ * El marco esta en unidades de su letra de 13 px y las paginas en las de 12 px (6 x 12 -> 1.5 px por unidad); aca todo al doble de grande
+ * que una unidad de pagina, asi la letra es de 16 px y las proporciones quedan iguales. */
+enum { MX = 70, MY = 41, M_TIT = 26, TAM = 16, FILA = 22, FMARCO_X = 97, FMARCO_Y = 18 };
+static int mx_de(int u) { return MX + u * 2; }
+static int my_de(int u) { return MY + M_TIT + u * 13 / 6; }
+static int alto_de(int u) { return u * 13 / 6; }
 
-    for (int i = 0; i < PO_PESTANAS; i++)
-        po->btn_tab[i] = (UiBoton){ 96 + i * 164, 62, 154, 34, 0, true, false };
-    po->btn_defecto  = (UiBoton){ 96,  496, 156, 36, 0, true, false };
-    po->btn_cancelar = (UiBoton){ 422, 496, 134, 36, 0, true, false };
-    po->btn_aceptar  = (UiBoton){ 568, 496, 134, 36, 0, true, false };
+static const RecControl *del_marco(const PantOpciones *po, uint32_t id) {
+    for (int i = 0; i < po->marco.n; i++) if (po->marco.c[i].id == id) return &po->marco.c[i];
+    return NULL;
+}
+static const uint32_t BTN_ID[3] = { 1, 2, 0x45e };
+static bool rect_btn(const PantOpciones *po, int b, int *x, int *y, int *w, int *h) {
+    const RecControl *c = del_marco(po, BTN_ID[b]); if (!c) return false;
+    *x = mx_de(c->x); *y = my_de(c->y); *w = c->w * 2; *h = alto_de(c->h); return true;
+}
+static void rect_arbol(const PantOpciones *po, int *x, int *y, int *w, int *h) {
+    const RecControl *c = del_marco(po, 0x476);
+    *x = mx_de(c ? c->x : 4); *y = my_de(c ? c->y : 4); *w = (c ? c->w : 89) * 2; *h = alto_de(c ? c->h : 197);
+}
+static bool en(int mx, int my, int x, int y, int w, int h) { return mx >= x && mx < x + w && my >= y && my < y + h; }
+
+/* cuanto lugar tiene un rotulo hasta el control de al lado: la letra de los cuadros de Windows es mas angosta que esta */
+static int lugar(const PantOpciones *po, const PoControl *k) {
+    if (k->clase == POC_MARCO) return k->w - 32;
+    int x = k->x + (k->clase == POC_ROTULO || k->clase == POC_PREVIA ? 0 : 20), fin = mx_de(FMARCO_X) + 454;
+    for (int i = 0; i < po->n; i++) { const PoControl *q = &po->c[i]; if (q != k && q->clase != POC_MARCO && q->clase != POC_LINEA && q->x > k->x + 20 && q->y < k->y + 14 && q->y + q->h > k->y + 4 && q->x - 3 < fin) fin = q->x - 3; }
+    return fin - x;
+}
+static void rotulo(PantOpciones *po, PoControl *k, uint32_t col) {
+    UiComun *u = po->u; char t[REC_TEXTO]; int pos;
+    ui_sin_amp(k->txt, t, sizeof t, &k->letra, &pos);
+    bool varias = k->clase == POC_ROTULO && k->h > 20; int sitio = lugar(po, k); k->tam = TAM;
+    while (!varias && k->clase != POC_PREVIA && k->tam > 12 && ui_texto_ancho(u->fuente, 1, t, k->tam, 400, 6) > sitio) k->tam--;
+    ui_texto_crear(&k->lbl, u->fuente, 1, t, k->tam, 400, col, false, 6, varias ? k->w : 700, 200); k->lbl_col = col;
+    k->sub_w = 0;
+    if (pos >= 0) { char l[2] = { t[pos], 0 }; k->sub_w = ui_texto_ancho(u->fuente, 1, l, k->tam, 400, 6); t[pos] = 0; k->sub_x = ui_texto_ancho(u->fuente, 1, t, k->tam, 400, 6); }
+}
+static bool condicion(const PantOpciones *po, const PoControl *k) {
+    if (k->def < 0) return true;
+    if (DEF[k->def].tipo == V_NADA) return k->clase == POC_PREVIA;
+    if (po->pagina == 4 && (k->id == 0x480 || k->id == 0x482 || k->id == 0x426)) return !po->actual.confirmar_capitulo;        /* 0x483e10 */
+    if (po->pagina == 5 && k->id == 0x446) return po->actual.efectos != 0;                                                      /* 0x4836a0 */
+    return true;
+}
+static void actualizar_grises(PantOpciones *po) {
+    for (int i = 0; i < po->n; i++) {
+        PoControl *k = &po->c[i]; k->gris = !condicion(po, k);
+        if (po->pagina == 0 && (k->id == 0x431 || k->id == 0x432 || (k->id >= 0x414 && k->id <= 0x418))) k->gris = true;       /* rotulos de lo que es de Windows */
+        uint32_t col = k->gris ? 0x808890u : 0xffffffu;
+        if (k->clase != POC_LINEA && k->clase != POC_DESLIZ && k->clase != POC_LISTA && (col != k->lbl_col || !k->lbl.fuente)) rotulo(po, k, col);
+    }
 }
 
+static const uint32_t TABLA = 0x4fb188;                          /* 7 u32 por pagina: numero, padre, nombre, cuadro, funcion, ?, ayuda */
+static const uint16_t CUADRO[PO_PAGINAS] = { 0x8a, 0xa0, 0x8d, 0xae, 0xac, 0x97 };
+
+void pant_opciones_pagina(PantOpciones *po, int pag) {
+    static RecDialogo d;
+    const ExeDatos *x = po->u->exe;
+    for (int i = 0; i < po->n; i++) texto_soltar(&po->c[i].lbl);
+    texto_soltar(&po->t_ayuda);
+    memset(po->c, 0, sizeof po->c); po->n = 0;
+    po->pagina = pag; po->cap = -2; po->arrastra = false; po->encima = -2; po->ayuda_de = -2; po->previa_n = 0; po->previa_ms = 0;
+    ui_texto_crear(&po->t_pagina, po->u->fuente, 1, po->nombre[pag], TAM, 600, 0xffffffu, false, 6, 448, 24);
+    if (!rec_dialogo(x, CUADRO[pag], &d)) return;
+    int ox = mx_de(FMARCO_X), oy = my_de(FMARCO_Y);
+    for (int i = 0; i < d.n; i++) {
+        const RecControl *r = &d.c[i]; PoControl *k = &po->c[po->n];
+        k->id = r->id; k->def = -1;
+        k->x = ox + r->x * 2; k->y = oy + r->y * 2; k->w = r->w * 2; k->h = r->h * 2;
+        for (int j = 0; j < N_DEF; j++) if (DEF[j].pag == pag && DEF[j].id == r->id) k->def = j;
+        uint32_t t = r->estilo & 0x1f;
+        if (r->clase == REC_BARRA) k->clase = POC_DESLIZ;
+        else if (r->clase == REC_LISTA) k->clase = POC_LISTA;
+        else if (r->clase == REC_BOTON) k->clase = (t & 15) == 7 ? POC_MARCO : (t & 15) == 9 ? POC_RADIO : POC_CASILLA;
+        else if (r->clase == REC_ROTULO) k->clase = t == 0x10 ? POC_LINEA : k->def >= 0 ? POC_PREVIA : POC_ROTULO;             /* SS_ETCHEDHORZ */
+        else continue;
+        if ((k->clase == POC_CASILLA || k->clase == POC_RADIO || k->clase == POC_DESLIZ) && k->def < 0) continue;               /* ninguno: seria un control sin efecto */
+        snprintf(k->txt, sizeof k->txt, "%s", r->txt);
+        if (k->clase == POC_DESLIZ) k->txt[0] = 0;
+        if (k->def >= 0 && DEF[k->def].tipo == V_BIT && !(po->voz_vista >> DEF[k->def].arg & 1u)) {
+            const char *q = rec_cadena(x, 0x50bb40); snprintf(k->txt, sizeof k->txt, "%s", *q ? q : "???");
+        }
+        for (uint32_t a = rec_u32(x, TABLA + 28u * (uint32_t)pag + 24), n = 0; a && n < 64 && r->id != ~0u; n++, a += 12) {   /* {control, rotulo, texto} */
+            uint32_t id = rec_u32(x, a); if (id == ~0u || !id) break;
+            if (id == r->id || rec_u32(x, a + 4) == r->id) { k->ayuda = rec_cadena(x, rec_u32(x, a + 8)); break; }
+        }
+        po->n++;
+    }
+    actualizar_grises(po);
+}
+
+bool pant_opciones_abrir(PantOpciones *po, UiComun *u, const OpcionesJuego *actual, uint32_t voz_vista) {
+    pant_opciones_cerrar(po);
+    if (!u || !rec_dialogo(u->exe, 0xaa, &po->marco)) return false;
+    po->u = u; po->actual = po->respaldo = *actual; po->voz_vista = voz_vista;
+    snprintf(po->titulo, sizeof po->titulo, "%s", po->marco.titulo);
+    ui_texto_crear(&po->t_titulo, u->fuente, 1, po->titulo, TAM, 600, 0xffffffu, false, 6, 600, 24);
+    for (int i = 0; i < PO_PAGINAS; i++) {
+        snprintf(po->nombre[i], sizeof po->nombre[i], "%s", rec_cadena(u->exe, rec_u32(u->exe, TABLA + 28u * (uint32_t)i + 8)));
+        ui_texto_crear(&po->t_nombre[i], u->fuente, 1, po->nombre[i], TAM, 400, 0xffffffu, false, 6, 178, 24);
+    }
+    for (int i = 0; i < 3; i++) { const RecControl *c = del_marco(po, BTN_ID[i]); ui_texto_crear(&po->t_btn[i], u->fuente, 1, c ? c->txt : "", TAM, 400, 0xffffffu, false, 6, 200, 24); }
+    po->foco = PO_ARBOL; po->ult_mx = po->ult_my = -10000;       /* el cuadro abre con el arbol elegido */
+    pant_opciones_pagina(po, 0);
+    po->activo = true;
+    return true;
+}
 void pant_opciones_cerrar(PantOpciones *po) {
     if (!po) return;
+    for (int i = 0; i < po->n; i++) texto_soltar(&po->c[i].lbl);
+    texto_soltar(&po->t_titulo); texto_soltar(&po->t_pagina); texto_soltar(&po->t_ayuda);
+    for (int i = 0; i < PO_PAGINAS; i++) texto_soltar(&po->t_nombre[i]);
+    for (int i = 0; i < 3; i++) texto_soltar(&po->t_btn[i]);
+    ui_sino_cerrar(&po->sino);
     memset(po, 0, sizeof *po);
-    po->arrastre_slider = -1;
-    po->hover_id = -1;
-    po->cap_id = -1;
 }
 
-static bool actualizar_slider_en_x(PantOpciones *po, const DefSlider *s, int mx) {
-    int dx = mx - s->x;
-    if (dx < 0) dx = 0;
-    if (dx > s->w) dx = s->w;
-    int val = s->min_v + (int)((int64_t)dx * (s->max_v - s->min_v) + s->w / 2) / s->w;
-    return escribir_slider(&po->actual, s->id, val);
+/* ---- deslizadores ---- */
+enum { D_MARGEN = 12, D_BOTON = 10 };
+static int desliz_x(const PoControl *k, int pos) {
+    const Def *d = &DEF[k->def]; int largo = k->w - 2 * D_MARGEN;
+    return k->x + D_MARGEN + (d->max > d->min ? (pos - d->min) * largo / (d->max - d->min) : 0);
+}
+static int desliz_pos(const PoControl *k, int x) {
+    const Def *d = &DEF[k->def]; int largo = k->w - 2 * D_MARGEN, r = d->max - d->min, v = (x - k->x - D_MARGEN) * r;
+    v = v <= 0 ? 0 : (v + largo / 2) / largo;
+    return d->min + (v > r ? r : v);
 }
 
-static const DefSlider *sliders_de(int pestana, int *n) {
-    if (pestana == 0) { *n = 4; return SL_SONIDO; }
-    if (pestana == 1) { *n = 4; return SL_TEXTO; }
-    *n = 0; return NULL;
+PoControl *pant_opciones_control(PantOpciones *po, uint32_t id) {
+    for (int i = 0; i < po->n; i++) if (po->c[i].id == id) return &po->c[i];
+    return NULL;
+}
+int pant_opciones_valor(const PantOpciones *po, const PoControl *k) { return k->def < 0 ? 0 : valor(&po->actual, &DEF[k->def]); }
+bool pant_opciones_boton(const PantOpciones *po, int b, int *x, int *y) {
+    int w, h;
+    if (b >= PO_BTN_OK) { if (!rect_btn(po, b - PO_BTN_OK, x, y, &w, &h)) return false; *x += w / 2; *y += h / 2; return true; }
+    rect_arbol(po, x, y, &w, &h); *x += 20; *y += 6 + (PO_ARBOL - b) * FILA + FILA / 2; return true;
+}
+void pant_opciones_punto(const PantOpciones *po, const PoControl *k, int pos, int *x, int *y) {
+    (void)po;
+    if (k->clase == POC_DESLIZ) { *x = desliz_x(k, pos); *y = k->y + 26; } else { *x = k->x + 7; *y = k->y + k->h / 2; }
 }
 
-static const DefToggle *toggles_de(int pestana, int *n) {
-    if (pestana == 0) { *n = 5; return TG_SONIDO; }
-    if (pestana == 1) { *n = 2; return TG_TEXTO; }
-    *n = 12; return TG_JUEGO;
+/* ---- manejo ---- */
+static bool tocable(const PoControl *k) { return !k->gris && (k->clase == POC_CASILLA || k->clase == POC_RADIO || k->clase == POC_DESLIZ); }
+
+/* cambia el valor del control i; true si hay que escuchar un volumen */
+static bool mover_valor(PantOpciones *po, int i, int v) {
+    PoControl *k = &po->c[i]; const Def *d = &DEF[k->def]; OpcionesJuego antes = po->actual;
+    cambiar(&po->actual, d, v);
+    if (po->pagina == 2 && (antes.vel_texto != po->actual.vel_texto || antes.auto_base != po->actual.auto_base)) { po->previa_n = 0; po->previa_ms = 0; }
+    actualizar_grises(po);
+    return memcmp(antes.vol, po->actual.vol, sizeof antes.vol) != 0;
+}
+static bool tocar(PantOpciones *po, int i) {
+    PoControl *k = &po->c[i];
+    if (!tocable(k) || k->clase == POC_DESLIZ) return false;
+    return mover_valor(po, i, k->clase == POC_RADIO ? 1 : !valor(&po->actual, &DEF[k->def]));
+}
+/* los radios comparten el lugar del valor */
+static bool mismo_grupo(const PoControl *a, const PoControl *b) { return a->clase == POC_RADIO && b->clase == POC_RADIO && DEF[a->def].donde == DEF[b->def].donde; }
+static bool con_tab(const PantOpciones *po, int i) {             /* de un grupo de radios, Tab solo para en el marcado */
+    const PoControl *k = &po->c[i]; return tocable(k) && (k->clase != POC_RADIO || valor(&po->actual, &DEF[k->def]));
+}
+static void siguiente_foco(PantOpciones *po, int dir) {
+    int orden[REC_CONTROLES + 4], n = 0, yo = 0;
+    orden[n++] = PO_ARBOL;
+    for (int i = 0; i < po->n; i++) if (con_tab(po, i)) orden[n++] = i;
+    for (int b = 0; b < 3; b++) if (del_marco(po, BTN_ID[b])) orden[n++] = PO_BTN_OK + b;
+    for (int i = 0; i < n; i++) if (orden[i] == po->foco) yo = i;
+    po->foco = orden[(yo + dir + n) % n];
+}
+static void pedir_cierre(PantOpciones *po, int como, int *res) {
+    bool pregunta = como == PO_ACEPTAR ? po->actual.confirmar_opciones : po->actual.confirmar_descartar;     /* +0xa0 bits 9 y 10: valen los que se estan tocando */
+    if (!pregunta) { *res = como; return; }
+    const char *t = rec_cadena(po->u->exe, como == PO_ACEPTAR ? 0x50bae8 : 0x50bb10);
+    po->sino_de = como;
+    ui_sino_abrir(&po->sino, po->u, t, JP_SI, JP_NO, true);
+}
+static bool boton(PantOpciones *po, int b, int *res) {           /* true si cambiaron los volumenes */
+    if (b == PO_BTN_OK) pedir_cierre(po, PO_ACEPTAR, res);
+    else if (b == PO_BTN_CANCELAR) pedir_cierre(po, PO_CANCELAR, res);
+    else {                                                       /* 0x46d000; en el original el boton esta escondido y sin codigo */
+        OpcionesJuego d; opciones_defecto(&d); d.barras_fijas = po->actual.barras_fijas; d.sysvoz_carpeta = po->actual.sysvoz_carpeta;
+        po->actual = d; po->previa_n = 0; po->previa_ms = 0; actualizar_grises(po);
+        return true;
+    }
+    return false;
 }
 
-int pant_opciones_paso(PantOpciones *po, uint32_t input, uint32_t flanco, int mx, int my) {
+static int que_hay(const PantOpciones *po, int mx, int my) {     /* control de la pagina, boton, arbol, o -2 */
+    int x, y, w, h;
+    for (int b = 0; b < 3; b++) if (rect_btn(po, b, &x, &y, &w, &h) && en(mx, my, x, y, w, h)) return PO_BTN_OK + b;
+    rect_arbol(po, &x, &y, &w, &h); if (en(mx, my, x, y, w, h)) return PO_ARBOL;
+    for (int i = 0; i < po->n; i++) { const PoControl *k = &po->c[i]; if (k->clase != POC_MARCO && k->clase != POC_LINEA && en(mx, my, k->x, k->y, k->w, k->h)) return i; }
+    return -2;
+}
+
+static void globo(PantOpciones *po, int i, int mx, int my) {
+    const PoControl *k = &po->c[i]; const char *s = k->ayuda; char l[256]; size_t n = 0; int w = 0, lin = 1;
+    for (const char *p = s; ; p++) {                             /* ancho de la linea mas larga */
+        if (!*p || *p == '\n') { l[n] = 0; int a = ui_texto_ancho(po->u->fuente, 1, l, 14, 400, 6); if (a > w) w = a; n = 0; if (!*p) break; lin++; continue; }
+        if (n + 2 < sizeof l) { l[n++] = *p; if (letra_es_doble((uint8_t)*p) && p[1]) l[n++] = *++p; }
+    }
+    int max = 500; if (w > max) { lin += w / max; w = max; }
+    ui_texto_crear(&po->t_ayuda, po->u->fuente, 1, s, 14, 400, 0x202020u, false, 6, w + 2, 200); texto_armar(&po->t_ayuda);
+    if ((int)texto_lineas_visibles(&po->t_ayuda) > lin) lin = (int)texto_lineas_visibles(&po->t_ayuda);
+    po->ayuda_de = i; po->ayuda_w = w + 14; po->ayuda_h = lin * 14 + 10;
+    po->ayuda_x = mx + po->ayuda_w > PANT_W - 4 ? PANT_W - 4 - po->ayuda_w : mx;
+    po->ayuda_y = my + 22 + po->ayuda_h > PANT_H - 4 ? my - po->ayuda_h - 6 : my + 22;
+}
+
+int pant_opciones_paso(PantOpciones *po, uint32_t dt, uint32_t input, uint32_t flanco, int rueda, char letra, int mx, int my) {
     if (!po || !po->activo) return PO_SIGUE;
-
-    /* Esc o clic derecho cancelan y restauran respaldo (0x482750) */
-    if (flanco & (E_ESC | E_CLIC_DER)) {
-        po->actual = po->respaldo;
-        return PO_CANCELAR;
+    int res = PO_SIGUE; bool vol = false;
+    if (po->sino.activo) {
+        int r = ui_sino_paso(&po->sino, input, flanco, mx, my), de = po->sino_de;
+        if (r == SINO_ESPERANDO) return PO_SIGUE;
+        ui_sino_cerrar(&po->sino);
+        if (r != SINO_SI) return PO_SIGUE;
+        if (de == PO_CANCELAR) po->actual = po->respaldo;
+        return de;
+    }
+    /* vista previa (0x481d10, cada 16 ms): 30 cuadrados, uno por `velocidad`, y al completar la espera de cambio de pagina */
+    if (po->pagina == 2) {
+        po->previa_ms += dt;
+        if (po->previa_n < 30) {
+            uint32_t v = po->actual.vel_texto;
+            if (!v) po->previa_n = 30; else while (po->previa_ms >= v && po->previa_n < 30) { po->previa_ms -= v; po->previa_n++; }
+            if (po->previa_n == 30) po->previa_ms = 0;
+        } else if (po->previa_ms >= po->actual.auto_base) { po->previa_n = 0; po->previa_ms = 0; }
     }
 
-    bool pulsado = (input & E_CLIC) != 0;
-    bool clic = (flanco & E_CLIC) != 0;
-    if (!pulsado || clic) po->arrastre_slider = -1;
+    int sobre = que_hay(po, mx, my);
+    bool movio = mx != po->ult_mx || my != po->ult_my; po->ult_mx = mx; po->ult_my = my;
+    /* globo de ayuda: a los 200 ms de quedarse sobre el control, hasta 30 s */
+    if (sobre != po->encima || flanco) { po->encima = sobre; po->encima_ms = 0; po->ayuda_de = -2; }
+    else { po->encima_ms += dt; if (movio && po->ayuda_de == -2) po->encima_ms = 0; }
+    if (po->ayuda_de == -2 && po->encima_ms >= 200 && po->encima_ms < 30000 && sobre >= 0 && sobre < PO_BTN_OK && po->c[sobre].ayuda && *po->c[sobre].ayuda && !(input & E_CLIC)) globo(po, sobre, mx, my);
+    if (po->ayuda_de != -2 && po->encima_ms >= 30200) po->ayuda_de = -2;
 
-    int n_sl = 0, n_tg = 0;
-    const DefSlider *sls = sliders_de(po->pestana, &n_sl);
-    const DefToggle *tgs = toggles_de(po->pestana, &n_tg);
+    /* repeticion de flechas y de la pista del deslizador */
+    const uint32_t REP = E_ARRIBA | E_ABAJO | E_IZQ | E_DER | 0x180u | E_CLIC; uint32_t rep = 0;
+    if (flanco & REP) { po->rep_tecla = flanco & REP; po->rep_ms = 0; }
+    else if (po->rep_tecla & input) { po->rep_ms += dt; if (po->rep_ms >= 400) { rep = po->rep_tecla; po->rep_ms -= 40; } }
+    else po->rep_tecla = 0;
+    uint32_t tec = flanco | (rep & ~(uint32_t)E_CLIC);
 
-    /* Arrastre activo de un deslizador */
-    if (po->arrastre_slider >= 0 && pulsado) {
-        for (int i = 0; i < n_sl; i++) {
-            if (sls[i].id == po->arrastre_slider) {
-                return actualizar_slider_en_x(po, &sls[i], mx) ? PO_CAMBIO : PO_SIGUE;
+    /* ---- mouse ---- */
+    if (flanco & E_CLIC) {
+        po->cap = sobre; po->arrastra = false;
+        if (sobre == PO_ARBOL) {
+            int x, y, w, h; rect_arbol(po, &x, &y, &w, &h); int f = (my - y - 6) / FILA;
+            po->foco = PO_ARBOL;
+            if (my >= y + 6 && f < PO_PAGINAS && f != po->pagina) { pant_opciones_pagina(po, f); po->cap = -2; }
+        } else if (sobre >= PO_BTN_OK) po->foco = sobre;
+        else if (sobre >= 0 && tocable(&po->c[sobre])) {
+            PoControl *k = &po->c[sobre]; po->foco = sobre;
+            if (k->clase == POC_DESLIZ) { int cx = desliz_x(k, valor(&po->actual, &DEF[k->def])); po->drag_dx = mx - cx; po->arrastra = po->drag_dx >= -D_BOTON / 2 - 2 && po->drag_dx <= D_BOTON / 2 + 2; }
+        } else po->cap = -2;
+    }
+    if (po->cap >= 0 && po->cap < PO_BTN_OK && po->c[po->cap].clase == POC_DESLIZ) {
+        PoControl *k = &po->c[po->cap]; const Def *d = &DEF[k->def]; int v = valor(&po->actual, d);
+        if (input & E_CLIC && po->arrastra) vol |= mover_valor(po, po->cap, desliz_pos(k, mx - po->drag_dx));
+        else if ((flanco | rep) & E_CLIC) {                      /* la pista: de a un salto, sin pasarse del puntero */
+            int fin = desliz_pos(k, mx), n = fin > v ? v + d->salto : v - d->salto;
+            if (fin != v) vol |= mover_valor(po, po->cap, fin > v ? (n > fin ? fin : n) : (n < fin ? fin : n));
+        }
+        if (!(input & E_CLIC)) { po->cap = -2; po->arrastra = false; }
+    } else if (po->cap != -2 && !(input & E_CLIC)) {
+        int c = po->cap; po->cap = -2;
+        if (c == sobre) { if (c >= PO_BTN_OK) vol |= boton(po, c, &res); else if (c >= 0) vol |= tocar(po, c); }
+    }
+
+    /* ---- teclado ---- */
+    if (res == PO_SIGUE && !po->sino.activo && po->cap == -2) {
+        int f = po->foco; PoControl *k = f >= 0 && f < PO_BTN_OK ? &po->c[f] : NULL;
+        if (k && !tocable(k)) { po->foco = f = PO_ARBOL; k = NULL; }
+        if (flanco & 0x1000u) siguiente_foco(po, input & 0x2000000u ? -1 : 1);                       /* Tab, Mayus+Tab */
+        else if (flanco & E_ESC) vol |= boton(po, PO_BTN_CANCELAR, &res);
+        else if (flanco & E_ENTER) vol |= boton(po, f >= PO_BTN_OK ? f : PO_BTN_OK, &res);
+        else if (f == PO_ARBOL && tec & (E_ARRIBA | E_ABAJO | 0xc00u)) {
+            int n = tec & E_ARRIBA ? po->pagina - 1 : tec & E_ABAJO ? po->pagina + 1 : tec & 0x400u ? 0 : PO_PAGINAS - 1;
+            if (n >= 0 && n < PO_PAGINAS && n != po->pagina) pant_opciones_pagina(po, n);
+        } else if (k && k->clase == POC_DESLIZ && (tec & (E_ARRIBA | E_ABAJO | E_IZQ | E_DER | 0xd80u) || rueda)) {
+            const Def *d = &DEF[k->def]; int v = valor(&po->actual, d);
+            v = tec & (E_IZQ | E_ARRIBA) ? v - 1 : tec & (E_DER | E_ABAJO) ? v + 1 : tec & 0x80u ? v - d->salto : tec & 0x100u ? v + d->salto : tec & 0x400u ? d->min : tec & 0x800u ? d->max : v + rueda * (d->max > 100 ? 8 : 1);
+            vol |= mover_valor(po, f, v);
+        } else if (k && flanco & 0x2000u) vol |= tocar(po, f);                                       /* Espacio */
+        else if (f >= PO_BTN_OK && flanco & 0x2000u) vol |= boton(po, f, &res);
+        else if (tec & (E_ARRIBA | E_ABAJO | E_IZQ | E_DER)) {
+            int dir = tec & (E_ARRIBA | E_IZQ) ? -1 : 1;
+            if (k && k->clase == POC_RADIO) {                    /* dentro del grupo, y marca el que alcanza */
+                for (int j = 1, i = f; j < po->n; j++) { i = (i + dir + po->n) % po->n; if (tocable(&po->c[i]) && mismo_grupo(k, &po->c[i])) { po->foco = i; vol |= tocar(po, i); break; } }
+            } else siguiente_foco(po, dir);
+        } else if (letra) {
+            for (int i = 0; i < po->n; i++) if (po->c[i].letra == letra) {
+                int j = i; if (po->c[i].clase == POC_ROTULO) while (++j < po->n && !tocable(&po->c[j])) {}                      /* un rotulo lleva al control que sigue */
+                if (j >= po->n || !tocable(&po->c[j]) || (j != i && po->c[j].y > po->c[i].y + 40)) continue;
+                po->foco = j; if (j == i) vol |= tocar(po, j);
+                break;
             }
         }
     }
-
-    /* Deslizadores: empiezan a arrastrar al apretar */
-    if (clic && po->cap_id < 0) {
-        for (int i = 0; i < n_sl; i++) {
-            if (en_rect(mx, my, sls[i].x - 6, sls[i].y - 4, sls[i].w + 12, sls[i].h + 8)) {
-                po->arrastre_slider = sls[i].id;
-                return actualizar_slider_en_x(po, &sls[i], mx) ? PO_CAMBIO : PO_SIGUE;
-            }
-        }
-    }
-
-    /* Identificar boton o casilla bajo el raton: 0..2 tabs, 10 defecto, 11 cancelar, 12 aceptar, 200+id toggles */
-    int hit = -1;
-    for (int i = 0; i < PO_PESTANAS; i++)
-        if (en_btn(&po->btn_tab[i], mx, my)) hit = i;
-    if (hit < 0 && en_btn(&po->btn_defecto, mx, my)) hit = 10;
-    if (hit < 0 && en_btn(&po->btn_cancelar, mx, my)) hit = 11;
-    if (hit < 0 && en_btn(&po->btn_aceptar, mx, my)) hit = 12;
-    for (int i = 0; hit < 0 && i < n_tg; i++)
-        if (en_rect(mx, my, tgs[i].x, tgs[i].y, tgs[i].w, tgs[i].h))
-            hit = 200 + tgs[i].id;
-
-    int act = -1;
-    if (po->cap_id >= 0) {
-        if (!pulsado) {
-            int cap = po->cap_id;
-            po->cap_id = -1;
-            if (hit == cap) {
-                act = cap;
-                if (po->se_sys) po->se_sys(po->se_u, UI_SE_ACEPTAR);
-            }
-        }
-    } else if (clic && hit >= 0) {
-        po->cap_id = hit;
-    }
-
-    int cap = po->cap_id;
-    for (int i = 0; i < PO_PESTANAS; i++)
-        po->btn_tab[i].st = cap >= 0 ? (cap == i && hit == i ? 2 : 0) : (hit == i && !pulsado ? 1 : 0);
-    po->btn_defecto.st  = cap >= 0 ? (cap == 10 && hit == 10 ? 2 : 0) : (hit == 10 && !pulsado ? 1 : 0);
-    po->btn_cancelar.st = cap >= 0 ? (cap == 11 && hit == 11 ? 2 : 0) : (hit == 11 && !pulsado ? 1 : 0);
-    po->btn_aceptar.st  = cap >= 0 ? (cap == 12 && hit == 12 ? 2 : 0) : (hit == 12 && !pulsado ? 1 : 0);
-
-    /* Hover sobre controles */
-    po->hover_id = -1;
-    for (int i = 0; i < n_sl; i++)
-        if (en_rect(mx, my, sls[i].x - 6, sls[i].y - 4, sls[i].w + 12, sls[i].h + 8))
-            po->hover_id = 100 + sls[i].id;
-    if (hit >= 200) po->hover_id = hit;
-
-    if (act < 0) return PO_SIGUE;
-
-    if (act >= 0 && act < PO_PESTANAS) {
-        po->pestana = act;
-        po->arrastre_slider = -1;
-        return PO_SIGUE;
-    }
-    if (act == 10) {
-        opciones_defecto(&po->actual);
-        return PO_CAMBIO;
-    }
-    if (act == 11) {
-        po->actual = po->respaldo;
-        return PO_CANCELAR;
-    }
-    if (act == 12) return PO_ACEPTAR;
-    if (act >= 200) {
-        uint8_t *p = ptr_toggle(&po->actual, act - 200);
-        if (p) { *p = *p ? 0 : 1; return PO_CAMBIO; }
-    }
-    return PO_SIGUE;
+    if (res == PO_CANCELAR) po->actual = po->respaldo;
+    return res != PO_SIGUE ? res : vol ? PO_CAMBIO : PO_SIGUE;
 }
 
-static void dibujar_boton(UiComun *u, Superficie *dst, const UiBoton *b, const char *txt, bool activo) {
-    uint32_t bg = activo ? 0xff3b5b88u : b->st == 2 ? 0xff4b6890u : b->st == 1 ? 0xff324868u : 0xff222d3du;
-    uint32_t br = activo ? 0xff9ec4f8u : b->st == 1 ? 0xff80a8d8u : 0xff52647cu;
-    rellenar(dst, b->x, b->y, b->w, b->h, bg);
-    borde(dst, b->x, b->y, b->w, b->h, br);
-    dibujar_texto(u, dst, txt, b->x + 12, b->y + (b->h - 16) / 2, 16, 0xffffffu, b->w - 16, 22);
+/* ---- dibujo ---- */
+static void contorno(Superficie *s, int x, int y, int w, int h, uint32_t col) { ui_rect(s, x, y, w, 1, col, 256); ui_rect(s, x, y + h - 1, w, 1, col, 256); ui_rect(s, x, y, 1, h, col, 256); ui_rect(s, x + w - 1, y, 1, h, col, 256); }
+static void disco(Superficie *s, int cx, int cy, int r, uint32_t col) {
+    for (int y = -r; y <= r; y++) { int x = 0; while ((x + 1) * (x + 1) + y * y <= r * r + r / 2) x++; ui_rect(s, cx - x, cy + y, 2 * x + 1, 1, col, 256); }
+}
+static void con_raya(Superficie *s, PoControl *k, int x, int y) {
+    y += (TAM - k->tam) / 2; texto_dibujar(&k->lbl, s, x, y, 256, NULL);
+    if (k->sub_w) ui_rect(s, x + k->sub_x, y + k->tam, k->sub_w, 1, k->lbl_col, 256);
 }
 
 void pant_opciones_dibujar(PantOpciones *po, UiComun *u, Superficie *dst) {
     if (!po || !po->activo || !dst || !dst->px) return;
-
-    /* Marco principal */
-    rellenar(dst, PAN_X, PAN_Y, PAN_W, PAN_H, 0xff18202cu);
-    borde(dst, PAN_X, PAN_Y, PAN_W, PAN_H, 0xff7090b8u);
-    borde(dst, PAN_X + 1, PAN_Y + 1, PAN_W - 2, PAN_H - 2, 0xff324660u);
-    rellenar(dst, PAN_X + 16, 108, PAN_W - 32, 372, 0xff1e2736u);
-    borde(dst, PAN_X + 16, 108, PAN_W - 32, 372, 0xff405470u);
-
-    /* Pestanas */
-    static const char *TABS[PO_PESTANAS] = { "Sonido", "Texto", "Juego" };
-    for (int i = 0; i < PO_PESTANAS; i++)
-        dibujar_boton(u, dst, &po->btn_tab[i], TABS[i], po->pestana == i);
-
-    /* Deslizadores de la pestana activa */
-    int n_sl = 0, n_tg = 0;
-    const DefSlider *sls = sliders_de(po->pestana, &n_sl);
-    const DefToggle *tgs = toggles_de(po->pestana, &n_tg);
-    for (int i = 0; i < n_sl; i++) {
-        const DefSlider *s = &sls[i];
-        int val = leer_slider(&po->actual, s->id);
-        int frac = s->max_v > s->min_v ? (int)((int64_t)(val - s->min_v) * s->w / (s->max_v - s->min_v)) : 0;
-        bool hot = po->hover_id == 100 + s->id || po->arrastre_slider == s->id;
-        dibujar_texto(u, dst, s->etiqueta, 100, s->y, 16, 0xe8f0f8u, 152, 22);
-        rellenar(dst, s->x, s->y + 4, s->w, 10, 0xff101620u);
-        rellenar(dst, s->x, s->y + 4, frac, 10, hot ? 0xff6ea8f0u : 0xff4a80c4u);
-        borde(dst, s->x, s->y + 4, s->w, 10, hot ? 0xffa8d0ffu : 0xff5a7290u);
-        rellenar(dst, s->x + frac - 5, s->y, 10, s->h, hot ? 0xffe0f0ffu : 0xffb8d0ecu);
-        char vtxt[32];
-        if (s->id <= 4) snprintf(vtxt, sizeof vtxt, "%d%%", (val * 100 + 127) / 255);
-        else snprintf(vtxt, sizeof vtxt, "%d ms", val);
-        dibujar_texto(u, dst, vtxt, s->x + s->w + 10, s->y, 14, 0xc8dcf0u, 62, 20);
+    (void)u;
+    enum { FONDO = 0x1a2430, CAJA = 0x0e141c, BORDE = 0x80a8c0, RAYA = 0x4a6078, ELEGIDO = 0x2c5878 };
+    int w = po->marco.w * 2, h = M_TIT + alto_de(po->marco.h), x, y, a, b;
+    ui_rect(dst, MX, MY, w, h, FONDO, 0xf4); ui_rect(dst, MX, MY, w, M_TIT, ELEGIDO, 256); contorno(dst, MX, MY, w, h, BORDE);
+    texto_dibujar(&po->t_titulo, dst, MX + 10, MY + 5, 256, NULL);
+    rect_arbol(po, &x, &y, &a, &b); ui_rect(dst, x, y, a, b, CAJA, 256); contorno(dst, x, y, a, b, RAYA);
+    for (int i = 0; i < PO_PAGINAS; i++) {
+        int fy = y + 6 + i * FILA;
+        if (i == po->pagina) { ui_rect(dst, x + 4, fy, a - 8, FILA, ELEGIDO, 256); if (po->foco == PO_ARBOL) contorno(dst, x + 4, fy, a - 8, FILA, BORDE); }
+        texto_dibujar(&po->t_nombre[i], dst, x + 12, fy + 3, 256, NULL);
     }
-
-    /* Casillas de la pestana activa */
-    for (int i = 0; i < n_tg; i++) {
-        const DefToggle *t = &tgs[i];
-        const uint8_t *p = ptr_toggle(&po->actual, t->id);
-        bool on = p && *p != 0;
-        bool hot = po->hover_id == 200 + t->id;
-        if (hot) rellenar(dst, t->x - 4, t->y - 2, t->w + 4, t->h + 4, 0xff28384eu);
-        rellenar(dst, t->x, t->y + 4, 18, 18, on ? 0xff4c88d0u : 0xff141c28u);
-        borde(dst, t->x, t->y + 4, 18, 18, hot ? 0xffa8d0ffu : 0xff7090b4u);
-        if (on) rellenar(dst, t->x + 4, t->y + 8, 10, 10, 0xffe8f4ffu);
-        dibujar_texto(u, dst, t->etiqueta, t->x + 26, t->y + 4, 16, 0xe8f0f8u, t->w - 28, 22);
+    for (int i = 0; i < po->marco.n; i++) {
+        const RecControl *c = &po->marco.c[i];
+        if (c->id == 0x478) texto_dibujar(&po->t_pagina, dst, mx_de(c->x), my_de(c->y), 256, NULL);
+        else if (c->clase == REC_ROTULO && (c->estilo & 0x1f) == 0x10) ui_rect(dst, mx_de(c->x), my_de(c->y), c->w * 2, 1, RAYA, 256);
     }
-
-    /* Botones de pie */
-    dibujar_boton(u, dst, &po->btn_defecto,  "Por defecto", false);
-    dibujar_boton(u, dst, &po->btn_cancelar, "Cancelar", false);
-    dibujar_boton(u, dst, &po->btn_aceptar,  "Aceptar", false);
+    for (int i = 0; i < 3; i++) if (rect_btn(po, i, &x, &y, &a, &b)) {
+        bool hundido = po->cap == PO_BTN_OK + i && po->encima == po->cap;
+        ui_rect(dst, x, y, a, b, hundido ? 0x203848u : po->encima == PO_BTN_OK + i ? 0x3a6a8cu : 0x2a4258u, 256); contorno(dst, x, y, a, b, po->foco == PO_BTN_OK + i ? 0xffffffu : BORDE);
+        const RecControl *c = del_marco(po, BTN_ID[i]);
+        texto_dibujar(&po->t_btn[i], dst, x + (a - ui_texto_ancho(po->u->fuente, 1, c->txt, TAM, 400, 6)) / 2, y + (b - TAM) / 2, 256, NULL);
+    }
+    for (int paso = 0; paso < 2; paso++) for (int i = 0; i < po->n; i++) {       /* los marcos primero */
+        PoControl *k = &po->c[i]; if ((k->clase == POC_MARCO) != (paso == 0)) continue;
+        uint32_t col = k->gris ? 0x808890u : 0xffffffu; const Def *d = k->def >= 0 ? &DEF[k->def] : NULL;
+        int v = d ? valor(&po->actual, d) : 0, cy = k->y + k->h / 2;
+        switch (k->clase) {
+        case POC_MARCO: contorno(dst, k->x, k->y + 7, k->w, k->h - 7, RAYA); ui_rect(dst, k->x + 12, k->y + 7, ui_texto_ancho(po->u->fuente, 1, k->txt, k->tam, 400, 6) + 8, 1, FONDO, 256); texto_dibujar(&k->lbl, dst, k->x + 16, k->y, 256, NULL); break;
+        case POC_LINEA: ui_rect(dst, k->x, k->y, k->w, 1, RAYA, 256); break;
+        case POC_ROTULO: con_raya(dst, k, k->x, k->y); break;
+        case POC_CASILLA:
+            ui_rect(dst, k->x, cy - 7, 14, 14, k->gris ? FONDO : CAJA, 256); contorno(dst, k->x, cy - 7, 14, 14, k->gris ? RAYA : BORDE);
+            if (v) ui_dibujar_tilde(dst, k->x + 3, cy - 6, col);
+            con_raya(dst, k, k->x + 20, cy - 8); break;
+        case POC_RADIO:
+            disco(dst, k->x + 7, cy, 7, k->gris ? RAYA : BORDE); disco(dst, k->x + 7, cy, 6, CAJA); if (v) disco(dst, k->x + 7, cy, 3, col);
+            con_raya(dst, k, k->x + 20, cy - 8); break;
+        case POC_DESLIZ: {
+            int marcas = d->max > 100 ? 6 : d->max - d->min;     /* una cada 0x2b, o una por posicion */
+            for (int j = 0; j <= marcas; j++) ui_rect(dst, k->x + D_MARGEN + j * (k->w - 2 * D_MARGEN) / marcas, k->y + 8, 1, 5, k->gris ? RAYA : BORDE, 256);
+            ui_rect(dst, k->x + 6, k->y + 24, k->w - 12, 4, CAJA, 256); contorno(dst, k->x + 6, k->y + 24, k->w - 12, 4, RAYA);
+            int bx = desliz_x(k, v) - D_BOTON / 2; ui_rect(dst, bx, k->y + 16, D_BOTON, 20, k->gris ? RAYA : po->cap == i ? 0xffffffu : 0xa8c8dcu, 256);
+            break;
+        }
+        case POC_LISTA: ui_rect(dst, k->x, k->y, k->w, 24, FONDO, 256); contorno(dst, k->x, k->y, k->w, 24, RAYA); break;                   /* el dispositivo: lo maneja el sistema */
+        case POC_PREVIA: contorno(dst, k->x - 3, k->y - 3, k->w + 6, k->h + 6, RAYA); texto_dibujar_parcial(&k->lbl, dst, k->x, k->y, 0, (size_t)po->previa_n, false, 256, NULL); break;
+        default: break;
+        }
+        if (po->foco == i) contorno(dst, k->clase == POC_DESLIZ ? k->x : k->x + 17, k->y, k->clase == POC_DESLIZ ? k->w : k->w - 17, k->h + 1, RAYA);
+    }
+    if (po->ayuda_de != -2) {
+        ui_rect(dst, po->ayuda_x, po->ayuda_y, po->ayuda_w, po->ayuda_h, 0xf0f0d8u, 256); contorno(dst, po->ayuda_x, po->ayuda_y, po->ayuda_w, po->ayuda_h, 0x404040u);
+        texto_dibujar(&po->t_ayuda, dst, po->ayuda_x + 7, po->ayuda_y + 5, 256, NULL);
+    }
+    if (po->sino.activo) ui_sino_dibujar(&po->sino, po->u, dst);
 }

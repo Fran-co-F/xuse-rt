@@ -7,6 +7,7 @@ void abrir_historial(Programa *p) {
     fundir_pant(p, 200);                                         /* 0x4207d0 */
     pausar(p, PANT_HISTORIAL);
     pant_historial_abrir(&p->p_hist, &p->ui, &p->hist);
+    p->p_hist.rueda_cierra = p->opc.rueda_cierra_hist != 0;
 }
 int paso_historial(Programa *p, uint32_t dt) {
     uint32_t voz = 0;
@@ -17,7 +18,8 @@ int paso_historial(Programa *p, uint32_t dt) {
         cerrar_modales_fundido(p);
     } else if (acc == PH_VOZ && voz > 0) {
         if (mezcla_suena(&p->z, CANAL_VOZ)) mezcla_callar(&p->z, CANAL_VOZ, 0, 100);
-        mezcla_sonar(&p->z, CANAL_VOZ, (voz - 1u) % 100000u + 1u, 0, false); /* 0x41f080 */
+        uint32_t ch = (voz - 1u) / 100000u;
+        if (ch >= 32u || p->opc.voces >> ch & 1u) mezcla_sonar(&p->z, CANAL_VOZ, (voz - 1u) % 100000u + 1u, 0, false); /* 0x41f080 */
     }
     return fin_modal(p, dt);
 }

@@ -1,5 +1,6 @@
 /* partidas.c - guardar y cargar: ranuras, F5/F9, autoguardado, al salir, y la pantalla de guardar. */
 #include "programa.h"
+#include "cartel.h"
 
 void ruta_de(const Programa *p, char r[600], const char *nombre) { snprintf(r, 600, "%.499s%.90s", p->datos, nombre); }
 bool guardar_sistema(Programa *p) {
@@ -22,7 +23,7 @@ bool en_juego_guardable(const Programa *p) {
  * cierra logo, entrada, video, titulo, submenu extra, creditos y cualquier pantalla modal abierta. */
 bool poner(Programa *p, const Bloque *b) {
     if (!partida_poner(&p->m, &p->z, b)) return false;
-    p->fundido.activo = false;
+    p->fundido.activo = false; p->pendiente = PEND_NADA; p->cap_decide = CAP_NADA;
     cerrar_modales(p);
     pant_logo_cerrar(&p->p_logo);
     pant_entrada_cerrar(&p->p_entrada);
@@ -121,10 +122,19 @@ void sacar_foto(Programa *p) {
 /* Hooks de historial de capitulos (op 0x36 / 0x39) y autoguardado (0x62 / 0x46) */
 int cb_cap_inicio(void *u) {
     Programa *p = u;
+    if (p->cap_decide == CAP_NADA && caphist_hay_futuro(&p->caphist)) {          /* 0x475460: habia capitulos mas adelante en el historial */
+        if (p->opc.confirmar_capitulo) { p->cap_decide = CAP_ESPERA; p->pendiente = PEND_CAP_PREGUNTA; p->pend_falta = PEND_CUADROS; return 1; }
+        p->cap_decide = p->opc.cap_sobrescribe ? CAP_SOBRESCRIBE : CAP_PASA;
+        if (p->opc.avisar_capitulo) { p->pendiente = PEND_CAP_AVISO; p->pend_falta = PEND_CUADROS; return 1; }
+    }
+    if (p->cap_decide == CAP_ESPERA) return 1;
+    if (p->cap_decide == CAP_PASA) { p->pendiente = PEND_CAP_IR; p->pend_falta = PEND_CUADROS; return 1; }     /* 0x4753b0 -> 0x408a30 */
+    p->cap_decide = CAP_NADA;
     if (partida_tomar(&p->m, &p->z, &p->paso))
         caphist_empujar(&p->caphist, p->m.cap_nombre, &p->paso);
     return 0;
 }
+void cb_no_leido(void *u) { Programa *p = u; if (p->opc.avisar_no_leido && !p->sin_titulo) { p->pendiente = PEND_NO_LEIDO; p->pend_falta = PEND_CUADROS; } }        /* 0x4761d6 */
 void cb_cap_borrar(void *u) { caphist_limpiar(&((Programa *)u)->caphist); }
 void cb_auto(void *u, uint8_t tipo) {
     Programa *p = u;
@@ -156,9 +166,9 @@ int paso_guardar(Programa *p, uint32_t dt) {
         cerrar_modales_fundido(p);
     } else if (acc == PG_GUARDAR && ranura >= 0) {
         if (guardar_ranura(p, ranura)) pant_guardar_refrescar(&p->p_guardar, &p->ui, ranura, true);
-        else cartel(p, "No se pudo guardar");
+        else cartel(p, JP_CART_NO_GUARDA);
     } else if (acc == PG_CARGAR && ranura >= 0) {
-        if (!cargar_ranura(p, ranura)) { cartel(p, "Partida danada"); pant_guardar_refrescar(&p->p_guardar, &p->ui, ranura, false); }
+        if (!cargar_ranura(p, ranura)) { cartel(p, JP_CART_DANADA); pant_guardar_refrescar(&p->p_guardar, &p->ui, ranura, false); }
     } else if (acc == PG_NUEVA) {
         cerrar_modales(p);
         if (!empezar_desde_titulo(p)) return R_ERROR;

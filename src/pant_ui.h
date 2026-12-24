@@ -38,6 +38,7 @@ enum {
     PANT_HISTORIAL = 6, /* 0x476550 -> 0x420840 */
     PANT_TITULO  = 7, /* 0x459320 (op 0x96) */
     PANT_CAPITULOS = 8, /* 0x4691a0 (ChapterHistory.004) */
+    PANT_CARTEL = 9, /* solo un cartel sobre el juego: 0x4a7670, 0x49f770 */
 };
 
 /* Resultado del cartel de si/no (0x4a6770 / 0x4a6860) */
@@ -51,13 +52,17 @@ enum {
 enum {
     MENU_NADA      = 0,
     MENU_CERRAR    = 1,
-    MENU_GUARDAR   = 2,
-    MENU_CARGAR    = 3,
-    MENU_OPCIONES  = 4,
-    MENU_HISTORIAL = 5,
-    MENU_OCULTAR   = 6,
-    MENU_TITULO    = 7,
-    MENU_SALIR     = 8,
+    MENU_GUARDAR   = 2,  /* 0x9c48 */
+    MENU_CARGAR    = 3,  /* 0x9c47 */
+    MENU_OPCIONES  = 4,  /* 0x9c59 */
+    MENU_HISTORIAL = 5,  /* 0x9c5e */
+    MENU_OCULTAR   = 6,  /* 0x9c4a */
+    MENU_TITULO    = 7,  /* 0x9c49 */
+    MENU_SALIR     = 8,  /* 0x9d04 */
+    MENU_PANTALLA  = 9,  /* 0x9c4b */
+    MENU_CAPITULOS = 10, /* 0x9d05 */
+    MENU_AUTO      = 11, /* 0x9c5b..5d: +0, +1, +2 */
+    MENU_CANAL     = 14, /* 0x9c43, 44, 8d, 8c: + canal de la mezcla (0..3) */
 };
 
 /* Sonidos de sistema (0x480a60 -> k0000.bin entradas 0..4) */
@@ -88,21 +93,25 @@ typedef struct {
     char hd[512];
     const struct ExeDatos *exe;          /* tablas del exe (exe.h); lo pone quien abre. NULL: sin extras */
     Fuente *fuente;
-    uint8_t bg_alfa;
+    uint16_t bg_alfa;                    /* 0..256 (0x51ed12) */
     uint8_t calidad;
     bool sombra;
     void (*se_sys)(void *u, int id);     /* 0x480a60 */
     void *se_u;
 
+    bool aviso_cargado;
+    Superficie aviso_cel[2];             /* MessageDialog.004 celdas 0..1 (wnd.arc, 0x49f270) */
     bool sino_cargado;
     Superficie sino_cel[4];              /* YesNoDialog.004 celdas 0..3 (wnd.arc, 0x4a7060) */
     bool sub_cargado[UI_SUBMODE_MAX];
     Superficie sub_cel[UI_SUBMODE_MAX];  /* SubModeCommon.004 celdas 0..54 (gd.arc, 0x456440) */
 } UiComun;
 
-/* Cartel de si/no (YesNoDialog.cpp: 0x4a6410, 0x4a6120, 0x4a6270, 0x4a6770, 0x4a6920, 0x4a6b40) */
+/* Cartel de si/no (YesNoDialog.cpp: 0x4a6410, 0x4a6120, 0x4a6270, 0x4a6770, 0x4a6920, 0x4a6b40)
+ * y aviso sin botones (MessageDialog.cpp: 0x49f770, 0x49eb40, 0x49eeb0, 0x49f590) */
 typedef struct {
     bool activo;
+    bool aviso, apretado;                /* sin botones: se cierra al soltar el clic, o con Enter o Esc */
     bool cancelable;                     /* bit 0 de param_5: Esc / clic der = No (0x4a6770) */
     int box_x, box_y, box_w, box_h;
     int dos_lineas;                      /* +0x200 */
@@ -119,15 +128,24 @@ typedef struct {
     void *se_u;
 } UiSiNo;
 
-/* Menu contextual ligero sobre Superficie (reemplazo sin Win32 de TrackPopupMenuEx en 0x408130) */
-enum { UI_MENU_N = 7 };
+/* Menu contextual sobre Superficie (en el original es un menu de Windows: TrackPopupMenuEx en 0x408130).
+ * Los items los arma pant_menu.c; aca solo se dibuja y se maneja. */
+enum { UI_MENU_ITEMS = 26 };
+typedef struct {
+    int accion;                          /* MENU_*, o MENU_NADA en un separador o en el item que abre el submenu */
+    bool sep, sub, gris, tilde;
+    char txt[96], atajo[24];             /* CP932; txt con '&' delante de la letra que lo elige */
+    char letra;                          /* la de '&', en minuscula; 0 si no hay */
+    TextoCampo lbl, atj;
+    int y, h, sub_x, sub_w;              /* fila dentro del panel; raya debajo de la letra */
+} UiMenuItem;
+typedef struct { int x, y, w, h, n, foco; UiMenuItem it[UI_MENU_ITEMS]; } UiMenuPanel;
 typedef struct {
     bool activo;
-    int x, y, w, h;
-    UiBoton item[UI_MENU_N];
-    int accion[UI_MENU_N];
-    TextoCampo lbl[UI_MENU_N];
-    int foco;
+    UiMenuPanel p[2];                    /* 0 = principal, 1 = submenu */
+    bool sub_abierto, en_sub;
+    int sub_de;                          /* item del principal que lo abre */
+    int apretado;                        /* -1, o panel * 100 + item donde se apreto */
     int ult_mx, ult_my;
     void (*se_sys)(void *u, int id);
     void *se_u;
@@ -160,6 +178,11 @@ void ui_velar(Superficie *dst, const Superficie *src);
 void ui_fondo_capturar(Superficie *dst, const Superficie *src, int delta_brillo);
 void ui_texto_crear(TextoCampo *tc, Fuente *f, int fuente_id, const char *s, int tam, int peso, uint32_t col,
                     bool sombra, uint8_t calidad, int max_w, int max_h);
+int ui_texto_ancho(Fuente *f, int fuente_id, const char *s, int tam, int peso, uint8_t calidad);        /* suma de avances */
+/* quita el '&' de un rotulo de Windows; letra: la que sigue, en minuscula; pos: su lugar en dst, o -1 */
+void ui_sin_amp(const char *s, char *dst, size_t cap, char *letra, int *pos);
+void ui_rect(Superficie *dst, int x, int y, int w, int h, uint32_t col, int peso);
+void ui_dibujar_tilde(Superficie *dst, int x, int y, uint32_t col);                      /* 9 x 11 */
 void ui_sonar(const UiComun *u, int id);
 void ui_fundido_iniciar(UiFundido *f, uint32_t ms);
 void ui_fundido_soltar(UiFundido *f);
@@ -173,14 +196,19 @@ int ui_botones_paso_se(UiBoton *btns, int n, int *foco, int *ult_mx, int *ult_my
 
 /* ---- UiSiNo ---- */
 void ui_sino_abrir(UiSiNo *d, UiComun *u, const char *msg, const char *txt_si, const char *txt_no, bool cancelable);
+void ui_aviso_abrir(UiSiNo *d, UiComun *u, const char *msg);  /* ui_sino_paso da SINO_SI al cerrarlo */
 void ui_sino_cerrar(UiSiNo *d);
 int ui_sino_paso(UiSiNo *d, uint32_t input, uint32_t flanco, int mx, int my);
 void ui_sino_dibujar(UiSiNo *d, UiComun *u, Superficie *dst);
 
 /* ---- UiMenu ---- */
-void ui_menu_abrir(UiMenu *mn, UiComun *u, int mx, int my, bool puede_guardar, bool puede_cargar, bool puede_historial);
+/* agrega al panel 0 o 1; NULL si no entra. ui_menu_mostrar mide, ubica y abre: ancla 0 = (x, y) es la esquina de arriba a la izquierda,
+ * 1 = la de abajo a la derecha (TPM_RIGHTALIGN | TPM_BOTTOMALIGN) */
+UiMenuItem *ui_menu_agregar(UiMenu *mn, int panel, int accion, const char *txt);
+void ui_menu_separador(UiMenu *mn);
+void ui_menu_mostrar(UiMenu *mn, UiComun *u, int x, int y, int ancla);
 void ui_menu_cerrar(UiMenu *mn);
-int ui_menu_paso(UiMenu *mn, uint32_t input, uint32_t flanco, int mx, int my);
+int ui_menu_paso(UiMenu *mn, uint32_t input, uint32_t flanco, char letra, int mx, int my);
 void ui_menu_dibujar(UiMenu *mn, UiComun *u, Superficie *dst);
 
 /* ---- UiPausa ---- */

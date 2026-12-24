@@ -173,6 +173,7 @@ void pant_historial_abrir(PantHistorial *ph, UiComun *u, const Historial *h) {
     ph->cache_hover_bloque = -2;
     ph->btn_cerrar = (UiBoton){ 0x2dc, 0x244, 0x33, 0x12, 0, true, false };
     ph->foco_cerrar = ph->ult_mx = ph->ult_my = -1;
+    ph->rueda_cierra = true;
     ph->se_sys = u ? u->se_sys : NULL;
     ph->se_u = u ? u->se_u : NULL;
     if (u && u->hd[0]) {
@@ -200,7 +201,7 @@ int pant_historial_paso(PantHistorial *ph, uint32_t input, uint32_t flanco, int 
     int mtop = max_top_de(ph);
 
     /* 0x41f8e0: rueda abajo estando ya en el fondo cierra el historial */
-    if (rueda < 0 && ph->top >= mtop) return PH_CERRAR;
+    if (rueda < 0 && ph->top >= mtop && ph->rueda_cierra) return PH_CERRAR;
     if (rueda != 0) {
         ph->top -= rueda;
         acotar_top(ph);
