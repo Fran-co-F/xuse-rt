@@ -181,7 +181,7 @@ void gancho_cuadro(void) {
         return;
     }
     if (C->clic) {
-        uint32_t v = C->cuadro % C->clic == 0 ? C->tecla : 0, antes = U32(0x52056c);
+        uint32_t v = C->cuadro % C->clic == 0 ? C->tecla : 0, antes = C->previa; C->previa = v;      /* 0x52056c no sirve: el juego ya la piso con el teclado de verdad */
         U32(0x520574) = U32(0x520570) = v & ~antes; U32(0x520578) = antes & ~v; U32(0x52056c) = v;      /* 0x4adc40: con repeticion (aca sin), flanco, soltada, apretada */
         U32(0x51fe5c) = C->x; U32(0x51fe60) = C->y; U8(0x51e7a4) = 0;                    /* cursor lejos de los botones */
     }

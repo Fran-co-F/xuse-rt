@@ -1,5 +1,6 @@
 /* prueba_paginas.c - lo que encontraron las trazas del guion entero (tools/comparar/barrido.py): prueba_paginas CDFiles
- * Una pagina larga con un enlace se rehace entera al volver de el, y despues de la ultima instruccion de una escena sigue la primera (0x4baa10). Solo imprime numeros. */
+ * Una pagina larga con un enlace se rehace entera al volver de el, despues de la ultima instruccion de una escena sigue la primera (0x4baa10), y un texto
+ * con un enlace activo apaga skip y automatico (0x46d200) y frena a Ctrl (0x475d50). Solo imprime numeros. */
 #include "../src/ops.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,6 +45,22 @@ int main(int argc, char **argv) {
     }
     VER(seguidos == 1 && vueltas == 1); VER(antes > 32 && mayor < MAX_PAG); VER(!m.paginas_mal);
     printf("pagina de %u instrucciones con un enlace: se rehace entera al volver\n", antes);
+    /* 13:7455 es un enlace y 13:7456 su texto, en una ventana de un texto por pagina */
+    for (int k = 0; k < 4; k++) {                        /* activo o no, y con las opciones de elecciones prendidas o no */
+        bool vivo = k & 1, corta = k & 2; m.skip = m.autom = false; m.input = m.flanco = 0; m.cfg.skip_no_leido = true; m.cfg.sel_corta_skip = m.cfg.sel_corta_auto = corta;
+        VER(motor_empezar(&m, 13)); texto_cursor_limpiar(&m); m.vars_local[7] = vivo; VER(saltar(&m, 13, 7455 * 12)); poner_op(&m, m.guion); m.skip = true;
+        VER(tareas_cuadro(&m) == R_CUADRO && m.pc == 7456); VER(m.enl_vivo == vivo && m.skip == !(vivo && corta));
+        m.skip = false; m.input = E_CTRL; for (int i = 0; i < 10; i++) VER(tareas_cuadro(&m) == R_CUADRO);
+        VER((m.pc == 7456) == (vivo && corta)); if (m.pc != 7456) continue;
+        m.input = m.flanco = E_CTRL | E_CLIC; VER(tareas_cuadro(&m) == R_CUADRO); m.input = m.flanco = 0; VER(m.pc != 7456);
+    }
+    /* en la pagina larga el enlace es del primer texto: Ctrl frena en su 0x52 y, pasado con un clic, los otros quince textos de la misma pagina no lo frenan */
+    VER(motor_empezar(&m, 8)); texto_cursor_limpiar(&m); m.vars_local[7] = 1; VER(saltar(&m, 8, 3014 * 12)); poner_op(&m, m.guion); m.skip = true; m.cfg.sel_corta_skip = true;
+    m.input = E_CTRL; for (int i = 0; i < 400; i++) VER(tareas_cuadro(&m) == R_CUADRO);
+    VER(!m.skip && m.pc == 3020 && m.enl_vivo); m.input = m.flanco = E_CLIC; VER(tareas_cuadro(&m) == R_CUADRO); m.input = E_CTRL; m.flanco = 0;
+    for (int i = 0; i < 400 && m.pc < 3064; i++) VER(tareas_cuadro(&m) == R_CUADRO);
+    VER(m.pc >= 3064);
+    printf("un enlace activo apaga el skip y frena a Ctrl, solo si es del ultimo texto\n"); m.input = 0;
     int esc = -1; uint32_t n = 0;                        /* la unica escena que no termina en un salto ni en el titulo */
     for (int e = 0; e < 172; e++) if (escena_cargar(&m, e) && m.esc.n_instr && m.esc.codigo[m.esc.n_instr - 1].op == 0x94) { esc = e; n = m.esc.n_instr; }
     VER(esc >= 0 && saltar(&m, (uint32_t)esc, (n - 1) * 12)); siguiente_op(&m, m.guion); VER(m.pc == 0 && m.est.offset == 0);

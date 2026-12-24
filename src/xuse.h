@@ -198,6 +198,7 @@ struct Motor {
     uint8_t texto_espera;                /* 0x4a1940 (+0x444): 0 nada, 1 escribiendo, 2 brn (0x52), 3 pagina (0x53/modo 0) */
     uint32_t espera_ms;                  /* 0x51ed74: contador de op 0x66 */
     uint32_t auto_ms;                    /* +0x1a0 de 0x4a53f0: lo que falta para que auto avance solo en 0x68 */
+    uint32_t enl_texto; bool enl_vivo;   /* enlaces hasta el ultimo texto mostrado, y si ese texto trajo uno activo (0x48f7e0) */
     uint32_t paginas_mal;                /* para las pruebas: veces que pagina_rehacer no cerro */
     bool texto_ya;                       /* la pagina se esta rehaciendo: el texto sale entero, sin escribirse */
     Tarea *tareas, *guion, *trans, *t_capas;       /* 0x51e794, tarea del guion, 0x51dd18 */

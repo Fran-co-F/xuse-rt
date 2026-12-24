@@ -279,6 +279,7 @@ static int comparar(const char *ruta) {
         if (esta || (hd && pantalla_hace_falta(&pant, m))) pantalla_componer(&pant, m);
         if (esta) { comparar_foto(m); hay_foto = leer_foto(z); }
     }
+    if (en_op && comparo && difiere) mal[op]++;          /* la traza termina en medio de una op que ya difiere: por ejemplo, una espera en la que el original se quedo */
     if (z) gzclose(z);
     if (hd) pantalla_cerrar(&pant);
     motor_cerrar(m); free(m); return r != R_CUADRO;

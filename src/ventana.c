@@ -12,6 +12,7 @@
 #include "ventana.h"
 #include "escala.h"
 #include "imagen.h"
+#include "ops.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -520,26 +521,6 @@ static void wait_paso(Ventana *v, const Motor *m) {
             v->wait_ms = t;
         }
     }
-}
-
-/* 0x492bb0 case 0xb + 0x48e5b9: comprueba si el hipervinculo esta activo (variable != 0 y destino no en sub_pila) */
-static bool enlace_activo(const Motor *m, const Hipervinculo *h) {
-    if (!m || !h) return true;
-    int32_t val = 0;
-    if (h->var_id & 0x8000u) {
-        uint32_t idx = h->var_id & 0x7fffu;
-        if (idx < N_VAR_LOCAL) val = m->vars_local[idx];
-    } else {
-        uint32_t idx = h->var_id & 0x7fffu;
-        if (idx < N_VAR_GLOBAL) val = m->vars_global[idx];
-    }
-    if (val == 0) return false;
-    /* 0x464870: si el destino ya esta en la pila de subescenas, inactivo */
-    for (uint32_t i = 0; i < m->sub_prof && m->sub_pila; i++) {
-        if ((uint32_t)m->sub_pila[i].escena == h->escena && m->sub_pila[i].offset == h->offset)
-            return false;
-    }
-    return true;
 }
 
 /* ---- sincronizacion de barras de texto (BlogStackBar, ChapterBar) ---- */
