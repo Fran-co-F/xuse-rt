@@ -77,4 +77,4 @@ F8 pasa al siguiente y Mayús+F8 al anterior (el original no usa ninguna tecla d
 
 - `make test` y `make asan` corren `tools/prueba_mineria.c`: texto, registro, búsqueda, JSON, WebSocket, PNG y WAV; con `JUEGO`, además, todos los textos del guion.
 - `make probar_mineria JUEGO=...`: `tools/probar_texthooker.py` (un cliente contra `xuse-rt` sin ventana; compara el texto con el de los `.cd`, leído por su cuenta, y solo imprime cantidades y sumas) y
-  `xuse-rt --probar-filtros ANCHOxALTO` (driver `offscreen` de SDL: tamaño, bordes, diferencia con la lineal y milisegundos).
+  `xuse-rt --probar-filtros ANCHOxALTO` (driver `offscreen` de SDL: tamaño, bordes, diferencia con la lineal, F8 y milisegundos; con el binario de `build/asan` hay que darle `--shaders`).

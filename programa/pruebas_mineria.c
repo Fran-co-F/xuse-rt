@@ -1,5 +1,6 @@
 /* pruebas_mineria.c - ver pruebas_mineria.h */
 #include "pruebas_mineria.h"
+#include "ajustes.h"
 #include "ampliar.h"
 #include "mineria.h"
 #include "texthooker.h"
@@ -79,5 +80,16 @@ int probar_filtros(Programa *p) {
         SDL_Surface *s = leer(p); bool ok = s && s->w == 1000 && s->h == 750; long negros = 0; for (int y = 0; ok && y < s->h; y++) for (int x = 0; x < s->w; x++) negros += !(punto(s, x, y) & 0xf0f0f0);
         mal += !ok || negros > 100; printf("cambio de tamano, filtro %d: %dx%d, negros %ld\n", i, s ? s->w : 0, s ? s->h : 0, negros); SDL_DestroySurface(s); SDL_SetWindowSize(p->ven, ow, oh); SDL_SyncWindow(p->ven); while (SDL_PollEvent(&e)) { }
     }
+    /* F8 y Mayus+F8 dan la vuelta entera, y xuse-rt.ini guarda cada uno sin perder lo demas */
+    static const char DE_PRUEBA[] = "# nota\ntexthooker=0\n"; char ini[600], v[96], datos[sizeof p->datos]; int vuelta = 0;
+    memcpy(datos, p->datos, sizeof datos); snprintf(p->datos, sizeof p->datos, "%.480sprueba_f8/", datos); SDL_CreateDirectory(p->datos);     /* nunca el xuse-rt.ini de quien juega */
+    ruta_de(p, ini, "xuse-rt.ini"); SDL_SaveFile(ini, DE_PRUEBA, sizeof DE_PRUEBA - 1); ampliar_elegir(0);
+    for (int k = 0; k < 2 * n; k++) {
+        SDL_Event e; SDL_zero(e); e.type = SDL_EVENT_KEY_DOWN; e.key.key = SDLK_F8; e.key.mod = k < n ? SDL_KMOD_NONE : SDL_KMOD_LSHIFT; e.key.down = true; SDL_PushEvent(&e); eventos(p);
+        int va = k < n ? (k + 1) % n : (2 * n - k - 1) % n; char nom[100]; snprintf(nom, sizeof nom, "%s", ampliar_nombre(va)); ajuste(ini, "filtro", v, sizeof v);
+        vuelta += !strcmp(nom, ampliar_nombre(-1)) && !strcmp(nom, v) && p->cartel_ms && strstr(p->cartel, "Filtro: ");
+    }
+    size_t t = 0; char *q = SDL_LoadFile(ini, &t); bool queda = q && strstr(q, "# nota\n") && ajuste_entero(ini, "texthooker", 0, 65535, 5) == 0; SDL_free(q); SDL_RemovePath(ini); SDL_RemovePath(p->datos); memcpy(p->datos, datos, sizeof datos); mal += vuelta != 2 * n || !queda;
+    printf("F8: %d de %d cambios guardados, el resto del ini %s\n", vuelta, 2 * n, queda ? "igual" : "MAL");
     printf("filtros: %d mal\n", mal); return mal != 0;
 }
