@@ -3,6 +3,7 @@
 #include "../src/pant_guardar.h"
 #include "../src/pant_historial.h"
 #include "../src/pant_opciones.h"
+#include "../src/pant_titulo.h"
 #include "../src/pant_ui.h"
 #include "../src/pantalla.h"
 #include "../src/partida.h"
@@ -778,6 +779,51 @@ static void probar_historial(const char *hd, const char *fuente) {
     soltar_motor_ui(m, &pant);
 }
 
+/* ---- Fase 6: pantalla de titulo (Title.004, op 0x96, Extra deshabilitada, Empezar/Cargar/Opciones/Salir) ---- */
+static bool titulo_llamado;
+static void cb_titulo_marcar(void *u) { (void)u; titulo_llamado = true; }
+
+static void probar_titulo(const char *hd, const char *fuente) {
+    /* 1) op 0x96 invoca pantalla_titulo y detiene el guion con R_SALIR */
+    Instr ins[1] = { { 0x96, 0, 0, 1 } };
+    Pantalla pant = { 0 };
+    Motor *m = armar_motor_ui(&pant, hd, fuente, ins, 1, NULL, 0, NULL, 0, NULL, 0);
+    titulo_llamado = false;
+    m->sal.pantalla_titulo = cb_titulo_marcar;
+    VER(tareas_cuadro(m) == R_SALIR && titulo_llamado);
+
+    UiComun ui = { 0 };
+    VER(ui_comun_abrir(&ui, hd, pant.ven.fuente));
+    Superficie s1 = { 0 }, s2 = { 0 };
+    VER(sup_crear(&s1, PANT_W, PANT_H, false) && sup_crear(&s2, PANT_W, PANT_H, false));
+
+    /* 2) Abrir pantalla de titulo y comprobar dibujo + hover + botones */
+    PantTitulo pt = { 0 };
+    pant_titulo_abrir(&pt, &ui);
+    VER(pt.activo && !pt.btn[2].habilitado && pt.btn[2].st == 3);
+    if (hd) VER(pt.graf_ok);
+    pant_titulo_dibujar(&pt, &ui, &s1);
+
+    /* Hover sobre Empezar (650, 235) cambia pixeles */
+    VER(pant_titulo_paso(&pt, 0, 0, 650, 235) == PT_SIGUE && pt.btn[0].st == 1);
+    pant_titulo_dibujar(&pt, &ui, &s2);
+    VER(memcmp(s1.px, s2.px, (size_t)PANT_W * PANT_H * 4) != 0);
+
+    /* Clic en Empezar (650, 235), Cargar (650, 265), Opciones (650, 348), Salir (650, 382) */
+    VER(pant_titulo_paso(&pt, E_CLIC, E_CLIC, 650, 235) == PT_EMPEZAR);
+    VER(pant_titulo_paso(&pt, E_CLIC, E_CLIC, 650, 265) == PT_CARGAR);
+    VER(pant_titulo_paso(&pt, E_CLIC, E_CLIC, 650, 348) == PT_OPCIONES);
+    VER(pant_titulo_paso(&pt, E_CLIC, E_CLIC, 650, 382) == PT_SALIR);
+
+    /* Clic en Extra (650, 315): deshabilitada, no hace nada y mantiene st==3 */
+    VER(pant_titulo_paso(&pt, E_CLIC, E_CLIC, 650, 315) == PT_SIGUE && pt.btn[2].st == 3);
+
+    sup_soltar(&s1); sup_soltar(&s2);
+    pant_titulo_cerrar(&pt);
+    ui_comun_cerrar(&ui);
+    soltar_motor_ui(m, &pant);
+}
+
 int main(int argc, char **argv) {
     const char *hd = (argc > 1 && argv[1][0]) ? argv[1] : NULL;
     const char *fuente = (argc > 2 && argv[2][0]) ? argv[2] : NULL;
@@ -789,7 +835,8 @@ int main(int argc, char **argv) {
     probar_guardar(hd, fuente);
     probar_opciones(hd, fuente);
     probar_historial(hd, fuente);
-    printf("prueba_ui OK (seleccion 0x62, hipervinculo 0x46->0x47, si/no, pausa, barras, guardar/cargar, opciones e historial; hd=%s)\n",
+    probar_titulo(hd, fuente);
+    printf("prueba_ui OK (seleccion 0x62, hipervinculo 0x46->0x47, si/no, pausa, barras, guardar/cargar, opciones, historial y titulo; hd=%s)\n",
            hd ? "real" : "memoria");
     return 0;
 }

@@ -9,6 +9,7 @@
 #include "../src/pant_guardar.h"
 #include "../src/pant_historial.h"
 #include "../src/pant_opciones.h"
+#include "../src/pant_titulo.h"
 #include "../src/pant_ui.h"
 #include "../src/pantalla.h"
 #include "../src/partida.h"
@@ -31,7 +32,8 @@ typedef struct {
     uint32_t auto_falta, texto_bytes; bool auto_armado;
     long elegidas;
     Bloque foto, paso; int foto_esc; uint32_t foto_pc, foto_suma; bool con_suma;           /* la ultima pagina que empezo */
-    UiComun ui; UiPausa pausa; PantGuardar p_guardar; PantOpciones p_opciones; PantHistorial p_hist;
+    UiComun ui; UiPausa pausa; PantGuardar p_guardar; PantOpciones p_opciones; PantHistorial p_hist; PantTitulo p_titulo;
+    bool en_titulo, volver_titulo;
     Historial hist;
     void (*cb_texto_ev)(void *u, int ev);
     OpcionesJuego opc;
@@ -77,7 +79,7 @@ static bool s_listo(void *u) {
 /* ---------- pantallas externas ---------- */
 static void s_creditos(void *u, int32_t t) { (void)u; (void)t; }  /* PENDIENTE: 0x453e20; mientras tanto terminan enseguida */
 static void s_extra(void *u, uint8_t m) { (void)u; (void)m; }     /* PENDIENTE: 0x450720 */
-static void s_titulo(void *u) { (void)u; }                        /* PENDIENTE: 0x459320; mientras tanto la partida termina ahi */
+static void s_titulo(void *u) { ((Programa *)u)->volver_titulo = true; } /* 0x459320 (op 0x96) */
 static void s_video(void *u, uint16_t id, bool cortable) {        /* 0x408ed0 */
     Programa *p = u; char r[600]; snprintf(r, sizeof r, "%s/mv%04u.bin", p->hd, id); video_cerrar(&p->vid);
     if (!video_abrir(&p->vid, r, !p->prueba)) { aviso("video %u: no se pudo abrir", id); return; }
@@ -200,6 +202,39 @@ static void cerrar_modales(Programa *p) {
     pant_historial_cerrar(&p->p_hist);
     ui_pausa_salir(&p->pausa, &p->pant.ven);
 }
+static void reiniciar_motor(Motor *m) {
+    for (Tarea *t = m->tareas; t; t = t->sig) if (t != m->guion && t != m->t_capas) tarea_matar(t);
+    for (Tarea **t = &m->tareas; *t;) { Tarea *q = *t; if (q->banderas & T_VIVA) { t = &q->sig; continue; } *t = q->sig; free(q->datos); free(q); }
+    memset(&m->est, 0, sizeof m->est);
+    m->est.escena = -1; m->est.fuente_tam = 100; m->est.fuente_color1 = 0xffffffu;
+    m->est.texto.win_x = 67; m->est.texto.win_y = 50;
+    for (int i = 0; i < N_CAPAS; i++) m->est.capas[i].preset = -1;
+    memset(m->vars_local, 0, sizeof m->vars_local);
+    m->cap_id = -1; m->cap_etiq = m->cap_offset = ~0u; m->cap_nombre[0] = 0;
+    m->sub_prof = m->sub_tot = 0; m->sub_espera_ms = 0; m->espera_ms = 0; m->auto_ms = 0;
+    m->texto_ya = false; m->texto_espera = 0; m->skip = m->autom = m->cierre_blanco = m->trans_saltada = false;
+    m->cierre = m->trans = m->golpe = m->sacudida = m->destello = NULL; m->modo_juego = 0;
+}
+static void entrar_titulo(Programa *p) {
+    cerrar_modales(p);
+    video_cerrar(&p->vid); p->en_video = false;
+    historial_limpiar(&p->hist);
+    p->foto_esc = -1; p->volver_titulo = false; p->en_titulo = true;
+    for (int k = 0; k < N_CANALES; k++) mezcla_callar(&p->z, k, 0, 0);
+    mezcla_sonar(&p->z, CANAL_BGM, TITULO_BGM, 0, true);         /* 0x459320 */
+    pant_titulo_abrir(&p->p_titulo, &p->ui);
+    pant_titulo_dibujar(&p->p_titulo, &p->ui, &p->pant.cuadro);
+}
+static bool empezar_desde_titulo(Programa *p) {
+    mezcla_callar(&p->z, CANAL_BGM, 0, 300);
+    pant_titulo_cerrar(&p->p_titulo);
+    p->en_titulo = false; p->volver_titulo = false; p->foto_esc = -1;
+    historial_limpiar(&p->hist);
+    reiniciar_motor(&p->m);
+    if (!motor_empezar(&p->m, 0)) return false;
+    ventana_reiniciar(&p->pant.ven, &p->m);
+    return true;
+}
 static bool cargar(Programa *p, const char *nombre) { char r[600]; ruta_de(p, r, nombre); return bloque_leer(&p->paso, r) && poner(p, &p->paso); }
 static uint32_t suma(const Superficie *s) { uint32_t h = 2166136261u; for (int i = 0; i < s->w * s->h; i++) h = (h ^ (s->px[i] & 0xffffff)) * 16777619u; return h; }
 /* solo para la prueba: copia de todo lo que una partida tiene que devolver, sin pasar por la tabla de campos de partida.c */
@@ -296,6 +331,59 @@ static int cuadro(Programa *p, uint32_t dt) {
         if (!video_paso(&p->vid, dt) || (p->video_cortable && p->flanco & E_CORTA)) { video_cerrar(&p->vid); p->en_video = false; m->flanco = 0; } else return R_CUADRO;
     }
     ui_comun_sincronizar(&p->ui, &p->pant.ven);
+    /* Pantalla de titulo (0x459320): admite Cargar y Opciones superpuestos */
+    if (p->en_titulo) {
+        if (p->pausa.pausado) {
+            if (p->pausa.pantalla == PANT_OPCIONES) {
+                int acc = pant_opciones_paso(&p->p_opciones, p->input, p->flanco, (int)p->mx, (int)p->my);
+                if (acc == PO_CAMBIO) { p->opc = p->p_opciones.actual; opciones_aplicar(&p->opc, &p->m, &p->pant.ven, &p->z); }
+                else if (acc == PO_ACEPTAR) { p->opc = p->p_opciones.actual; opciones_aplicar(&p->opc, &p->m, &p->pant.ven, &p->z); if (!p->prueba) guardar_sistema(p); cerrar_modales(p); }
+                else if (acc == PO_CANCELAR) { p->opc = p->p_opciones.actual; opciones_aplicar(&p->opc, &p->m, &p->pant.ven, &p->z); cerrar_modales(p); }
+            } else if (p->pausa.pantalla == PANT_CARGAR) {
+                int ranura = -1;
+                int acc = pant_guardar_paso(&p->p_guardar, &p->ui, p->input, p->flanco, p->rueda, (int)p->mx, (int)p->my, &ranura);
+                if (acc == PG_CERRAR) cerrar_modales(p);
+                else if (acc == PG_CARGAR && ranura >= 0) {
+                    if (cargar_ranura(p, ranura)) {
+                        pant_guardar_cerrar(&p->p_guardar);
+                        pant_titulo_cerrar(&p->p_titulo);
+                        p->en_titulo = false;
+                        mezcla_paso(&p->z, dt); m->dt = 0; pantalla_componer(&p->pant, m);
+                        return R_CUADRO;
+                    } else { cartel(p, "Partida danada"); pant_guardar_refrescar(&p->p_guardar, &p->ui, ranura, false); }
+                } else if (acc == PG_BORRAR && ranura >= 0) {
+                    char r[600]; pant_guardar_ruta(p->datos, ranura, r, sizeof r); remove(r);
+                    pant_guardar_refrescar(&p->p_guardar, &p->ui, ranura, false);
+                }
+            }
+            mezcla_paso(&p->z, dt);
+            if (p->pausa.pausado) componer_modal(p);
+            else pant_titulo_dibujar(&p->p_titulo, &p->ui, &p->pant.cuadro);
+            return R_CUADRO;
+        }
+        int act = pant_titulo_paso(&p->p_titulo, p->input, p->flanco, (int)p->mx, (int)p->my);
+        if (act == PT_EMPEZAR) {
+            if (!empezar_desde_titulo(p)) return R_ERROR;
+            mezcla_paso(&p->z, dt); pantalla_componer(&p->pant, m);
+            return R_CUADRO;
+        }
+        if (act == PT_CARGAR) {
+            pant_titulo_dibujar(&p->p_titulo, &p->ui, &p->pant.cuadro);
+            abrir_guardar(p, false);
+            mezcla_paso(&p->z, dt); componer_modal(p);
+            return R_CUADRO;
+        }
+        if (act == PT_OPCIONES) {
+            pant_titulo_dibujar(&p->p_titulo, &p->ui, &p->pant.cuadro);
+            abrir_opciones(p);
+            mezcla_paso(&p->z, dt); componer_modal(p);
+            return R_CUADRO;
+        }
+        if (act == PT_SALIR) return R_SALIR;
+        mezcla_paso(&p->z, dt);
+        pant_titulo_dibujar(&p->p_titulo, &p->ui, &p->pant.cuadro);
+        return R_CUADRO;
+    }
     /* Si hay una pantalla modal o cartel si/no abierto, el guion queda detenido */
     if (p->pausa.pausado) {
         if (p->pausa.sino.activo) {
@@ -303,7 +391,8 @@ static int cuadro(Programa *p, uint32_t dt) {
             if (sr == SINO_SI) {
                 int acc = p->pausa.sino_accion;
                 ui_pausa_salir(&p->pausa, &p->pant.ven);
-                if (acc == MENU_SALIR || acc == MENU_TITULO) return R_SALIR;
+                if (acc == MENU_SALIR) return R_SALIR;
+                if (acc == MENU_TITULO) { entrar_titulo(p); mezcla_paso(&p->z, dt); return R_CUADRO; }
             } else if (sr == SINO_NO) {
                 ui_pausa_salir(&p->pausa, &p->pant.ven);
             }
@@ -488,7 +577,13 @@ static int cuadro(Programa *p, uint32_t dt) {
         }
     }
     sacar_foto(p); bool skip = m->skip, autom = m->autom;
-    int r = tareas_cuadro(m); if (r != R_CUADRO) return r;
+    int r = tareas_cuadro(m);
+    if (r == R_SALIR && p->volver_titulo && !p->prueba) {
+        entrar_titulo(p);
+        mezcla_paso(&p->z, dt);
+        return R_CUADRO;
+    }
+    if (r != R_CUADRO) return r;
     if (p->flanco & 0x20000) { m->skip = !skip; m->autom = false; }                   /* S y A tambien cortan: por eso se mira como estaban antes */
     if (p->flanco & 0x40000) { m->autom = !autom; m->skip = false; p->auto_armado = false; }
     mezcla_paso(&p->z, dt); if (!p->en_video) pantalla_componer(&p->pant, m);
@@ -580,13 +675,13 @@ static int probar(Programa *p, long n, uint32_t semilla) {
 
 static int fallo(const char *que, const char *detalle) { fprintf(stderr, "xuse-rt: %s %s\n", que, detalle); if (!P.prueba) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "xuse-rt", que, P.ven); return 1; }
 int main(int argc, char **argv) {
-    Programa *p = &P; const char *juego = getenv("JUEGO"), *fuente = getenv("XUSE_FUENTE"); bool seguir = false; long prueba = 0; int escena = 0; uint32_t semilla = 1;
+    Programa *p = &P; const char *juego = getenv("JUEGO"), *fuente = getenv("XUSE_FUENTE"); bool seguir = false, con_escena = false; long prueba = 0; int escena = 0; uint32_t semilla = 1;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--seguir")) seguir = true;
         else if (!strcmp(argv[i], "--fuente") && i + 1 < argc) fuente = argv[++i];
         else if (!strcmp(argv[i], "--datos") && i + 1 < argc) snprintf(p->datos, sizeof p->datos, "%s/", argv[++i]);
         else if (!strcmp(argv[i], "--prueba") && i + 1 < argc) { prueba = atol(argv[++i]); p->prueba = true; }
-        else if (!strcmp(argv[i], "--escena") && i + 1 < argc) escena = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--escena") && i + 1 < argc) { escena = atoi(argv[++i]); con_escena = true; }
         else if (!strcmp(argv[i], "--semilla") && i + 1 < argc) semilla = (uint32_t)atoi(argv[++i]);
         else if (argv[i][0] == '-') { fprintf(stderr, "uso: xuse-rt [--seguir] [--datos DIR] [--fuente msgothic.ttc] [--escena N] [--prueba N [--semilla N]] CARPETA\n"); return 2; }
         else juego = argv[i];
@@ -618,7 +713,8 @@ int main(int argc, char **argv) {
         sistema_leer_opciones(&p->paso, &p->opc);
     }
     opciones_aplicar(&p->opc, &p->m, &p->pant.ven, &p->z);
-    if (seguir && !cargar(p, "al_salir.xrt")) cartel(p, "No hay partida para seguir");
+    if (seguir) { if (!cargar(p, "al_salir.xrt")) cartel(p, "No hay partida para seguir"); }
+    else if (!prueba && !con_escena) entrar_titulo(p);
     if (!prueba) {
         SDL_AudioSpec e = { SDL_AUDIO_F32, 2, MEZCLA_HZ }; p->z.traba = trabar; p->z.u = p;
         if ((p->audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &e, pedir_audio, p))) SDL_ResumeAudioStreamDevice(p->audio); else aviso("sin sonido: %s", SDL_GetError());
@@ -636,10 +732,11 @@ int main(int argc, char **argv) {
             if (!p->audio) { static float b[4410 * 2]; mezcla_sacar(&p->z, b, dt * 441 / 10); }
         }
         if (c == R_ERROR) res = fallo("El guion se detuvo por un error. La partida de antes de salir quedo guardada.", "");
-        guardar(p, "al_salir.xrt");
+        if (!p->en_titulo) guardar(p, "al_salir.xrt");
+        else guardar_sistema(p);
     }
     if (p->audio) SDL_DestroyAudioStream(p->audio);
-    p->z.traba = NULL; pant_historial_cerrar(&p->p_hist); pant_opciones_cerrar(&p->p_opciones); pant_guardar_cerrar(&p->p_guardar); ui_pausa_cerrar(&p->pausa); ui_comun_cerrar(&p->ui); video_cerrar(&p->vid); mezcla_cerrar(&p->z); pantalla_cerrar(&p->pant); motor_cerrar(&p->m); bloque_soltar(&p->foto); bloque_soltar(&p->paso);
+    p->z.traba = NULL; pant_titulo_cerrar(&p->p_titulo); pant_historial_cerrar(&p->p_hist); pant_opciones_cerrar(&p->p_opciones); pant_guardar_cerrar(&p->p_guardar); ui_pausa_cerrar(&p->pausa); ui_comun_cerrar(&p->ui); video_cerrar(&p->vid); mezcla_cerrar(&p->z); pantalla_cerrar(&p->pant); motor_cerrar(&p->m); bloque_soltar(&p->foto); bloque_soltar(&p->paso);
     if (p->tex_vid) SDL_DestroyTexture(p->tex_vid);
     SDL_DestroyTexture(p->tex); SDL_DestroyRenderer(p->ren); SDL_DestroyWindow(p->ven); SDL_Quit(); return res;
 }
