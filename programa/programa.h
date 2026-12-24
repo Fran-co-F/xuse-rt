@@ -29,7 +29,7 @@ typedef struct {
     char juego[400], hd[420], datos[500];
     bool en_video, video_cortable, video_visto;
     uint32_t input, flanco; int rueda; float mx, my;             /* raton en coordenadas de 800x600 */
-    uint32_t auto_falta, texto_bytes; bool auto_armado;
+    uint32_t texto_bytes;
     long elegidas;
     Bloque foto, paso; int foto_esc; uint32_t foto_pc, foto_suma; bool con_suma;           /* la ultima pagina que empezo */
     UiComun ui; ExeDatos exe; UiPausa pausa; UiFundido fundido; PantGuardar p_guardar; PantOpciones p_opciones; PantHistorial p_hist; PantTitulo p_titulo; PantLogo p_logo; PantEntrada p_entrada; PantExtra p_extra; PantCreditos p_creditos; PantCapitulos p_cap;

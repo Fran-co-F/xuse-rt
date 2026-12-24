@@ -20,6 +20,8 @@ bool en_espera_guion(const Motor *m) { return m->texto_espera == 2 || m->texto_e
 bool tomar_momento(Programa *p, Bloque *b) {
     if (p->gc >= GC_LIMPIA && p->gc <= GC_INSTALA) return false;                              /* las capas ya se vaciaron (cerrar la ventana a mitad de una carga) */
     Motor *m = &p->m; const Instr *i = op_actual(m); if (!en_espera_guion(m) || m->trans || m->modo_juego == 1 || !i) return false;
+    /* una 0x68 o 0x69 con el texto todavia a la vista: al cargar no hay quien lo escriba otra vez (0x46e6f0 tampoco). Mejor el principio de la pagina */
+    if ((i->op == 0x68 || i->op == 0x69) && p->pant.ven.visible) return false;
     m->est.offset = m->pc * 12u; m->est.linea = i->linea;
     return partida_tomar(m, &p->z, b);
 }
@@ -51,7 +53,7 @@ static bool instalar(Programa *p, const Bloque *b) {
     p->en_titulo = false; p->volver_titulo = false; p->inicio = INI_NADA;
     if (!p->cap_mantener_hist) partida_leer_caphist(b, &p->caphist);
     p->cap_mantener_hist = false;
-    p->pant.capturar = false; p->pant.pasos = 0; p->auto_armado = false; p->texto_bytes = 0;
+    p->pant.capturar = false; p->pant.pasos = 0; p->texto_bytes = 0;
     foto_olvidar(p); if (partida_toca(&p->m)) sacar_foto(p); else copiar(&p->foto, b);  /* hasta la proxima pagina, F5 guarda por lo menos esto */
     ventana_reiniciar(&p->pant.ven, &p->m);
     return true;

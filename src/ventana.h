@@ -61,6 +61,7 @@ typedef struct {
     uint8_t texto_raw[512];
     size_t texto_len;
     TextoCampo campo;
+    TextoCampo sombra;   /* el mismo texto en negro, un pixel corrido (0x47a700) */
     int color_st;                    /* 0 = blanco (0xffffff), 1 = resaltado (0x80ffff) */
     int btn_st;                      /* 0 normal, 1 hover, 2 pulsado, 3 deshabilitado */
     bool blink_off;                  /* +0x64: parpadeo tras elegir */
@@ -100,6 +101,7 @@ typedef struct {
 
     /* Estado de ventana de dialogo (TextWindow + AdvText) */
     bool visible;                    /* ventanas visibles (ventanas_ocultar / 0x40 / 0x52 / 0x53) */
+    bool barras_solas;   /* 0x470200 (op 0x62): se fue la ventana de texto pero las barras siguen */
     bool texto_creado;               /* tarea AdvText viva (para emular tarea->nueva en primer cuadro) */
     bool texto_nuevo;                /* AdvText se creo en este cuadro: salta primer paso de revelado */
     bool texto_dibujo_listo;         /* 0x485f10 -> tarea_enlazar(0): no dibuja en el cuadro de creacion */

@@ -172,7 +172,10 @@ Mezclador en `src/mezcla.c`, sin SDL (`tools/prueba_mezcla.c`):
   BGM y SE 0x99, voz 0xff; la voz de CG usa la opción de la voz (`0x47f8b0`). Los bits 0–2 de `0x51ed20` prendidos quieren decir que ese canal suena.
 - Fundido (`0x47fce0`, `0x480f50`): `desde + ((t << 8) / ms · (hasta - desde) >> 8)`, siempre desde el nivel que tiene. Al llegar a 0 para el sonido.
 - Tocar algo que ya suena no lo reinicia: solo sube el nivel. Si cambia "repetir" empieza de nuevo, pero conserva la repetición que tenía (`0x47ffd9`).
-- Espera del modo auto (`0x4770bc`): `bytes de texto / 2 · 0x51ed68 (50) + 0x51ed3c (2500)` ms, y además que calle la voz (`0x40aae0`).
+- Espera del modo auto (`0x4770bc`): `bytes / 2 · 0x51ed68 (50) + 0x51ed3c (2500)` ms, y además que calle la voz (`0x40aae0`). Los bytes son solo los de la última línea
+  de la página (el bucle arranca en el índice `+0x34`). Al prenderlo (`0x4a45b0`) son los 2500 solos. Con salto o auto prendido, el clic los corta y no pasa la página (`0x4a5230`).
+- Guardar, cargar e historial por tecla solo se atienden mientras un texto espera (máscara `0x4a5370(0x1ff)`, `0x476780` y `0x476d20`); en `0x62`, `0x68` y `0x69` no (`0x183`).
+- Elección (`0x62`): la ventana se esconde y las barras quedan (`0x470200`). PENDIENTE: durante la elección no se atienden `O`, el menú del botón derecho ni los botones de la barra.
 
 Comprobado: los 23 BGM, 3.591 s, iguales muestra por muestra al Ogg con el bucle empalmado. **No** se comparó con el sonido grabado del original.
 

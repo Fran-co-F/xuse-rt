@@ -57,6 +57,11 @@ todos los extras, `var N V` pone una variable del guion, `al_titulo` vuelve al t
   bucles de la partida (el original los reanuda por `0x47f220`, que el gancho no espía). Al empezar con `escena 4`, el primer `tocar` sale un cuadro antes en el original (2 y 3): sin averiguar;
 - el original para la voz de esa pantalla por fuera de las funciones que espía el gancho.
 
+- `b_auto2`: la letra del cartel de la escena 4 (arriba) en todas las fotos, y las fotos con una línea a medio escribir, por el cuadro de diferencia al empezar la escena.
+  Espera a que termine la voz antes de prender el automático: la voz del original corre con el reloj real.
+
+`tools/cobertura.py` mide otra cosa: qué parte del guion corre sin errores en el programa entero, sin comparar con el original.
+
 Todavía sin igualar (PENDIENTE):
 
 - última foto de `g_cargar`: al empezar de cero desde el juego, el icono de espera sigue en el original con la vuelta que traía y el nuestro arranca de nuevo;

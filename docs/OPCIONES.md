@@ -96,7 +96,7 @@ Al llegar a un texto nuevo un clic corta el skip aunque `0x418` esté apagado: e
 | `0x41b` elegir dónde se guarda la voz de sistema | `0x51ed5c` | nada | que no se pueda tocar | **PENDIENTE** |
 
 `0x446` se habilita con `0x414`. El control de juego se busca al arrancar: si se prende la opción, vale desde la próxima vez.
-`0x41b` lo lee solo la pantalla que copia voces a los sonidos de Windows, que no está hecha: falta esa pantalla (y decidir qué hacer fuera de Windows).
+`0x41b` lo lee solo el botón que pone una voz como sonido de Windows (`programa/voces.c`), que hoy usa siempre `Documentos`: falta conectar la elección.
 
 ## El cuadro
 

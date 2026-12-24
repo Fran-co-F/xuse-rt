@@ -123,11 +123,10 @@ int op62_seleccion(Motor *m, Tarea *t) {                 /* 0x472d10 */
         tam += 4u + (size_t)l;
     }
     const uint8_t *datos = pool_leer(m, i->b, tam); if (!datos) return R_ERROR;
-    m->sal.ventana(m->sal.u, false);                     /* 0x470200 */
     if (m->cfg.sel_corta_skip) m->skip = false;          /* 0x51ed42 */
     if (m->cfg.sel_corta_auto) m->autom = false;         /* 0x51ed43 */
     m->trans_saltada = false;
-    m->sal.seleccion_abrir(m->sal.u, n, datos, tam);     /* 0x47a960 */
+    m->sal.seleccion_abrir(m->sal.u, n, datos, tam);     /* 0x47a960; tambien esconde la ventana de texto, no las barras (0x470200) */
     t->accion = op62_cuadro0;
     t->accion_sig = NULL;
     return R_CUADRO;                                     /* 0x472e39: 0 */
@@ -162,9 +161,7 @@ static int op68_esperar(Motor *m, Tarea *t) {            /* 0x4783a0 */
     if (m->sal.texto_evento) m->sal.texto_evento(m->sal.u, TX_EV_ESPERA_SOLO); /* 0x4a5850(0, 800+dx, 600+dy) */
     int32_t b = op_actual(m)->b;
     bool av = avanza(m);
-    if (m->autom && !av && (m->auto_ms || m->sal.suena(m->sal.u, CANAL_VOZ))) {        /* 0x477ef2: auto espera el tiempo y la voz */
-        m->auto_ms -= m->dt < m->auto_ms ? m->dt : m->auto_ms; return R_CUADRO;
-    }
+    if (auto_retiene(m)) return R_CUADRO;
     bool ctrl_suelto = b != 0 || (m->flanco & E_CTRL) || !(m->input & E_CTRL) || (m->input & E_AVANZA);
     if (ctrl_suelto && (av || m->skip || m->autom)) {
         siguiente_op(m, t);

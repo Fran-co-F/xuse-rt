@@ -73,7 +73,7 @@ static void g_correr(Programa *p) {
     pant_titulo_cerrar(&p->p_titulo); pant_extra_cerrar(&p->p_extra); for (int k = 0; k < N_CANALES; k++) mezcla_callar(&p->z, k, 0, 0);
     motor_empezar(m, 4); reiniciar_motor(m); escena_soltar(&m->esc); fondo_vacio(m); ventana_reiniciar(&p->pant.ven, m); historial_limpiar(&p->hist);
     m->esc.id = 4; m->est.escena = 4; m->esc.n_instr = n_cod; m->esc.tam_pool = (uint32_t)n_pool; m->esc.codigo = malloc(sizeof cod); m->esc.pool = malloc(sizeof pool); m->esc.tabla = calloc(1, sizeof(Destino));
-    memcpy(m->esc.codigo, cod, sizeof cod); memcpy(m->esc.pool, pool, sizeof pool); m->pc = 0; p->foto_esc = -1; p->foto.n = 0; p->texto_bytes = 0; p->auto_armado = false; free(m->leido.bits); memset(&m->leido, 0, sizeof m->leido); poner_op(m, m->guion); apretado = 0; fuerza(p, 3);        /* que no quede nada sonando de los botones */
+    memcpy(m->esc.codigo, cod, sizeof cod); memcpy(m->esc.pool, pool, sizeof pool); m->pc = 0; p->foto_esc = -1; p->foto.n = 0; p->texto_bytes = 0; m->auto_ms = 0; free(m->leido.bits); memset(&m->leido, 0, sizeof m->leido); poner_op(m, m->guion); apretado = 0; fuerza(p, 3);        /* que no quede nada sonando de los botones */
 }
 static void g_real(Programa *p, int esc) { escena_soltar(&p->m.esc); motor_empezar(&p->m, esc); reiniciar_motor(&p->m); fondo_vacio(&p->m); ventana_reiniciar(&p->pant.ven, &p->m); poner_op(&p->m, p->m.guion); apretado = 0; p->foto_esc = -1; p->foto.n = 0; }
 static void g_textos(Programa *p, int n, uint32_t col) { g_nuevo(); g_fondo(col); for (int i = 0; i < n; i++) g_texto(0, (uint32_t)i, "AAAABBBBCCCCDDDDEEEEFFFF"); op(0x53, 0, 0); g_correr(p); }

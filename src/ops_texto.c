@@ -122,8 +122,6 @@ static int esperar_escritura(Motor *m, Tarea *t) { /* 0x476f50 */
     m->sal.texto_completar(m->sal.u);
   if (!m->sal.texto_listo(m->sal.u))
     return R_CUADRO;
-  /* PENDIENTE: con autom, 0x4a53f0 arma la espera segun el largo del texto y la
-   * velocidad 0x51ed68/0x51ed3c */
   t->accion = t->accion_sig;
   t->accion_sig = NULL;
   return R_CUADRO;
@@ -176,12 +174,22 @@ static int esperar_enlace_clic(Motor *m, Tarea *t) {
     if (!subescena_abrir(m, t, ind, extra)) return R_ERROR;
     t->accion = cuadro_y_sigue; t->accion_sig = limpiar_al_entrar; return R_SEGUIR;
 }
+bool auto_retiene(Motor *m) {                            /* 0x4a3fd0 y 0x477ef2: con auto se espera el tiempo y la voz */
+  m->auto_ms -= m->dt < m->auto_ms ? m->dt : m->auto_ms;
+  if (!m->autom || (!m->auto_ms && !m->sal.suena(m->sal.u, CANAL_VOZ))) return false;
+  return m->cfg.input_corta_auto || !avanza(m);
+}
 static int esperar_clic(Motor *m) { /* parte comun de 0x476780 y 0x476d20 */
   if (m->trans) {
     aviso("transicion activa mientras se espera al jugador: se corta");
     tarea_matar(m->trans);
   }
   /* PENDIENTE: 0x477d90 atiende menu, historial y guardar/cargar antes que el clic */
+  if (auto_retiene(m) && !corta(m) && !(m->flanco & (E_CLIC_DER | E_ESC)))
+    return 0;
+  /* 0x4a5230: con skip o auto, el clic solo los corta; no pasa la pagina */
+  if (m->skip && corta(m) && m->cfg.input_corta_skip) { m->skip = false; return 0; }
+  if (m->autom && ((corta(m) && m->cfg.input_corta_auto) || m->flanco & (E_CLIC_DER | E_ESC))) { m->autom = false; return 0; }
   if (!avanza(m) && !m->autom)
     return 0;
   if (!m->cfg.voz_sigue && m->sal.suena(m->sal.u, CANAL_VOZ))

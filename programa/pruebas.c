@@ -24,7 +24,15 @@ static bool pantalla_lista(const Programa *p) { return p->gc == GC_ABIERTA && p-
 static bool en_juego(const Programa *p) { return !p->gc && !p->pausa.pausado; }
 static bool espera_jugador(const Programa *p) { return en_espera_guion(&p->m) && !p->m.trans; }
 static uint32_t dado(uint32_t *s, uint32_t n) { *s = *s * 1103515245u + 12345u; return n ? (*s >> 16 & 0x7fff) % n : 0; }
+/* XUSE_COBERTURA=archivo: salta con Ctrl casi todo el tiempo, corta los videos y anota que instrucciones se ejecutaron (tools/cobertura.py) */
+static Bits cob;
+static void cobertura_escribir(const char *ruta) {
+    FILE *f = fopen(ruta, "wb"); if (!f || fwrite(cob.bits, 4, cob.n, f) != cob.n) fprintf(stderr, "no se pudo escribir la cobertura\n");
+    if (f) fclose(f);
+    free(cob.bits); cob = (Bits){ 0 };
+}
 int probar(Programa *p, long n, uint32_t semilla) {
+    const char *ruta_cob = getenv("XUSE_COBERTURA"); if (ruta_cob) { p->m.cobertura = &cob; poner_op(&p->m, p->m.guion); }
     long otro_momento = 0, vistas = 0, momentos = 0, mal_momento = 0, enlaces = 0, vueltas = 0, prof = 0, vistos = 0, cuadros_vid = 0; long distintos = 0, leidos = 0, cargas = 0, mal_carga = 0, con_pantalla = 0, mudos = 0, bloques = 0; long pausas = 0, mal_pausa = 0; int r = R_CUADRO; float a[MS_CUADRO * 45 * 2], pico = 0; uint64_t t0 = SDL_GetPerformanceCounter(); long i = 0;
     for (; i < n && r == R_CUADRO; i++) {
         eventos(p); Motor *m = &p->m; Ventana *v = &p->pant.ven; p->flanco = i % 8 == 4 && !p->en_video ? E_CLIC : 0; p->mx = p->my = -1; bool en_enlace = false;
@@ -36,7 +44,8 @@ int probar(Programa *p, long n, uint32_t semilla) {
             const TextoEnlace *e = &v->cuerpo.enlaces[dado(&semilla, (uint32_t)v->cuerpo.n_enlaces)]; int ox, oy; ventana_origen(v, &ox, &oy);
             if (e->caja_ok) { p->mx = (float)(ox + (e->rx0 + e->rx1) / 2); p->my = (float)(oy + (e->ry0 + e->ry1) / 2); en_enlace = true; }
         }
-        p->input = p->flanco; uint32_t antes_prof = m->sub_prof; bool antes_sel = v->sel.activa;
+        p->input = p->flanco; if (ruta_cob) { if (p->en_video) p->input = p->flanco = i % 8 == 4 ? E_CLIC : 0; else if (i % 64 < 48 && !v->sel.activa) { p->input |= E_CTRL; p->flanco = i % 64 ? 0 : E_CTRL; } }
+        uint32_t antes_prof = m->sub_prof; bool antes_sel = v->sel.activa;
         if ((long)m->sub_prof > prof) prof = m->sub_prof;
         bool antes_vid = p->en_video; long cv = p->vid.cuadros; r = cuadro(p, MS_CUADRO); mineria_paso(p); enlaces += en_enlace && m->sub_prof == antes_prof + 1; vueltas += m->sub_prof < antes_prof; p->elegidas += antes_sel && !v->sel.activa; if (antes_vid && !p->en_video) { vistos++; cuadros_vid += cv; }
         if (r != R_CUADRO) break;
@@ -90,7 +99,7 @@ int probar(Programa *p, long n, uint32_t semilla) {
             }
             for (int f = 0; f < 25 && p->fundido.activo; f++) { p->flanco = p->input = 0; cuadro(p, MS_CUADRO); }
             p->flanco = p->input = 0;
-            espejar(p, &e1);
+            espejar(p, &e1); if (viva) { memcpy(e0.est.mods, e1.est.mods, sizeof e0.est.mods); memcpy(e0.est.capas, e1.est.capas, sizeof e0.est.capas); e0.azar = e1.azar; }      /* los efectos de las capas siguen */
             uint32_t h1 = guardando ? suma_sin_icono(p) : suma(&p->pant.cuadro); bool igual_est = !memcmp(&e0, &e1, sizeof e0), igual_img = viva ? v->visible == vis && v->wait_visible == vis_e && m->pc == pc : h0 == h1;
             if (getenv("XUSE_DIF") && (!igual_est || !igual_img || p->pausa.pausado)) fprintf(stderr, "pausa modo %u en %d:%u: estado %d imagen %d pausado %d espera %d\n", modo, m->esc.id, m->pc, igual_est, igual_img, p->pausa.pausado, m->texto_espera);
             mal_pausa += p->pausa.pausado || p->fundido.activo || !igual_est || !igual_img;
@@ -116,6 +125,7 @@ int probar(Programa *p, long n, uint32_t semilla) {
             mal_carga += mal; bloque_soltar(&uno); bloque_soltar(&dos);
         }
     }
+    if (ruta_cob) cobertura_escribir(ruta_cob);
     double s = (double)(SDL_GetPerformanceCounter() - t0) / (double)SDL_GetPerformanceFrequency();
     printf("cuadros %ld en %.1f s (%.2f ms cada uno), termino con %d en %d:%u; textos %ld, pasos %llu\n", i, s, i ? s * 1000 / (double)i : 0, r, p->m.esc.id, p->m.pc, p->textos, (unsigned long long)p->m.pasos);
     printf("ventana: %ld leidas, %ld distintas; partidas: %ld (%ld con pantalla), %ld mal, y %ld en un momento (%ld con pantalla), %ld mal; sonido: %ld de %ld bloques mudos, pico %.2f, %ld sin abrir\n", leidos, distintos, cargas, con_pantalla, mal_carga, momentos, vistas, mal_momento, mudos, bloques, pico, p->voces_mal);

@@ -45,6 +45,7 @@ void poner_op(Motor *m, Tarea *t) {
     t->accion = i && i->op < 0x9e && tabla_ops[i->op].f ? tabla_ops[i->op].f : op_falta; t->accion_sig = NULL;
     if (i && i->op < 0x9e) m->usos[i->op]++;
     m->pasos++;
+    if (m->cobertura && i) bit_poner(m->cobertura, leido_num(m->esc.id, m->pc));
 }
 void siguiente_op(Motor *m, Tarea *t) { m->pc++; poner_op(m, t); }
 

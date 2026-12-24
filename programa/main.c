@@ -1,7 +1,7 @@
 /* main.c - el programa: ventana, entrada, sonido y partidas alrededor del interprete (0x406f30).
  *   xuse-rt [opciones] CARPETA    (la que tiene HD/ y CD/; si falta, la variable JUEGO)
  *   --seguir          empieza en la partida guardada al salir     --datos DIR     donde van las partidas
- *   --escena N        empieza en esa escena (para pruebas)
+ *   --escena N[:I]    empieza en esa escena, o en su instruccion I (para pruebas)
  *   --entrada GUION   corre un guion de tools/comparar/guion.py sin esperar y deja sus fotos en la carpeta --datos (titulo o escena segun la primera linea)
  *   --prueba N        N cuadros de 16 ms con clics y elecciones al azar (--semilla), sin esperar; solo imprime numeros
  *   --fuente ARCHIVO  msgothic.ttc, la fuente del original; se recuerda para la proxima vez
@@ -20,14 +20,14 @@ Programa P;
 
 static int fallo(const char *que, const char *detalle) { fprintf(stderr, "xuse-rt: %s %s\n", que, detalle); if (!P.prueba) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "xuse-rt", que, P.ven); return 1; }
 int main(int argc, char **argv) {
-    Programa *p = &P; const char *juego = getenv("JUEGO"), *fuente = getenv("XUSE_FUENTE"), *entrada = NULL; const char *filtro = NULL, *shaders = NULL; int puerto = -1, capturas = -1, fw = 0, fh = 0; bool seguir = false, con_escena = false, pro_f4 = false; long prueba = 0; int escena = 0; uint32_t semilla = 1;
+    Programa *p = &P; const char *juego = getenv("JUEGO"), *fuente = getenv("XUSE_FUENTE"), *entrada = NULL; const char *filtro = NULL, *shaders = NULL; int puerto = -1, capturas = -1, fw = 0, fh = 0; bool seguir = false, con_escena = false, pro_f4 = false; long prueba = 0; int escena = 0; unsigned instr = 0; uint32_t semilla = 1;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--seguir")) seguir = true;
         else if (!strcmp(argv[i], "--fuente") && i + 1 < argc) fuente = argv[++i];
         else if (!strcmp(argv[i], "--datos") && i + 1 < argc) snprintf(p->datos, sizeof p->datos, "%s/", argv[++i]);
         else if (!strcmp(argv[i], "--prueba") && i + 1 < argc) { prueba = atol(argv[++i]); p->prueba = true; }
         else if (!strcmp(argv[i], "--probar-f4")) { pro_f4 = true; prueba = 1; p->prueba = true; }
-        else if (!strcmp(argv[i], "--escena") && i + 1 < argc) { escena = atoi(argv[++i]); con_escena = true; }
+        else if (!strcmp(argv[i], "--escena") && i + 1 < argc) { if (sscanf(argv[++i], "%d:%u", &escena, &instr) < 1) escena = 0; con_escena = true; }
         else if (!strcmp(argv[i], "--entrada") && i + 1 < argc) { entrada = argv[++i]; prueba = 1; p->prueba = true; }
         else if (!strcmp(argv[i], "--semilla") && i + 1 < argc) semilla = (uint32_t)atoi(argv[++i]);
         else if (!strcmp(argv[i], "--texthooker") && i + 1 < argc && ajuste_leer_entero(argv[i + 1], 0, 65535, &puerto)) i++;
@@ -60,6 +60,7 @@ int main(int argc, char **argv) {
     if (!mezcla_abrir(&p->z, p->hd, cd) || !motor_abrir(&p->m, guion, &s)) return fallo("No se encontraron los datos del juego.", p->juego);
     p->m.cfg.rueda_avanza = p->m.cfg.voz_sigue = true;           /* 0x46d000 */
     if (!pantalla_abrir(&p->pant, p->hd, &p->m.azar) || !motor_empezar(&p->m, escena)) return fallo("No se pudo empezar.", "");
+    if (instr) { if (!saltar(&p->m, (uint32_t)escena, instr * 12u)) return fallo("No se pudo empezar.", ""); poner_op(&p->m, p->m.guion); }
     ventana_motor(&p->pant.ven, &p->m); if (!poner_fuente(p, fuente)) cartel(p, JP_CART_FUENTE);
     if (!exe_cargar(&p->exe, p->juego, &p->m.etiquetas)) aviso("sin Farthest2015.exe (bin/ o la carpeta del juego), o de otra version: los extras y los creditos quedan apagados");
     ui_comun_abrir(&p->ui, p->hd, p->pant.ven.fuente); p->ui.exe = &p->exe; ui_pausa_iniciar(&p->pausa);

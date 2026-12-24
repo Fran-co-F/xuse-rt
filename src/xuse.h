@@ -231,6 +231,7 @@ struct Motor {
     Salida sal;
     bool saltar_faltantes;               /* solo pruebas: avanza las ops sin implementar en vez de parar */
     uint64_t usos[0x9e], faltas[0x9e], pasos;
+    Bits *cobertura;             /* solo pruebas: instrucciones ejecutadas, por leido_num; NULL = no se anota */
 };
 
 /* guion.c */
@@ -278,6 +279,7 @@ uint32_t leido_num(int escena, uint32_t n);
 bool corta(const Motor *m);                              /* 0x470450 */
 void cancelar_skip_auto(Motor *m);                       /* 0x470490 */
 bool avanza(const Motor *m);                             /* 0x4704f0 */
+bool auto_retiene(Motor *m);         /* ops_texto.c */
 int azar(Motor *m);                                      /* rand() de MSVC, 0..0x7fff */
 void aviso(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 

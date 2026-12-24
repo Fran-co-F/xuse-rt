@@ -19,16 +19,16 @@ void s_texto(void *u, const RegTexto *t) {
     const Ventana *v = &p->pant.ven;                     /* 0x475f40: primero el historial, con la voz aunque ahora no suene y los rubis que esperan a este texto */
     historial_agregar(&p->hist, t, (int32_t)p->m.est.texto.voz, p->m.est.texto.cursor_fila, p->m.est.texto.cursor_col, v->pend_ruby, v->n_pend_ruby);
     ventana_cb_texto(&p->pant.ven, t); mineria_texto(p, t);
-    p->textos++; p->texto_bytes += (uint32_t)(t->tam > 4 * (size_t)t->n ? t->tam - 4 * (size_t)t->n : 0); p->auto_armado = false;
+    p->textos++; uint32_t largo = 0; size_t o = 0;
+    for (uint32_t i = 0; i < t->n && t->tam - o >= 4; i++) { memcpy(&largo, t->cadenas + o, 4); o += 4; if (largo > t->tam - o) largo = (uint32_t)(t->tam - o); o += largo; }
+    p->texto_bytes = largo + (t->n < 2 && p->m.est.texto.cursor_col ? p->texto_bytes : 0);          /* solo la ultima linea: desde el indice +0x34 (0x4770bc) */
 }
-void s_completar(void *u) { Programa *p = u; ventana_cb_texto_completar(&p->pant.ven); p->auto_armado = true; p->auto_falta = 0; }
-/* con auto, el texto recien esta listo cuando paso la espera y callo la voz (0x4770bc: 50 ms por cada dos bytes mas 2500; 0x40aae0) */
+void s_completar(void *u) { Programa *p = u; ventana_cb_texto_completar(&p->pant.ven); }
+/* al terminar de escribirse se arma la espera del modo automatico (0x4770bc: 50 ms por cada dos bytes de la ultima linea mas 2500); la cuenta auto_retiene */
 bool s_listo(void *u) {
     Programa *p = u; if (!ventana_cb_texto_listo(&p->pant.ven)) return false;
-    if (!p->m.autom || p->m.skip) { p->texto_bytes = 0; return true; }
-    if (!p->auto_armado) { p->auto_armado = true; p->auto_falta = p->opc.auto_base + p->texto_bytes / 2 * p->opc.auto_letra; }
-    if (p->auto_falta || mezcla_suena(&p->z, CANAL_VOZ)) { p->auto_falta -= p->m.dt < p->auto_falta ? p->m.dt : p->auto_falta; return false; }
-    p->auto_armado = false; p->texto_bytes = 0; return true;
+    if (p->m.autom) p->m.auto_ms = p->opc.auto_base + p->texto_bytes / 2 * p->opc.auto_letra;
+    return true;
 }
 
 /* ---------- pantallas externas ---------- */
