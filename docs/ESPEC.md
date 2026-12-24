@@ -164,6 +164,18 @@ dos filtros en un mismo conjunto, dos módulos en una capa de pantalla entera y 
 `n` empieza en 1. En SE y voz, archivo = (n-1)>>8 y entrada = (n-1)&255. `n = 0` al parar significa todo el canal.
 Estado del canal (`0x47abb0`): 1 = quieto, 2 = suena, 3 = **(pendiente)**; el texto trata 2 y 3 igual.
 
+Mezclador en `src/mezcla.c`, sin SDL (`tools/prueba_mezcla.c`):
+- Tabla de los BIN: `{u32 tamaño, u32 offset, u32 inicio del bucle, u32 muestras}`. Las muestras son 0 en todos y se calculan al abrir (`0x4ae5a0`). 20 de los 23 BGM
+  tienen inicio de bucle; SE y voz, ninguno. Al terminar vuelve a esa muestra (`0x4ae850`).
+- El búfer se crea siempre a 44.100 Hz, sea cual sea el Ogg: los 2 SE que tienen otra frecuencia suenan más agudo o más grave, igual que en el original.
+- Volumen (`0x47e300`): `v = opción (0–255) · nivel (0–0x100) >> 8`, atenuación `4000·log10(v/255)` centésimas de dB, o sea ganancia `(v/255)²`. Por defecto (`0x46d000`)
+  BGM y SE 0x99, voz 0xff; la voz de CG usa la opción de la voz (`0x47f8b0`). Los bits 0–2 de `0x51ed20` prendidos quieren decir que ese canal suena.
+- Fundido (`0x47fce0`, `0x480f50`): `desde + ((t << 8) / ms · (hasta - desde) >> 8)`, siempre desde el nivel que tiene. Al llegar a 0 para el sonido.
+- Tocar algo que ya suena no lo reinicia: solo sube el nivel. Si cambia "repetir" empieza de nuevo, pero conserva la repetición que tenía (`0x47ffd9`).
+- Espera del modo auto (`0x4770bc`): `bytes de texto / 2 · 0x51ed68 (50) + 0x51ed3c (2500)` ms, y además que calle la voz (`0x40aae0`).
+
+Comprobado: los 23 BGM, 3.591 s, iguales muestra por muestra al Ogg con el bucle empalmado. **No** se comparó con el sonido grabado del original.
+
 ## 6. Las 20 más usadas (94,4 % de las instrucciones)
 
 Implementadas en `src/ops_*.c`. Devuelven 2 salvo que se diga otra cosa.
@@ -296,3 +308,15 @@ Las 82 opcodes usadas por el guion están implementadas. Las entradas de `ops_ta
 - `tools/prueba_guion.c` tiene dos pruebas sin ventana: cada instrucción implementada por separado, y las 172 escenas con clics simulados.
   Hoy 147 llegan a su final, 14 son subrutinas (cortan en su `23`), 2 cierran un capítulo previo en frío (cortan en `37`) y 9 dan vueltas en la escena 4, que espera clics en sus hipervínculos (`46`) para destrabar el bucle de las escenas 21 y 22.
 - `tools/prueba_ops.c` prueba en memoria las ops de los grupos A, B, C y E, incluyendo ambas ramas de cada comparación, `30` fuera de rango, la pila de subescenas hasta el tope, los capítulos `36`–`39` y las ops con pantallas externas.
+
+## 9. El programa (`programa/`)
+
+`main.c` pone la ventana, la entrada, el sonido y las partidas alrededor del intérprete, con SDL3. `make programa`; `./xuse-rt CARPETA`, la que tiene `HD/` y `CD/`.
+- Clic, Enter o rueda abajo avanzan; Ctrl salta mientras se lo aprieta; S skip, A auto; F5 guarda y F9 carga la partida rápida; F11 o Alt+Enter, pantalla completa.
+  Al salir guarda `al_salir.xrt`; `--seguir` arranca desde ahí.
+- **Partidas** (`src/partida.c`): formato propio. Se toma una foto al empezar cada página, con `texto.banderas == 0`, y al cargar esa página se ejecuta de nuevo. El original guarda
+  también el texto a medio mostrar. Las variables globales, lo leído y las CG van aparte, en `sistema.xrt`. Si se agrega un campo a `Estado`, la compilación falla hasta sumarlo a `CAMPOS`.
+- **Video**: MPEG-1 + MP2 con `terceros/pl_mpeg.h` (MIT). Pierde el último cuadro.
+- **Falta**: dibujo de texto, ventana y elecciones (en `main.c`, funciones `s_*` juntas; mientras tanto se elige con las teclas 1 a 5 y los hipervínculos no se pueden abrir), título, menú,
+  opciones, historial, créditos, modo extra y mando. Al abrir una subescena hay que limpiar cursor, enlaces y banderas del texto (`0x46ee20`): hoy `subescena_abrir` no lo hace.
+- `make probar_programa JUEGO=...` lo corre sin ventana ni placa de sonido, con clics, enlaces y elecciones al azar.

@@ -1,7 +1,7 @@
 # xuse-rt
 
 Reimplementación en C11 del motor Xuse de **最果てのイマ COMPLETE** (2015). Hoy tiene los lectores de archivos y el
-intérprete de guiones y el dibujo de capas y filtros, sin ventana ni sonido. Requiere zlib. Necesita los datos del juego original, que no están acá.
+intérprete de guiones, el dibujo de capas y filtros, el sonido, los videos y un programa con ventana, todavía sin texto ni menús. Requiere zlib; el programa, además, SDL3 y vorbisfile. Necesita los datos del juego original, que no están acá.
 
 ## Módulos (`src/`)
 
@@ -15,6 +15,9 @@ intérprete de guiones y el dibujo de capas y filtros, sin ventana ni sonido. Re
 - `src/pantalla.[ch]`: compone el cuadro completo desde el estado del intérprete.
 - `src/imagen.[ch]`, `png.[ch]`: imagen por número y decodificador PNG (usa zlib).
 - `src/guion.c`, `tareas.c`, `interp.c`, `ops_*.c`: intérprete. Ver `docs/ESPEC.md` y `docs/opcodes.md`.
+
+- `src/mezcla.[ch]`: mezclador de música, efectos y voces. `src/partida.[ch]`: guardar y cargar.
+- `programa/`: el juego con ventana (`make programa`, `./xuse-rt /ruta/al/iso`). Teclas y estado, en la sección 9 de `docs/ESPEC.md`.
 
 ## Herramientas (`tools/`)
 
@@ -38,5 +41,7 @@ También se puede pasar `JUEGO=/ruta/al/iso` a `make test` y `make asan` para in
 
 El esquema de claves y descifrado de GAF4/XARC está basado en [GARbro](https://github.com/morkt/GARbro)
 (Copyright (c) 2014-2020 morkt, licencia MIT).
+
+Los videos se decodifican con [pl_mpeg](https://github.com/phoboslab/pl_mpeg) (Dominic Szablewski, licencia MIT), en `terceros/`.
 
 El código se escribió con ayuda de IA.

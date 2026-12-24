@@ -11,3 +11,7 @@ __pycache__/
 tools/local.sh
 comparar_fotos
 *.fot
+/xuse-rt
+prueba_mezcla
+prueba_partida
+prueba_video

@@ -17,8 +17,8 @@ typedef struct {
     const uint8_t *datos; // NULL si tam == 0 (entrada vacía)
     size_t tam;
     uint32_t offset;
-    uint32_t x;           // campo crudo de la tabla (uso desconocido)
-    uint32_t y;           // campo crudo de la tabla (uso desconocido)
+    uint32_t x;           // inicio del bucle, en muestras (0x4ae0d0 -> +0xf0)
+    uint32_t y;           // cantidad de muestras; 0 en todos los archivos: se calcula al abrir
 } BinEntrada;
 
 typedef struct {

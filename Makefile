@@ -95,6 +95,33 @@ comparar_traza: $(MOTOR_OBJ) tools/comparar/comparar_traza.c tools/comparar/foto
 build/asan/comparar_traza: $(ASAN_MOTOR_OBJ) tools/comparar/comparar_traza.c tools/comparar/fotos.h src/pantalla.h $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR)
 	$(CC) $(ASAN_FLAGS) -o $@ tools/comparar/comparar_traza.c $(PANT) $(ASAN_MOTOR_OBJ) -lz -lm
 
+# El programa con ventana: necesita SDL3 y vorbisfile. Aparte de `all` para que el resto compile sin ellos.
+PROG = programa/main.c programa/video.c src/mezcla.c src/partida.c
+PROG_HDR = programa/video.h src/mezcla.h src/partida.h src/pantalla.h terceros/pl_mpeg.h
+PROG_LIBS = $(shell pkg-config --cflags --libs sdl3 vorbisfile) -lz -lm
+programa: xuse-rt
+xuse-rt: $(PROG) $(PROG_HDR) $(MOTOR_OBJ) $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR)
+	$(CC) $(CFLAGS) -o $@ $(PROG) $(PANT) $(MOTOR_OBJ) $(PROG_LIBS)
+build/asan/xuse-rt: $(PROG) $(PROG_HDR) $(ASAN_MOTOR_OBJ) $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR)
+	$(CC) $(ASAN_FLAGS) -o $@ $(PROG) $(PANT) $(ASAN_MOTOR_OBJ) $(PROG_LIBS)
+prueba_mezcla: tools/prueba_mezcla.c src/mezcla.c src/mezcla.h
+	$(CC) $(CFLAGS) -o $@ tools/prueba_mezcla.c src/mezcla.c $(shell pkg-config --cflags --libs vorbisfile) -lm
+
+prueba_partida: tools/prueba_partida.c src/partida.c src/partida.h src/mezcla.c src/mezcla.h $(MOTOR_OBJ)
+	$(CC) $(CFLAGS) -o $@ tools/prueba_partida.c src/partida.c src/mezcla.c $(MOTOR_OBJ) $(shell pkg-config --cflags --libs vorbisfile) -lz -lm
+build/asan/prueba_partida: tools/prueba_partida.c src/partida.c src/partida.h src/mezcla.c src/mezcla.h $(ASAN_MOTOR_OBJ)
+	$(CC) $(ASAN_FLAGS) -o $@ tools/prueba_partida.c src/partida.c src/mezcla.c $(ASAN_MOTOR_OBJ) $(shell pkg-config --cflags --libs vorbisfile) -lz -lm
+prueba_video: tools/prueba_video.c programa/video.c programa/video.h terceros/pl_mpeg.h
+	$(CC) $(CFLAGS) -o $@ tools/prueba_video.c programa/video.c $(shell pkg-config --cflags --libs sdl3) -lm
+# make probar_programa JUEGO=...: sonido, partidas, videos y el programa entero sin ventana ni placa de sonido
+SIN_NADA = SDL_VIDEO_DRIVER=dummy SDL_AUDIO_DRIVER=dummy SDL_RENDER_DRIVER=software
+probar_programa: xuse-rt prueba_mezcla prueba_partida prueba_video
+	mkdir -p build/datos
+	./prueba_mezcla "$(JUEGO)/HD" "$(JUEGO)/CD"
+	./prueba_partida "$(JUEGO)/HD/CDFiles" build/datos/paso.xrt
+	for i in 0 1 2; do ./prueba_video "$(JUEGO)/HD/mv000$$i.bin" || exit 1; done
+	for i in 1 2 3; do $(SIN_NADA) ./xuse-rt --datos build/datos --semilla $$i --prueba 4000 "$(JUEGO)" || exit 1; done
+
 # make fotos JUEGO=... FOTOS=carpeta: nuestro dibujo contra cuadros del original
 fotos: comparar_fotos
 	./comparar_fotos "$(JUEGO)/HD" $(FOTOS)/*.fot
@@ -122,6 +149,6 @@ ifdef JUEGO
 endif
 
 clean:
-	rm -rf build manifiesto corromper prueba_guion prueba_ops comparar_traza comparar_fotos
+	rm -rf build manifiesto corromper prueba_guion prueba_ops comparar_traza comparar_fotos xuse-rt prueba_mezcla prueba_partida prueba_video
 
-.PHONY: all comparar fotos test asan clean
+.PHONY: all programa probar_programa comparar fotos test asan clean
