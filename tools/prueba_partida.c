@@ -14,7 +14,7 @@ static void llenar(Estado *e, int escena, uint32_t offset) {
 /* el relleno entre campos no se guarda: son estos 10 bytes y ninguno mas */
 static bool relleno(size_t i) {
     size_t a = offsetof(Estado, etiqueta_texto) + sizeof(((Estado *)0)->etiqueta_texto), b = offsetof(Estado, texto.con_nombre) + 1, c = offsetof(Estado, texto.estilo) + 1;
-    return (i >= a && i < offsetof(Estado, escena)) || (i >= b && i < offsetof(Estado, texto.voz)) || (i >= c && i < offsetof(Estado, texto.win_x)) || i >= offsetof(Estado, titulo) + sizeof(((Estado *)0)->titulo);
+    return (i >= a && i < offsetof(Estado, escena)) || (i >= b && i < offsetof(Estado, texto.voz)) || (i >= c && i < offsetof(Estado, texto.win_x)) || (i >= offsetof(Estado, titulo) + sizeof(((Estado *)0)->titulo) && i < offsetof(Estado, sub_escena));
 }
 static long distintos(const Estado *a, const Estado *b) { long n = 0; for (size_t i = 0; i < sizeof *a; i++) n += !relleno(i) && ((const uint8_t *)a)[i] != ((const uint8_t *)b)[i]; return n; }
 int main(int argc, char **argv) {

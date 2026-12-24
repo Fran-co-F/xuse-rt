@@ -115,6 +115,7 @@ typedef struct {
         int32_t pag_escena;
     } texto;
     char titulo[65];         /* +0x5e8: nombre de la etiqueta por la que se entro a la subescena (0x470990) */
+    int32_t sub_escena; uint32_t sub_etiqueta; /* +0x632, +0x63e: a donde fue el enlace que se siguio desde aca (0x467740); -1 = no se sabe */
 } Estado;
 
 /* ---------- entrada (0x4a7ec0) ---------- */

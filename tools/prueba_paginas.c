@@ -35,15 +35,16 @@ int main(int argc, char **argv) {
     static Motor m; VER(motor_abrir(&m, argv[1], &S) && motor_empezar(&m, 8)); m.dt = 16;
     /* 8:3014 pone la ventana de modo 1; la pagina se junta hasta la 0x53 que sigue, y tiene un enlace */
     VER(saltar(&m, 8, 3014 * 12)); poner_op(&m, m.guion);
-    uint32_t mayor = 0, antes = 0; int vueltas = 0; bool abierta = false;
+    m.vars_local[7] = 1; Hipervinculo h = { 0 }; uint32_t mayor = 0, antes = 0; int vueltas = 0; bool abierta = false;
     for (int i = 0; i < 20000 && !(vueltas && !m.sub_prof && m.pc > 3101); i++) {
         uint32_t prof = m.sub_prof;
-        if (!prof && m.texto_espera == 3 && m.est.texto.n_enlaces && !abierta) { abierta = seguir_enlace = true; cual = (uint16_t)m.est.texto.enlaces[0].indice_tabla; antes = m.est.texto.n_pag; }
+        if (!prof && m.texto_espera == 3 && m.est.texto.n_enlaces && !abierta) { abierta = seguir_enlace = true; cual = (uint16_t)m.est.texto.enlaces[0].indice_tabla; antes = m.est.texto.n_pag; h = m.est.texto.enlaces[0]; VER(enlace_activo(&m, &h)); }
         m.flanco = m.input = i % 2 ? E_CLIC : 0; VER(tareas_cuadro(&m) == R_CUADRO);
         if (m.est.texto.n_pag > mayor) mayor = m.est.texto.n_pag;
+        if (m.sub_prof) VER(!enlace_activo(&m, &h));    /* 0x464870: la pagina que ya esta abierta no se abre otra vez */
         if (prof && !m.sub_prof) { vueltas++; VER(m.est.texto.n_pag == antes); }
     }
-    VER(seguidos == 1 && vueltas == 1); VER(antes > 32 && mayor < MAX_PAG); VER(!m.paginas_mal);
+    VER(seguidos == 1 && vueltas == 1 && enlace_activo(&m, &h)); VER(antes > 32 && mayor < MAX_PAG); VER(!m.paginas_mal);
     printf("pagina de %u instrucciones con un enlace: se rehace entera al volver\n", antes);
     /* 13:7455 es un enlace y 13:7456 su texto, en una ventana de un texto por pagina */
     for (int k = 0; k < 4; k++) {                        /* activo o no, y con las opciones de elecciones prendidas o no */

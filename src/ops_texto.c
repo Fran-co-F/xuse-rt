@@ -78,11 +78,9 @@ bool enlace_activo(const Motor *m, const Hipervinculo *h) {
         if (idx < N_VAR_GLOBAL) val = m->vars_global[idx];
     }
     if (val == 0) return false;
-    /* 0x464870: si el destino ya esta en la pila de subescenas, inactivo */
-    for (uint32_t i = 0; i < m->sub_prof && m->sub_pila; i++) {
-        if ((uint32_t)m->sub_pila[i].escena == h->escena && m->sub_pila[i].offset == h->offset)
-            return false;
-    }
+    /* 0x464870: a la pagina que ya esta abierta, o a una de las que llevaron a ella, no se entra otra vez */
+    for (uint32_t i = 0; i < m->sub_prof && m->sub_pila; i++)
+        if (m->sub_pila[i].sub_escena == (int32_t)h->escena && m->sub_pila[i].sub_etiqueta == h->etiqueta) return false;
     return true;
 }
 /* 0x4a2180 -> 0x48f7e0: el ultimo texto trae un enlace activo. Los de textos anteriores de la pagina ya no cuentan (medido en 8:3014) */
@@ -378,10 +376,11 @@ bool subescena_abrir(Motor *m, Tarea *t, uint16_t indice_tabla,
   const Instr *i = op_actual(m);
   m->est.offset = m->pc * 12u;
   m->est.linea = i ? i->linea : 0u;
+  uint32_t id = m->esc.tabla[indice_tabla].etiqueta; /* antes de que saltar cambie la escena */
+  m->est.sub_escena = (int32_t)esc; m->est.sub_etiqueta = id; /* 0x467740 */
   m->sub_pila[m->sub_prof++] =
       m->est; /* 0x4674e0 -> 0x463660: copia entera de Estado */
   m->sub_tot = m->sub_prof;
-  uint32_t id = m->esc.tabla[indice_tabla].etiqueta; /* antes de que saltar cambie la escena */
   if (!saltar(m, esc, off)) {
     m->est = m->sub_pila[--m->sub_prof];
     m->sub_tot = m->sub_prof;

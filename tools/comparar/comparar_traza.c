@@ -246,14 +246,18 @@ static void comparar_foto(const Motor *m) {
     comparar_orden(m);
     bool con_trans = false; for (uint32_t i = 0; i < foto[3] && i < TAREAS; i++) { uint32_t f = foto[CAB + i * 32]; con_trans |= f == 0x442b40; for (size_t k = 0; k < sizeof FN_TRANS / sizeof *FN_TRANS; k++) con_trans |= f == FN_TRANS[k]; }
     fotos++; if (trans_ajena) { f_ajenas++; return; }
-    tapar_lo_que_falta(); long v = 0, d = 0; int maxd = 0;
+    tapar_lo_que_falta(); long v = 0, d = 0; int maxd = 0, x0 = PANT_W, y0 = PANT_H, x1 = 0, y1 = 0;
     for (int i = 0; i < N_PX; i++) if (!tapa[i]) {
         v++; uint32_t a = pant.cuadro.px[i], b = foto[INI + i]; if (!((a ^ b) & 0xffffff)) continue;
-        d++; for (int k = 0; k < 24; k += 8) { int e = abs((int)(a >> k & 255) - (int)(b >> k & 255)); if (e > maxd) maxd = e; }
+        d++; int px = i % PANT_W, py = i / PANT_W; if (px < x0) x0 = px;
+        if (px > x1) x1 = px;
+        if (py < y0) y0 = py;
+        if (py > y1) y1 = py;
+        for (int k = 0; k < 24; k += 8) { int e = abs((int)(a >> k & 255) - (int)(b >> k & 255)); if (e > maxd) maxd = e; }
     }
     f_vistos += (double)v; f_distintos += (double)d; if (v && pant.tr_n && !pant.capturar && con_trans) { por_tipo[pant.trans.tt.tipo & 63]++; if (d) mal_tipo[pant.trans.tt.tipo & 63]++; }
     if (!v) f_tapadas++; else if (d) f_malas++; else f_iguales++;
-    if (d && det_fotos++ < max_detalle) printf("  %s cuadro %u, %d:%u: %ld de %ld pixeles, hasta %d\n", archivo, foto[0], (int)foto[1], foto[2] / 12, d, v, maxd);
+    if (d && det_fotos++ < max_detalle) printf("  %s cuadro %u, %d:%u: %ld de %ld pixeles, hasta %d, en %d,%d-%d,%d\n", archivo, foto[0], (int)foto[1], foto[2] / 12, d, v, maxd, x0, y0, x1, y1);
 }
 static bool leer_foto(gzFile z) { return z && gzread(z, foto, sizeof foto) == (int)sizeof foto; }
 

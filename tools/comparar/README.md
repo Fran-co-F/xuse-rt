@@ -28,6 +28,9 @@ El original corre sin ventana, se graba lo que hace la tarea del guion y nuestro
 - Entrar en frío a mitad de una escena deja al original sin quien la llamó, sin capítulo o con otra ventana de texto. El planificador arma lo que falta: la pila de llamadas, `--capitulo 0` si
   lo próximo es cerrar uno, y la subrutina de la escena 2 que pone el estilo de la ventana. Si el original igual da error, la traza vale hasta ahí.
 - `recorrer.py` empieza por el título, como un jugador, y sigue los enlaces de cada página buscándolos con el mouse. Las trazas quedan comprimidas (unos 40 KB cada una).
+- Fotos repartidas por todas las escenas: `barrido.py CARPETA --desde-cero --clic 45 --fotos 97 --max-fotos 16 --entradas 4:0 5:0 ...` y `comparar_traza CDFILES -v 99 -f HD CARPETA/*.trz`
+  (dice en qué rectángulo difiere). Quedan distintas la letra 0x7c de la barra del capítulo (Wine), el color de un enlace con el mouse encima (la traza no guarda dónde estaba) y alguna letra
+  a medio escribir.
 - La línea `cobertura` del final cuenta instrucciones distintas comparadas, textos, escenas, tipos de instrucción y saltos condicionales vistos por los dos lados.
 
 ## Dibujo
