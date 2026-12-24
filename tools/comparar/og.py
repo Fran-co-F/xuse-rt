@@ -26,7 +26,7 @@ SINK = 'xuse_og_nulo_' + os.path.basename(O).replace('-', '_')
 HUECO, FIN = 0x4f6320, 0x4f7000
 CTL = 0x566f00          # final de .data (bss); se verifica que este en cero antes de usarlo
 AZAR = 0x445497, 0x4195ec   # llamadas a rand() que se reemplazan: MeltDown y ruido
-CAMPOS = 'activo buf tam escritos cuadro dt clic escena tarea_guion forzar parar parado leidos todas tecla x y offset foto_cada foto_buf foto_n fotos fotos_leidas azar h_capas h_vars manual pasos entrada previa rueda foto_ya espia'.split()
+CAMPOS = 'activo buf tam escritos cuadro dt clic escena tarea_guion forzar parar parado leidos todas tecla x y offset foto_cada foto_buf foto_n fotos fotos_leidas azar h_capas h_vars manual pasos entrada previa rueda foto_ya espia mx my'.split()
 REG = struct.Struct('<16I')
 NOMBRES = 'cuadro tarea accion ret sig sig2 escena pc escena2 pc2 flags flanco n_pila transicion texto extra'.split()
 
@@ -124,7 +124,8 @@ class Original:
         self.wr(0x4bb8c0, jmp(0x4bb8c0, s['gancho_reloj']))
         self.wr(0x406fd3, jmp(0x406fd3, s['entrada_cuadro'], 0xe8))
         self.wr(0x40932f, jmp(0x40932f, s['entrada_tarea']) + b'\x90')
-        self.wr(0x46b840, b'\xb0\x01\xc2\x04\x00')            # el comentario de la partida es un cuadro de Windows: acepta sin preguntar
+        # el comentario de la partida es un cuadro de Windows: acepta sin preguntar, y copia el titulo (estado + 4 -> 0x51eb90) como 0x4694dc
+        self.wr(0x46b840, bytes.fromhex('5657 8b3568f85100 83c604 bf90eb5100 b909000000 f3a5 5f5e b001 c20400'))
         for va, n in (0x47fe30, 'tocar'), (0x480080, 'parar'), (0x480170, 'canal'), (0x480a60, 'sistema'):
             assert self.rd(va, 6) == bytes.fromhex('558bec83e4f8'); self.wr(va, jmp(va, s['espia_' + n]) + b'\x90')
         for d in AZAR: self.wr(d, jmp(d, s['gancho_azar'], 0xe8) + b'\x90')
