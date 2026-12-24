@@ -27,7 +27,8 @@ Build it as in [building.md](building.md#linux). Then:
 ./xuse-rt /path/to/game                                    # from then on
 ```
 
-It runs on Wayland and X11.
+It runs on Wayland and X11. The window opens at 800x600 real pixels, the size of the game, whatever the scale of the desktop, and it can be enlarged. To follow the
+desktop's scale on Wayland, start it with `SDL_VIDEO_WAYLAND_SCALE_TO_DISPLAY=0`.
 
 ## Windows
 
@@ -47,7 +48,16 @@ Android 7 or newer, 64-bit.
 
 1. Install `xuse-rt.apk` ([building.md](building.md#android)) and open it once. It asks for access to all files and creates the folder `xuse-rt/` in the internal storage.
 2. Copy the game folder's contents into `xuse-rt/juego/`. If the game is somewhere else, such as the SD card, choose "Elegir..." and tap any file inside it.
-3. Optionally, put `msgothic.ttc` in `xuse-rt/partidas/`.
+3. **Font**: copy `msgothic.ttc` from a PC with Windows (`C:\Windows\Fonts`) into `xuse-rt/partidas/`. Without it the game uses Android's Japanese font and says so at the start.
+4. **Anime4K and bicubic** (optional): they are in the APK but off, because they need Vulkan and nobody has tried them on a phone. To turn them on, add these
+   lines to the text file `xuse-rt/partidas/xuse-rt.ini`, which appears the first time the game is opened, and open the game again:
+
+   ```ini
+   render=gpu
+   filtro=Anime4K_Upscale_CNN_x2_M
+   ```
+
+   Tapping with three fingers changes the filter. If it is slow, use the one ending in `S`; if the game does not open, delete the line `render=gpu`.
 
 If you refuse the permission it still works, but saves stay inside the application and cannot be synced.
 

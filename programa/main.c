@@ -20,6 +20,14 @@
 
 Programa P;
 
+/* En Linux la ventana aparece con tamano fijo y recien despues se deja agrandar: los escritorios en mosaico (Hyprland) solo dejan flotando, a su tamano, las que nacen fijas */
+#ifdef SDL_PLATFORM_LINUX
+#define AGRANDABLE 0
+#else
+#define AGRANDABLE SDL_WINDOW_RESIZABLE
+#endif
+static bool agrandable;
+
 static int fallo(const char *que, const char *detalle) { fprintf(stderr, "xuse-rt: %s %s\n", que, detalle); if (!P.prueba) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "xuse-rt", que, P.ven); return 1; }
 /* --probar-filtros no abre nada, pero necesita Vulkan. En Windows «offscreen» no puede (falta VK_EXT_headless_surface): va una ventana escondida */
 #ifdef _WIN32
@@ -62,9 +70,10 @@ int main(int argc, char **argv) {
     SDL_SetAppMetadata("xuse-rt", "0.1", "xuse-rt");
     if (prueba) { SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE); SDL_SetHintWithPriority(SDL_HINT_RENDER_DRIVER, "software", SDL_HINT_OVERRIDE); } /* las pruebas nunca abren una ventana en la pantalla de quien trabaja */
     if (fw) { SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, FILTROS_DRIVER, SDL_HINT_OVERRIDE); SDL_ResetHint(SDL_HINT_RENDER_DRIVER); }
+    SDL_SetHint(SDL_HINT_VIDEO_WAYLAND_SCALE_TO_DISPLAY, "1");   /* la ventana mide pixeles de verdad: con el escritorio a 1.25 tambien abre de 800x600. SDL_VIDEO_WAYLAND_SCALE_TO_DISPLAY=0 lo saca */
     if (!SDL_Init(SDL_INIT_VIDEO | (prueba ? 0 : SDL_INIT_AUDIO))) return fallo("No se pudo iniciar SDL.", SDL_GetError());
     if (!p->datos[0]) { char *d = SDL_GetPrefPath(NULL, "xuse-rt"); if (!d) return fallo("No hay donde guardar las partidas.", SDL_GetError()); snprintf(p->datos, sizeof p->datos, "%s", d); SDL_free(d); }
-    if (!ampliar_ventana("xuse-rt", fw ? fw : PANT_W, fw ? fh : PANT_H, fw ? FILTROS_VENTANA : prueba ? 0 : SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY, &p->ven, &p->ren)) return fallo("No se pudo abrir la ventana.", SDL_GetError());
+    if (!ampliar_ventana("xuse-rt", fw ? fw : PANT_W, fw ? fh : PANT_H, fw ? FILTROS_VENTANA : prueba ? 0 : AGRANDABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY, &p->ven, &p->ren)) return fallo("No se pudo abrir la ventana.", SDL_GetError());
     SDL_SetRenderLogicalPresentation(p->ren, PANT_W, PANT_H, SDL_LOGICAL_PRESENTATION_LETTERBOX); movil_abrir(p);
     if (!(p->tex = SDL_CreateTexture(p->ren, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, PANT_W, PANT_H))) return fallo("No se pudo crear la textura.", SDL_GetError());
     char ini[600], f_ini[96], s_ini[500], s_datos[600], s_prog[600]; ruta_de(p, ini, "xuse-rt.ini"); ruta_de(p, s_datos, "shaders");
@@ -119,6 +128,7 @@ int main(int argc, char **argv) {
             uint64_t t = SDL_GetTicks(); uint32_t dt = t - antes > 100 ? 100 : (uint32_t)(t - antes); antes = t;                  /* 0x519098, con tope */
             if (!eventos(p)) break;
             c = vuelta(p, dt); mineria_paso(p); mostrar(p); SDL_RenderPresent(p->ren);
+            if (!AGRANDABLE && !agrandable) agrandable = SDL_SetWindowResizable(p->ven, true);       /* ya aparecio */
             uint32_t falta = falta_cuadro(p, SDL_GetTicks() - t); if (falta) SDL_Delay(falta);
             /* sin audio nadie saca muestras y las voces no terminarian nunca */
             if (!p->audio) { static float b[4410 * 2]; mezcla_sacar(&p->z, b, dt * 441 / 10); }
