@@ -120,8 +120,7 @@ static int espera_cierre(Motor *m, Tarea *t) {           /* 0x44a1f0 */
     cancelar_skip_auto(m); bool fin = termino(m, &m->cierre); const Cierre *d = fin ? NULL : m->cierre->datos; if (d && d->t < d->ms) return R_CUADRO;
     t->accion = t->accion_sig; t->accion_sig = NULL;     /* la op siguiente ya esta puesta */
     m->sal.ventana(m->sal.u, false); tarea_matar(m->cierre);                    /* 0x46fd80, 0x40a940 */
-    for (int i = 0; i < N_CAPAS; i++) if (m->est.capas[i].activa) capa_quitar(m, m->est.capas[i].id);                    /* 0x46fad0 -> 0x410f80 */
-    for (int i = 0; i < N_PRESETS; i++) m->est.presets[i].activo = false;
+    capas_vaciar(m);                                     /* 0x46fad0 */
     fondo_color(m, 1, 1, 0, m->cierre_blanco ? 0xffffff : 0); return R_CUADRO;                                            /* 0x421e90 */
 }
 static int cerrar(Motor *m, Tarea *t, bool blanco) {     /* 0x44a2f0; b = ms, y arriba un modo (0x435f60) que el guion no usa */

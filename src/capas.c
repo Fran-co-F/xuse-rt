@@ -17,4 +17,8 @@ Capa *capa_tomar(Motor *m, uint32_t id) {
 }
 void capa_quitar(Motor *m, uint32_t id) { Capa *c = buscar(m, id); if (c && c->activa) { mods_quitar(m, id); *c = (Capa){ .preset = -1 }; } }
 void capas_quitar(Motor *m, uint32_t base, uint32_t n) { for (uint32_t k = 1; k <= n; k++) capa_quitar(m, base + k); }
+void capas_vaciar(Motor *m) {                             /* 0x410f80 y la lista de conjuntos en +0xc0 */
+    for (int i = 0; i < N_CAPAS; i++) if (m->est.capas[i].activa) capa_quitar(m, m->est.capas[i].id);
+    for (int i = 0; i < N_PRESETS; i++) m->est.presets[i].activo = false;
+}
 void fondo_vacio(Motor *m) { fondo_color(m, 1, 1, 0, 0); }

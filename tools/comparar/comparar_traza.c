@@ -27,7 +27,8 @@ static int detalle = 0, max_detalle = 10; static const char *archivo;
 static bool texto_fin;                                   /* lo dicta la traza */
 static void nada_sonar(void *u, int c, uint32_t n, uint32_t ms, bool r) { (void)u; (void)c; (void)n; (void)ms; (void)r; }
 static void nada_callar(void *u, int c, uint32_t n, uint32_t ms) { (void)u; (void)c; (void)n; (void)ms; }
-static bool nada_suena(void *u, int c) { (void)u; (void)c; return false; }
+static bool se_suena;                                    /* solo para la 0x69: el original se queda en ella mientras suena el SE */
+static bool nada_suena(void *u, int c) { (void)u; return c == CANAL_SE && se_suena; }
 static void nada_texto(void *u, const RegTexto *t) { (void)u; (void)t; }
 static bool listo(void *u) { (void)u; return texto_fin; }
 static void nada(void *u) { (void)u; }
@@ -105,7 +106,7 @@ static int guia(Motor *m, Tarea *t) {
         /* la 72 y la 74 pasan a la op siguiente al empezar y la dejan en accion_sig hasta terminar */
         bool termina = r->sig2 == 0 && (r->pc2 != op_pc || r->escena2 != op_esc) && es_op(dir, r->escena2, r->pc2, r->sig);
         if (comparo && !difiere) {
-            texto_fin = r->sig != 0x476f50; llamadas++;
+            texto_fin = r->sig != 0x476f50; se_suena = r->accion == 0x473810 && r->pc2 == r->pc; llamadas++;
             int ret = t->accion ? t->accion(m, t) : R_CUADRO; uint32_t f = (uint32_t)m->skip | (uint32_t)m->autom << 8 | (uint32_t)m->trans_saltada << 16;
             #define VER(d, a, b) if ((long)(a) != (long)(b)) { anotar(op, d, r, (long)(a), (long)(b)); difiere = true; }
             VER(D_RET, (int32_t)r->ret, ret)

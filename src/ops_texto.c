@@ -155,14 +155,14 @@ bool subescena_abrir(Motor *m, Tarea *t, uint16_t indice_tabla, uint32_t extra) 
 
 static int op47_restaurar(Motor *m, Tarea *t) {          /* 0x46eda0 / 0x46f010 -> 0x46e6f0 */
     if (!saltar(m, (uint32_t)m->est.escena, m->est.offset)) return R_ERROR;
-    m->skip = m->autom = m->trans_saltada = false;
+    m->dt = 0; m->skip = m->autom = m->trans_saltada = false;
     poner_op(m, t);
     return R_SEGUIR;
 }
 static int op47_esperar(Motor *m, Tarea *t) {            /* 0x477680 */
     m->sub_espera_ms -= (int32_t)m->dt;
     if (m->sub_espera_ms < 1) {
-        t->accion = t->accion_sig;
+        m->dt = 0; t->accion = t->accion_sig;
         t->accion_sig = NULL;
     }
     return R_CUADRO;
@@ -176,7 +176,7 @@ int op47_volver_sub(Motor *m, Tarea *t) {                /* 0x4776c0 -> 0x467560
     tarea_matar(m->trans);
     if (m->sal.suena(m->sal.u, CANAL_VOZ)) callar_voz(m, 0);
     m->est = m->sub_pila[--m->sub_prof];                 /* 0x467560 -> 0x4639b0 */
-    m->sub_espera_ms = 100;                              /* 0x51ed7c (100 ms salvo bandera en estado[1]) */
+    m->dt = 0; m->sub_espera_ms = 100;                              /* 0x51ed7c (100 ms salvo bandera en estado[1]) */
     t->accion = op47_esperar;
     t->accion_sig = op47_restaurar;
     return R_SEGUIR;

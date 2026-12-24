@@ -18,14 +18,14 @@ void tarea_matar(Tarea *t) {
 }
 
 int tareas_cuadro(Motor *m) {
-    m->en_cuadro = true;
+    m->en_cuadro = true; uint32_t dt = m->dt;            /* una op puede ponerlo en 0 para lo que queda del cuadro (0x47) */
     for (Tarea *t = m->tareas; t; t = t->sig) {          /* 0x409970 */
         unsigned n = 0; if (t->nueva) continue;
         while ((t->banderas & (T_VIVA | T_SUSPENDIDA)) == T_VIVA) {
             int r = t->accion ? t->accion(m, t) : R_CUADRO;
             if (r == R_CUADRO) break;
-            if (r != R_SEGUIR) { if (r != R_SALIR) aviso("la tarea %s devolvio error", t->nombre); m->en_cuadro = false; return r == R_SALIR ? R_SALIR : R_ERROR; }
-            if (++n > 2999) { aviso("tarea %s: demasiadas repeticiones en un cuadro (escena %d, instr %u)", t->nombre, m->esc.id, m->pc); m->en_cuadro = false; return R_ERROR; }
+            if (r != R_SEGUIR) { if (r != R_SALIR) aviso("la tarea %s devolvio error", t->nombre); m->en_cuadro = false; m->dt = dt; return r == R_SALIR ? R_SALIR : R_ERROR; }
+            if (++n > 2999) { aviso("tarea %s: demasiadas repeticiones en un cuadro (escena %d, instr %u)", t->nombre, m->esc.id, m->pc); m->en_cuadro = false; m->dt = dt; return R_ERROR; }
         }
     }
     /* 0x409bd0: dibujo. Lo hace el modulo de pantalla recorriendo por orden_dibujo; aca solo se barren las muertas. */
@@ -35,5 +35,5 @@ int tareas_cuadro(Motor *m) {
         if (t->duenio) *t->duenio = NULL;
         *p = t->sig; free(t->datos); free(t);
     }
-    m->en_cuadro = false; return R_CUADRO;
+    m->en_cuadro = false; m->dt = dt; return R_CUADRO;
 }

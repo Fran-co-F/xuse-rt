@@ -174,6 +174,11 @@ int op69_esperar_se(Motor *m, Tarea *t) {                /* 0x473940 */
 
 /* ---- pantallas externas: creditos (0x91), modo extra (0x94), titulo (0x96), video (0x97) ---- */
 
+/* 0x46f570(1, 1): ademas de las ventanas se van todas las capas y se corta todo el sonido */
+static void limpiar_todo(Motor *m) {
+    m->sal.ventana(m->sal.u, false); m->est.texto.n_enlaces = 0; capas_vaciar(m);
+    m->sal.callar(m->sal.u, CANAL_BGM, 0, 0); m->sal.callar(m->sal.u, CANAL_SE, 0, 0); m->sal.callar(m->sal.u, CANAL_VOZ, 0, 0);
+}
 static int op91_esperar(Motor *m, Tarea *t) {            /* 0x454a10 -> 0x4788a0 */
     if (m->sal.pantalla_activa(m->sal.u)) return R_CUADRO;
     siguiente_op(m, t);
@@ -183,7 +188,7 @@ int op91_creditos(Motor *m, Tarea *t) {                  /* 0x4788d0 -> 0x454a60
     int32_t tipo = op_actual(m)->b;
     if (tipo < 0 || tipo >= 2) { aviso("0x91: tipo de creditos invalido (%d)", tipo); return R_ERROR; }
     m->trans_saltada = false;
-    m->sal.ventana(m->sal.u, false);                     /* 0x46f570 */
+    limpiar_todo(m);                                     /* 0x46f570 */
     m->sal.creditos_abrir(m->sal.u, tipo);               /* 0x454a60 -> 0x453e20 */
     t->accion = op91_esperar; t->accion_sig = NULL;
     return R_CUADRO;                                     /* 0x47891c: 0 */
@@ -192,9 +197,7 @@ int op91_creditos(Motor *m, Tarea *t) {                  /* 0x4788d0 -> 0x454a60
 static int op94_salir_extra(Motor *m, Tarea *t) {        /* 0x46f150 / 0x46f320 -> 0x450720 */
     uint8_t modo = m->modo_juego;
     m->modo_juego = 0; m->skip = false; m->autom = false;
-    m->sal.callar(m->sal.u, CANAL_BGM, 0, 0);
-    m->sal.callar(m->sal.u, CANAL_SE, 0, 0);
-    m->sal.ventana(m->sal.u, false);
+    limpiar_todo(m);                                     /* 0x46e390, 0x46e3f0, 0x46f570 */
     m->sal.pantalla_extra(m->sal.u, modo);
     t->accion = NULL; t->accion_sig = NULL;
     return R_SALIR;
@@ -220,7 +223,7 @@ static int op96_titulo(Motor *m, Tarea *t) {             /* 0x45b6f0 */
 }
 int op96_fin_juego(Motor *m, Tarea *t) {                 /* 0x478330 */
     m->skip = false; m->autom = false;
-    m->sal.ventana(m->sal.u, false);                     /* 0x46f570 */
+    limpiar_todo(m);                                     /* 0x46f570 */
     t->accion = op96_titulo; t->accion_sig = NULL;
     return R_SEGUIR;                                     /* 0x478365: 2 */
 }
@@ -234,7 +237,7 @@ int op97_video(Motor *m, Tarea *t) {                     /* 0x478ab0 -> 0x409090
     uint32_t b = (uint32_t)op_actual(m)->b;
     uint16_t id = (uint16_t)(b & 0xffffu);
     bool cortable = (b >> 16) != 0u;
-    m->sal.ventana(m->sal.u, false);                     /* 0x46f570 */
+    limpiar_todo(m);                                     /* 0x46f570 */
     m->trans_saltada = false; m->skip = false; m->autom = false;
     m->sal.video_abrir(m->sal.u, id, cortable);
     t->accion = op97_esperar; t->accion_sig = NULL;

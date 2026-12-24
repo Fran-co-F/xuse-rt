@@ -215,6 +215,7 @@ Capa *capa_tomar(Motor *m, uint32_t id);                 /* 0x4109a0: la deja va
 void capa_al_frente(Motor *m, Capa *c);                  /* 0x40a530: al reusar una capa pasa detras de las de su mismo orden */
 void capa_quitar(Motor *m, uint32_t id);                 /* 0x410f50; tambien sus modulos */
 void capas_quitar(Motor *m, uint32_t base, uint32_t n);  /* base + 1 .. base + n */
+void capas_vaciar(Motor *m);                             /* todas las capas y los conjuntos de filtros */
 void fondo_vacio(Motor *m);                              /* 0x421e90(0) -> 0x412fe0 */
 
 /* tareas.c */
