@@ -22,7 +22,7 @@ ASAN_MOTOR_OBJ = $(MOTOR_SRC:src/%.c=build/asan/%.o) build/asan/cd.o build/asan/
 LIB_OBJ = $(LIB_SRC:src/%.c=build/%.o)
 ASAN_LIB_OBJ = $(LIB_SRC:src/%.c=build/asan/%.o)
 
-all: manifiesto corromper prueba_guion prueba_ops prueba_texto comparar_traza comparar_fotos
+all: manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui comparar_traza comparar_fotos
 
 build:
 	mkdir -p build
@@ -115,6 +115,12 @@ prueba_texto: tools/prueba_texto.c $(TEXTO_SRC) $(TEXTO_HDR)
 build/asan/prueba_texto: tools/prueba_texto.c $(TEXTO_SRC) $(TEXTO_HDR) | build/asan
 	$(CC) $(ASAN_FLAGS) $(FT_CFLAGS) -o $@ tools/prueba_texto.c $(TEXTO_SRC) $(FT_LIBS)
 
+prueba_ui: $(MOTOR_OBJ) tools/prueba_ui.c $(PANT_HDR) $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR)
+	$(CC) $(CFLAGS) $(FT_CFLAGS) -o $@ tools/prueba_ui.c $(PANT) $(MOTOR_OBJ) $(FT_LIBS) -lz -lm
+
+build/asan/prueba_ui: $(ASAN_MOTOR_OBJ) tools/prueba_ui.c $(PANT_HDR) $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR) | build/asan
+	$(CC) $(ASAN_FLAGS) $(FT_CFLAGS) -o $@ tools/prueba_ui.c $(PANT) $(ASAN_MOTOR_OBJ) $(FT_LIBS) -lz -lm
+
 # make fotos JUEGO=... FOTOS=carpeta: nuestro dibujo contra cuadros del original
 fotos: comparar_fotos
 	./comparar_fotos "$(JUEGO)/HD" $(FOTOS)/*.fot
@@ -123,27 +129,31 @@ fotos: comparar_fotos
 comparar: comparar_traza
 	./comparar_traza "$(JUEGO)/HD/CDFiles" $(TRAZAS)/*.trz
 
-test: manifiesto corromper prueba_guion prueba_ops prueba_texto
+test: manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui
 	./corromper $(JUEGO)
 	./prueba_ops
 	./prueba_texto
+	./prueba_ui
 ifdef JUEGO
+	./prueba_ui "$(JUEGO)/HD"
 	./manifiesto "$(JUEGO)" > /dev/null
 	./prueba_guion "$(JUEGO)/HD/CDFiles" registros
 	./prueba_guion "$(JUEGO)/HD/CDFiles"
 endif
 
-asan: build/asan/manifiesto build/asan/corromper build/asan/prueba_guion build/asan/prueba_ops build/asan/prueba_texto
+asan: build/asan/manifiesto build/asan/corromper build/asan/prueba_guion build/asan/prueba_ops build/asan/prueba_texto build/asan/prueba_ui
 	./build/asan/corromper $(JUEGO)
 	./build/asan/prueba_ops
 	./build/asan/prueba_texto
+	./build/asan/prueba_ui
 ifdef JUEGO
+	./build/asan/prueba_ui "$(JUEGO)/HD"
 	./build/asan/manifiesto "$(JUEGO)" > /dev/null
 	./build/asan/prueba_guion "$(JUEGO)/HD/CDFiles" registros
 	./build/asan/prueba_guion "$(JUEGO)/HD/CDFiles"
 endif
 
 clean:
-	rm -rf build manifiesto corromper prueba_guion prueba_ops prueba_texto comparar_traza comparar_fotos
+	rm -rf build manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui comparar_traza comparar_fotos
 
 .PHONY: all comparar fotos test asan clean

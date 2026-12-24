@@ -387,6 +387,12 @@ bool texto_agregar_enlace(TextoCampo *tc, uint16_t fila, uint16_t col, uint16_t 
     return true;
 }
 
+void texto_enlace_destino(TextoCampo *tc, size_t idx, int32_t indice_tabla, uint32_t extra) {
+    if (!tc || idx >= tc->n_enlaces) return;
+    tc->enlaces[idx].indice_tabla = indice_tabla;
+    tc->enlaces[idx].extra = extra;
+}
+
 static void aplicar_color_enlace(TextoCampo *tc, size_t eidx) {
     uint32_t col = color_enlace(tc->enlaces[eidx].leido, tc->enlaces[eidx].estado);
     for (size_t i = 0; i < tc->n_chars; i++) {

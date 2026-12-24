@@ -186,7 +186,7 @@ static void tapar_lo_que_falta(void) {
         if (otra) { tapar_trans(); continue; }
         if (q[0] == 0x442b40) { funde = true; if (!q[7]) memset(tapa, 0, N_PX); continue; }
         if (q[0] == 0x486d00 && (r[2] < r[0] || r[3] < r[1])) continue;
-        if (q[0] == 0x4a4da0 || q[0] == 0x4a1b70 || q[0] == 0x486d00 || q[0] == 0x4a57a0 || q[0] == 0x4a4e60 || q[0] == 0x497d10 || q[0] == 0x497d50 || q[0] == 0x49b800) continue; /* ventana y barras: ventana.c */
+        if (q[0] == 0x4a4da0 || q[0] == 0x4a1b70 || q[0] == 0x486d00 || q[0] == 0x4a57a0 || q[0] == 0x4a4e60 || q[0] == 0x497d10 || q[0] == 0x497d50 || q[0] == 0x49b800 || q[0] == 0x47a940) continue; /* ventana, barras y seleccion: ventana.c */
         if (q[0] == 0x435f20 || q[0] == 0x441320 || q[0] == 0x4415b0 || q[0] == 0x441ec0) continue;      /* cierre, destello, golpe y sacudida: ops_efectos.c */
         if (q[0] != 0x40f750) { tapar(r, 1); continue; }
         while (t < 14 && VT[t] != q[23]) t++;
@@ -226,7 +226,7 @@ static void comparar_foto(const Motor *m) {
 static bool leer_foto(gzFile z) { return z && gzread(z, foto, sizeof foto) == (int)sizeof foto; }
 
 static int comparar(const char *ruta) {
-    Salida s = { NULL, nada_sonar, nada_callar, nada_suena, nada_texto, listo, nada, nada_ventana, nada_aspecto, nada_pos, nada_fuente, nada_ruby, nada_hipervinculo, nada_sangria, nada_sel_abrir, nada_sel_elegida, nada_cred, nada_vid, nada_pant_activa, nada_pant_titulo, nada_pant_extra, nada_trans, nada_nivel, NULL, NULL };
+    Salida s = { NULL, nada_sonar, nada_callar, nada_suena, nada_texto, listo, nada, nada_ventana, nada_aspecto, nada_pos, nada_fuente, nada_ruby, nada_hipervinculo, nada_sangria, nada_sel_abrir, nada_sel_elegida, nada_cred, nada_vid, nada_pant_activa, nada_pant_titulo, nada_pant_extra, nada_trans, nada_nivel, NULL, NULL, NULL };
     char fot[1024]; gzFile z = NULL; bool hay_foto = false; Motor *m = malloc(sizeof *m); if (!m) return 1;
     if (hd) {
         memset(tapa_ult, 0, N_PX); trans_vista = 0; if (!mas.px && (!sup_crear(&mas, ANCHO, ALTO, false) || !trans_abrir(&mast, ANCHO, ALTO))) return 1;

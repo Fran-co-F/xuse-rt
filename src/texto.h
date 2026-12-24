@@ -32,6 +32,8 @@ typedef struct {
     uint32_t var_id;
     uint32_t escena;
     uint32_t etiqueta;
+    int32_t indice_tabla;    /* indice de tabla de destinos para 0x470cc0 */
+    uint32_t extra;
     bool leido;
     int estado;              /* ENLACE_NORMAL / HOVER / PULSO */
     /* Caja de colision (0x48eaf0), relativa al origen del campo */
@@ -104,6 +106,7 @@ bool texto_agregar_ruby(TextoCampo *tc, uint16_t fila, uint16_t col, uint16_t la
 /* 0x493140 + 0x48e500: registra hipervinculo sobre (fila, col, largo). */
 bool texto_agregar_enlace(TextoCampo *tc, uint16_t fila, uint16_t col, uint16_t largo,
                           uint32_t var_id, uint32_t escena, uint32_t etiqueta, bool leido);
+void texto_enlace_destino(TextoCampo *tc, size_t idx, int32_t indice_tabla, uint32_t extra);
 
 /* Cambia el estado visual (ENLACE_NORMAL/HOVER/PULSO) de un enlace y recolora sus letras (0x492bb0 + 0x48a1a0). */
 void texto_enlace_estado(TextoCampo *tc, size_t idx, int estado);

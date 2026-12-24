@@ -61,7 +61,7 @@ static Motor *crear_motor(EstadoSal *es, const Instr *cod, uint32_t n_cod,
     Salida s = { es, cb_sonar, cb_callar, cb_suena, cb_texto, cb_listo, cb_completar,
                  cb_ventana, cb_aspecto, cb_pos, cb_fuente, cb_ruby, cb_hiper, cb_sangria,
                  cb_sel_abrir, cb_sel_elegida, cb_cred, cb_vid, cb_pant_act, cb_titulo, cb_extra,
-                 cb_trans, cb_nivel, NULL, NULL };
+                 cb_trans, cb_nivel, NULL, NULL, NULL };
     Motor *m = calloc(1, sizeof *m);
     if (!m) abort();
     m->sal = s; m->esc.id = 0; m->est.escena = 0; m->cap_id = -1; m->cap_etiq = m->cap_offset = ~0u;

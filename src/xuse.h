@@ -165,6 +165,7 @@ typedef struct {
     void (*trans_nivel)(void *u, uint32_t nivel);         /* 0..256 */
     void (*texto_evento)(void *u, int ev);                /* opcional: nueva linea (0x52), fin pagina (0x53), limpiar (0x46f570) */
     void (*cuadro)(void *u, const Motor *m);              /* opcional: paso por cuadro de tareas de UI (dt activo) */
+    bool (*enlace_clic)(void *u, const Motor *m, uint16_t *indice_tabla, uint32_t *extra); /* opcional: clic en 0x46 (0x477d90 -> 0x470cc0) */
 } Salida;
 
 typedef struct { uint32_t *bits; size_t n; } Bits;
@@ -194,6 +195,7 @@ struct Motor {
     Tarea *cierre, *destello, *golpe, *sacudida;   /* 0x51e65c, 0x51e8ac, 0x51e680, 0x51e548 */
     bool cierre_blanco;                  /* 0x51ea0c: de que color queda la pantalla */
     uint32_t input, flanco; int rueda;   /* 0x52056c, 0x520570, 0x51fbd0 */
+    int mx, my;                          /* 0x51fe5c, 0x51fe60: posicion del raton (-1 si no se usa) */
     bool en_cuadro;                      /* dentro de tareas_cuadro */
     uint32_t dt;                         /* 0x519098, ms, tope 100 */
     bool skip, autom, trans_saltada;     /* 0x51f82c, 0x51f82d, 0x51f82e */

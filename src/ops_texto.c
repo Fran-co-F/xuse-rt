@@ -151,13 +151,24 @@ int op40_texto(Motor *m, Tarea *t) { /* 0x4771c0 */
   return R_SEGUIR;
 }
 
+/* 0x477d90 -> 0x470cc0 -> 0x46ee20: clic en hipervinculo activo abre subescena antes que el avance */
+static int esperar_enlace_clic(Motor *m, Tarea *t) {
+    if (!m->sal.enlace_clic) return 0;
+    uint16_t ind = 0; uint32_t extra = 0;
+    if (!m->sal.enlace_clic(m->sal.u, m, &ind, &extra)) return 0;
+    if (m->sal.suena(m->sal.u, CANAL_VOZ)) callar_voz(m, 400);
+    if (!subescena_abrir(m, t, ind, extra)) return R_ERROR;
+    m->texto_espera = 0;
+    texto_cursor_limpiar(m);
+    if (m->sal.texto_evento) m->sal.texto_evento(m->sal.u, TX_EV_FIN_PAGINA);
+    return R_SEGUIR;
+}
 static int esperar_clic(Motor *m) { /* parte comun de 0x476780 y 0x476d20 */
   if (m->trans) {
     aviso("transicion activa mientras se espera al jugador: se corta");
     tarea_matar(m->trans);
   }
-  /* PENDIENTE: 0x477d90 atiende menu, historial, guardar/cargar e hipervinculos
-   * antes que el clic */
+  /* PENDIENTE: 0x477d90 atiende menu, historial y guardar/cargar antes que el clic */
   if (!avanza(m) && !m->autom)
     return 0;
   if (!m->cfg.voz_sigue && m->sal.suena(m->sal.u, CANAL_VOZ))
@@ -168,6 +179,8 @@ static int esperar_clic(Motor *m) { /* parte comun de 0x476780 y 0x476d20 */
 }
 static int esperar_brn(Motor *m, Tarea *t) {             /* 0x476780: no limpia el texto */
     m->texto_espera = 2;
+    int enl = esperar_enlace_clic(m, t);
+    if (enl != 0) return enl;
     if (!esperar_clic(m)) return R_CUADRO;
     /* 0x476780: fija el buffer (0x487bc0); si es 0x52 agrega linea vacia (0x4b9640) y actualiza cursor (0x487b50) */
     uint16_t nl = m->est.texto.cursor_fila + (m->est.texto.lineas_fijas || m->est.texto.cursor_col ? 1u : 0u);
@@ -184,6 +197,8 @@ static int esperar_brn(Motor *m, Tarea *t) {             /* 0x476780: no limpia 
 }
 static int esperar_p(Motor *m, Tarea *t) {               /* 0x476d20: pagina nueva (0x46f4b0 -> 0x4870c0) */
     m->texto_espera = 3;
+    int enl = esperar_enlace_clic(m, t);
+    if (enl != 0) return enl;
     if (!esperar_clic(m)) return R_CUADRO;
     m->texto_espera = 0;
     m->est.texto.banderas = 0; texto_cursor_limpiar(m);

@@ -17,7 +17,8 @@ enum {
     VEN_BLOG_BARRA = 5, /* 0x497d10 (0xfe002774): BlogStackBar barra superior */
     VEN_BLOG_CAJON = 6, /* 0x497d50 (0xfe00277e): BlogStackBar cajon y contadores */
     VEN_CAPITULO   = 7, /* 0x49b800 (0xfe002788): ChapterBar barra superior izquierda */
-    VEN_N_ELEM     = 8,
+    VEN_SELECCION  = 8, /* 0x47a940 (0xfe000005): Dest2 opciones de seleccion (op 0x62) */
+    VEN_N_ELEM     = 9,
 };
 
 typedef struct {
@@ -39,6 +40,35 @@ typedef struct {
 typedef struct {
     uint16_t fila, col;
 } PendSangria;
+
+typedef struct {
+    uint8_t texto_raw[512];
+    size_t texto_len;
+    TextoCampo campo;
+    int color_st;                    /* 0 = blanco (0xffffff), 1 = resaltado (0x80ffff) */
+    int btn_st;                      /* 0 normal, 1 hover, 2 pulsado, 3 deshabilitado */
+    bool blink_off;                  /* +0x64: parpadeo tras elegir */
+    int delay_ms, dur_ms, t_ms;      /* +0x40, +0x44, +0x48 */
+    int anim_mode;                   /* +0x4c: 0 entrada, 1 salida no elegido, 2 salida elegido */
+    int32_t scale_x;                 /* +0x58 (16.16) */
+    int alfa;                        /* +0x60 (0..0x100) */
+} SelItem;
+
+typedef struct {
+    bool activa, visible;
+    bool sel_nuevo;                  /* 0x47a960 -> tarea_enlazar(0): arranca paso en el cuadro siguiente */
+    int estado;                      /* +0x604: 0..10 (tabla 0x565698) */
+    uint32_t banderas;               /* +0x2e4: bit 0 interactivo, bit 1 listo, bit 2 elegido */
+    int n;                           /* 1..5 */
+    int foco;                        /* -1 o 0..n-1 */
+    int elegido;                     /* -1 o 0..n-1 */
+    int btn_w, btn_h;                /* +0x48, +0x4c (148..619, 41) */
+    int base_x, base_y;              /* centrado en 800x600 */
+    int blink_cnt, blink_ms;         /* +0x5fc (11), +0x600 (50 ms) */
+    int ult_mx, ult_my;
+    SelItem items[5];
+    Superficie skin[4];              /* botones 4-slice precompuestos para estados 0..3 */
+} SelEstado;
 
 typedef struct {
     char dir[512];                   /* carpeta HD */
@@ -112,6 +142,9 @@ typedef struct {
     Superficie tray_cel[10];         /* SysTray.004 celdas 0..9 */
     Superficie blog_cel[16];         /* BlogStackBar.004 celdas 0..15 */
     Superficie cap_cel[2];           /* ChapterBar.004 celdas 0..1 */
+    bool dest_cargado;
+    Superficie dest_cel[2];          /* Dest.004 celdas 0..1 */
+    SelEstado sel;                   /* seleccion de opciones (op 0x62, Dest2.cpp) */
 } Ventana;
 
 bool ventana_abrir(Ventana *v, const char *hd, const char *ruta_fuente);
@@ -132,6 +165,9 @@ void ventana_cb_hipervinculo(void *u, const Hipervinculo *h);
 void ventana_cb_sangria(void *u, uint16_t fila, uint16_t col);
 void ventana_cb_evento(void *u, int ev);
 void ventana_cb_cuadro(void *u, const Motor *m);
+void ventana_cb_sel_abrir(void *u, uint16_t n, const uint8_t *datos, size_t tam);
+int ventana_cb_sel_elegida(void *u);
+bool ventana_cb_enlace_clic(void *u, const Motor *m, uint16_t *indice_tabla, uint32_t *extra);
 
 /* Composicion por orden_dibujo (desde pantalla_componer) */
 int ventana_elementos(const Ventana *v, VentanaElem out[VEN_N_ELEM]);

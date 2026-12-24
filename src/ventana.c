@@ -7,9 +7,12 @@
  *   0x4a4e60 (0xfe002738) WindowIconTray barra inferior (0x4a3930, 0x4a3c50, 0x4a3d00)
  *   0x497d10 (0xfe002774) BlogStackBar barra superior (0x496610, 0x496fe0)
  *   0x497d50 (0xfe00277e) BlogStackBar cajon y contadores (0x497160, 0x488f30, 0x497470)
- *   0x49b800 (0xfe002788) ChapterBar barra superior izquierda (0x49ad50, 0x49b1a0) */
+ *   0x49b800 (0xfe002788) ChapterBar barra superior izquierda (0x49ad50, 0x49b1a0)
+ *   0x47a940 (0xfe000005) Dest2 seleccion de opciones (op 0x62: 0x47a960, 0x4796d0, 0x4793b0, 0x47a900) */
 #include "ventana.h"
+#include "escala.h"
 #include "imagen.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -160,6 +163,22 @@ static bool asegurar_skin(Ventana *v) {
     return v->skin_main.px != NULL;
 }
 
+static void sel_limpiar(Ventana *v) {
+    for (int i = 0; i < 5; i++) texto_soltar(&v->sel.items[i].campo);
+    for (int i = 0; i < 4; i++) sup_soltar(&v->sel.skin[i]);
+    memset(&v->sel, 0, sizeof v->sel);
+    v->sel.foco = -1;
+    v->sel.elegido = -1;
+    v->sel.ult_mx = -1;
+    v->sel.ult_my = -1;
+}
+
+static bool asegurar_dest(Ventana *v) {
+    if (v->dest_cargado) return v->dest_cel[0].px != NULL;
+    v->dest_cargado = true;
+    return cargar_gaf_celdas(v->dir, "Dest.004", v->dest_cel, 2);
+}
+
 static void limpiar_pendientes(Ventana *v) {
     v->n_pend_fnt = 0;
     for (size_t i = 0; i < v->n_pend_ruby; i++) free(v->pend_ruby[i].texto);
@@ -203,6 +222,10 @@ bool ventana_abrir(Ventana *v, const char *hd, const char *ruta_fuente) {
         v->wait_cfg_dy[i] = WAIT_DEF[i].dy;
     }
     v->rev_completo = true;
+    v->sel.foco = -1;
+    v->sel.elegido = -1;
+    v->sel.ult_mx = -1;
+    v->sel.ult_my = -1;
     v->fuente = fuente_abrir(ruta_fuente);
     texto_iniciar(&v->cuerpo, v->fuente, 700, 200, 0, 12);
     texto_iniciar(&v->nombre, v->fuente, 800, 600, 0, 0);
@@ -212,6 +235,7 @@ bool ventana_abrir(Ventana *v, const char *hd, const char *ruta_fuente) {
 }
 
 void ventana_cerrar(Ventana *v) {
+    sel_limpiar(v);
     limpiar_pendientes(v);
     texto_soltar(&v->cuerpo);
     texto_soltar(&v->nombre);
@@ -223,6 +247,7 @@ void ventana_cerrar(Ventana *v) {
     for (int i = 0; i < 10; i++) sup_soltar(&v->tray_cel[i]);
     for (int i = 0; i < 16; i++) sup_soltar(&v->blog_cel[i]);
     for (int i = 0; i < 2; i++) sup_soltar(&v->cap_cel[i]);
+    for (int i = 0; i < 2; i++) sup_soltar(&v->dest_cel[i]);
     fuente_cerrar(v->fuente);
     memset(v, 0, sizeof *v);
 }
@@ -235,6 +260,7 @@ bool ventana_fuente(Ventana *v, const char *ruta_fuente) {
     v->nombre.fuente = nf;
     v->blog_texto.fuente = nf;
     v->cap_texto.fuente = nf;
+    for (int i = 0; i < 5; i++) v->sel.items[i].campo.fuente = nf;
     v->blog_texto_ok = false;
     v->cap_texto_ok = false;
     return fuente_tiene_freetype(nf);
@@ -765,7 +791,9 @@ void ventana_cb_texto(void *u, const RegTexto *r) {
             if (et && et->visitada >= 0)
                 leido = bit_ver(&v->motor->etiqueta_vista, leido_num((int)h->escena, (uint32_t)et->visitada));
         }
-        texto_agregar_enlace(&v->cuerpo, h->fila, h->col, h->largo, h->var_id, h->escena, h->etiqueta, leido);
+        size_t idx = v->cuerpo.n_enlaces;
+        if (texto_agregar_enlace(&v->cuerpo, h->fila, h->col, h->largo, h->var_id, h->escena, h->etiqueta, leido))
+            texto_enlace_destino(&v->cuerpo, idx, h->indice_tabla, h->extra);
     }
     for (size_t i = 0; i < v->n_pend_sang; i++) {
         texto_poner_sangria(&v->cuerpo, v->pend_sang[i].fila, v->pend_sang[i].col);
@@ -785,6 +813,294 @@ bool ventana_cb_texto_listo(void *u) {
 
 void ventana_cb_texto_completar(void *u) {
     adv_completar((Ventana *)u);
+}
+
+/* ---- seleccion de opciones (op 0x62, Dest2.cpp: 0x47a960, 0x4796d0, 0x4793b0, 0x47a900) ---- */
+
+static void sel_construir_texto(Ventana *v, SelItem *it, int color_st) {
+    it->color_st = color_st;
+    texto_limpiar(&it->campo);
+    LetraEstilo est = hacer_estilo(color_st ? 0xffff80u : 0xffffffu, 0u, v->sombra, v->calidad, 24);
+    est.sombra_x = 1;
+    est.sombra_y = 1;
+    est.sombra_alfa = 0x100;
+    if (it->texto_len > 0)
+        texto_agregar(&it->campo, it->texto_raw, it->texto_len, 0, 24, 600, &est, TX_ALIN_DEFECTO);
+    texto_armar(&it->campo);
+}
+
+static void sel_armar_skins(Ventana *v) {
+    int w = v->sel.btn_w, h = v->sel.btn_h;
+    if (!asegurar_dest(v) || !v->dest_cel[0].px || !v->dest_cel[1].px) return;
+    /* 0x479e10 + 0x49bca0 + 0x49bda0 + 0x49c1c0: 4 estados verticales (alto 0x29), 4-slice {0x4a, 0x29, 0x4a, 0} */
+    const int sl_l = 0x4a, sl_r = 0x4a;
+    const int src_w = v->dest_cel[0].w < 0x26b ? v->dest_cel[0].w : 0x26b;
+    for (int st = 0; st < 4; st++) {
+        sup_soltar(&v->sel.skin[st]);
+        if (!sup_crear(&v->sel.skin[st], w, h, true)) continue;
+        int y0 = st * h;
+        int x_mid_dst = w - sl_r;
+        int x_mid_src = src_w - sl_r;
+        Recorte sr[2] = {
+            { 0,         y0, x_mid_dst, y0 + h },
+            { x_mid_src, y0, src_w,     y0 + h },
+        };
+        int dx[2] = { 0, x_mid_dst };
+        for (int c = 0; c < 2; c++) {
+            int peso = (c == 0) ? v->bg_alfa : 0x100;
+            for (int p = 0; p < 2; p++) {
+                if (sr[p].x1 > sr[p].x0 && sr[p].y1 > sr[p].y0)
+                    sup_mezclar_sub(&v->sel.skin[st], dx[p], 0, &v->dest_cel[c], &sr[p], peso, MZ_NORMAL, NULL);
+            }
+        }
+        (void)sl_l;
+    }
+}
+
+static bool sel_anim_item(SelItem *it, uint32_t dt) { /* 0x479ef0 */
+    int u = it->t_ms + (int)dt;
+    bool fin = (u >= it->dur_ms);
+    if (fin) u = it->dur_ms;
+    if (it->delay_ms > 0) {
+        it->delay_ms -= (int)dt;
+        u = 0;
+        fin = false;
+    }
+    double ratio = it->dur_ms > 0 ? (double)u / (double)it->dur_ms : 1.0;
+    double sx = 1.0;
+    int alfa = 0x100;
+    if (it->anim_mode == 0) {
+        sx = sqrt(ratio);
+        alfa = 0x100;
+    } else if (it->anim_mode == 1) {
+        sx = 1.0 - sqrt(ratio);
+        alfa = 0x100;
+    } else if (it->anim_mode == 2) {
+        sx = 1.0;
+        alfa = (int)((1.0 - ratio) * 256.0);
+        if (alfa < 0) alfa = 0;
+    }
+    it->t_ms = u;
+    it->scale_x = (int32_t)(sx * 65536.0);
+    it->alfa = alfa;
+    return fin;
+}
+
+void ventana_cb_sel_abrir(void *u, uint16_t n, const uint8_t *datos, size_t tam) { /* 0x47a960 + 0x4796d0 */
+    Ventana *v = u;
+    sel_limpiar(v);
+    if (n == 0 || n > 5 || !datos) return;
+    v->sel.activa = true;
+    v->sel.visible = false;
+    v->sel.sel_nuevo = true; /* 0x47a960 -> tarea_enlazar(0) */
+    v->sel.estado = 1;
+    v->sel.n = (int)n;
+    int max_w = 0;
+    size_t off = 0;
+    for (int i = 0; i < (int)n && tam - off >= 4; i++) {
+        uint32_t len = le32(datos + off);
+        const uint8_t *enc = datos + off + 4;
+        off += 4u + (size_t)len;
+        SelItem *it = &v->sel.items[i];
+        size_t dl = len < sizeof it->texto_raw - 1 ? len : sizeof it->texto_raw - 1;
+        for (size_t k = 0; k < dl; k++) it->texto_raw[k] = (uint8_t)(enc[k] ^ 0x53u);
+        it->texto_raw[dl] = 0;
+        it->texto_len = dl;
+        texto_iniciar(&it->campo, v->fuente, 0x26b, 0x29, 0, 0);
+        sel_construir_texto(v, it, 0);
+        int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+        if (texto_rectangulo(&it->campo, &x0, &y0, &x1, &y1) && x1 > max_w)
+            max_w = x1;
+        it->btn_st = 0;
+        it->scale_x = 0;
+        it->alfa = 0x100;
+    }
+    int bw = max_w + 0x78;
+    if (bw < 0x94) bw = 0x94; /* 2 * 0x4a */
+    if (bw > 0x26b) bw = 0x26b;
+    v->sel.btn_w = bw;
+    v->sel.btn_h = 0x29;
+    int tot_h = v->sel.btn_h + (v->sel.n > 1 ? (v->sel.n - 1) * 0x31 : 0);
+    v->sel.base_x = 400 - (bw >> 1);
+    v->sel.base_y = 300 - (tot_h >> 1);
+    sel_armar_skins(v);
+}
+
+static void sel_paso(Ventana *v, uint32_t dt) { /* 0x47a900: estados 1..10 */
+    SelEstado *s = &v->sel;
+    if (!s->activa) return;
+    if (s->sel_nuevo) { s->sel_nuevo = false; return; }
+    switch (s->estado) {
+    case 1: /* 0x47a0b0: inicia animacion de entrada */
+        for (int i = 0; i < s->n; i++) {
+            SelItem *it = &s->items[i];
+            it->delay_ms = i * 100;
+            it->dur_ms = 300;
+            it->t_ms = 0;
+            it->anim_mode = 0;
+            sel_anim_item(it, 0);
+        }
+        s->visible = true;
+        s->estado = 2;
+        break;
+    case 2: { /* 0x47a150: paso de entrada */
+        int terminados = 0;
+        for (int i = 0; i < s->n; i++)
+            if (sel_anim_item(&s->items[i], dt)) terminados++;
+        if (terminados >= s->n) {
+            s->banderas |= 1u;
+            s->estado = 3;
+        }
+        break;
+    }
+    case 3: /* 0x47a1e0 */
+        s->visible = true;
+        s->estado = 4;
+        break;
+    case 4: /* 0x47a210: esperando seleccion (input en ventana_cb_sel_elegida) */
+        break;
+    case 5: /* 0x47a320: inicia parpadeo (11 x 50 ms) */
+        s->blink_cnt = 11;
+        s->blink_ms = 50;
+        s->estado = 6;
+        break;
+    case 6: /* 0x47a350: parpadeo del boton elegido */
+        if (s->elegido < 0 || s->elegido >= s->n) { s->estado = 7; break; }
+        if (s->blink_cnt == 0) {
+            s->items[s->elegido].blink_off = false;
+            s->estado = 7;
+        } else {
+            s->blink_ms -= (int)dt;
+            if (s->blink_ms <= 0) {
+                s->blink_cnt--;
+                s->blink_ms = 50;
+                if (s->blink_cnt == 0) {
+                    s->items[s->elegido].blink_off = false;
+                    s->estado = 7;
+                } else {
+                    s->items[s->elegido].blink_off = (s->blink_cnt & 1) != 0;
+                }
+            }
+        }
+        break;
+    case 7: { /* 0x47a420: inicia animacion de salida */
+        int d_no = 0;
+        for (int i = 0; i < s->n; i++) {
+            SelItem *it = &s->items[i];
+            it->dur_ms = 300;
+            it->t_ms = 0;
+            if (i == s->elegido) {
+                it->delay_ms = (s->n + 4) * 100;
+                it->anim_mode = 2;
+            } else {
+                it->delay_ms = d_no;
+                d_no += 100;
+                it->anim_mode = 1;
+            }
+            sel_anim_item(it, 0);
+        }
+        s->estado = 8;
+        break;
+    }
+    case 8: { /* 0x47a4d0: paso de salida */
+        int terminados = 0;
+        for (int i = 0; i < s->n; i++)
+            if (sel_anim_item(&s->items[i], dt)) terminados++;
+        if (terminados >= s->n) s->estado = 9;
+        break;
+    }
+    case 9: /* 0x47a560 */
+        s->estado = 10;
+        break;
+    case 10: /* 0x47a570 */
+        s->banderas |= 2u;
+        s->estado = 0;
+        break;
+    default:
+        break;
+    }
+}
+
+int ventana_cb_sel_elegida(void *u) { /* 0x4793b0 + 0x479fe0 */
+    Ventana *v = u;
+    SelEstado *s = &v->sel;
+    if (!s->activa || !(s->banderas & 1u)) return 0;
+
+    if (!(s->banderas & 4u) && v->motor) {
+        const Motor *m = v->motor;
+        int mx = m->mx, my = m->my;
+        int hit = -1;
+        if (mx >= s->base_x && mx < s->base_x + s->btn_w) {
+            for (int i = 0; i < s->n; i++) {
+                int y0 = s->base_y + i * 0x31;
+                if (my >= y0 && my < y0 + s->btn_h) { hit = i; break; }
+            }
+        }
+        bool movio = (mx != s->ult_mx || my != s->ult_my);
+        s->ult_mx = mx;
+        s->ult_my = my;
+
+        if (hit >= 0 && (movio || (m->input & E_CLIC) || (m->flanco & E_CLIC))) {
+            s->foco = hit;
+            for (int i = 0; i < s->n; i++)
+                s->items[i].btn_st = (i == hit) ? ((m->input & E_CLIC) ? 2 : 1) : 0;
+            if (m->flanco & E_CLIC) {
+                s->elegido = hit;
+                s->items[hit].btn_st = 2;
+            }
+        } else if (movio && hit < 0) {
+            for (int i = 0; i < s->n; i++) s->items[i].btn_st = 0;
+            s->foco = -1;
+        }
+
+        if (s->elegido < 0) {
+            if (m->flanco & (E_ARRIBA | E_IZQ)) {
+                s->foco = (s->foco <= 0) ? (s->n - 1) : (s->foco - 1);
+                for (int i = 0; i < s->n; i++) s->items[i].btn_st = (i == s->foco) ? 1 : 0;
+            } else if (m->flanco & (E_ABAJO | E_DER)) {
+                s->foco = (s->foco < 0 || s->foco >= s->n - 1) ? 0 : (s->foco + 1);
+                for (int i = 0; i < s->n; i++) s->items[i].btn_st = (i == s->foco) ? 1 : 0;
+            } else if ((m->flanco & E_ENTER) && s->foco >= 0 && s->foco < s->n) {
+                s->elegido = s->foco;
+                s->items[s->elegido].btn_st = 2;
+            }
+        }
+
+        if (s->elegido >= 0) {
+            s->banderas |= 4u;
+            s->estado = 5;
+        }
+    }
+
+    if (s->banderas & 2u) {
+        int res = s->elegido + 1;
+        sel_limpiar(v);
+        return res;
+    }
+    return 0;
+}
+
+/* 0x477d90 + 0x4a2160: hover/pulso y clic en hipervinculos activos (0x46) */
+bool ventana_cb_enlace_clic(void *u, const Motor *m, uint16_t *indice_tabla, uint32_t *extra) {
+    Ventana *v = u;
+    if (!v || !m || !v->visible || !v->rev_completo || v->cuerpo.n_enlaces == 0) return false;
+    int asp = (v->aspecto >= 0 && v->aspecto <= 8) ? v->aspecto : 0;
+    const AspectoSkin *sk = &ASPECTOS[asp];
+    int lx = m->mx - (v->win_x + sk->body_m[0]);
+    int ly = m->my - (v->win_y + sk->body_m[1]);
+    int idx = (m->mx >= 0 && m->my >= 0) ? texto_enlace_en(&v->cuerpo, lx, ly) : -1;
+    for (size_t i = 0; i < v->cuerpo.n_enlaces; i++) {
+        int st = ENLACE_NORMAL;
+        if ((int)i == idx) st = (m->input & E_CLIC) ? ENLACE_PULSO : ENLACE_HOVER;
+        texto_enlace_estado(&v->cuerpo, i, st);
+    }
+    if (idx >= 0 && (m->flanco & E_CLIC)) {
+        const TextoEnlace *en = &v->cuerpo.enlaces[idx];
+        if (indice_tabla) *indice_tabla = (uint16_t)en->indice_tabla;
+        if (extra) *extra = en->extra;
+        return true;
+    }
+    return false;
 }
 
 void ventana_cb_cuadro(void *u, const Motor *m) {
@@ -809,6 +1125,7 @@ void ventana_cb_cuadro(void *u, const Motor *m) {
     } else {
         wait_paso(v, m);
     }
+    sel_paso(v, m->dt);
 }
 
 /* ---- dibujo de las 8 tareas de UI ---- */
@@ -881,10 +1198,47 @@ int ventana_elementos(const Ventana *v, VentanaElem out[VEN_N_ELEM]) {
     } else if (v->wait_visible && v->wait_mode >= 0 && v->wait_mode < 6) {
         out[n++] = (VentanaElem){ 0xfe0003e8u, VEN_ESPERA };
     }
+    if (v->sel.activa && v->sel.visible)
+        out[n++] = (VentanaElem){ 0xfe000005u, VEN_SELECCION };
     return n;
 }
 
 void ventana_dibujar(Ventana *v, Superficie *dst, int id) {
+    if (id == VEN_SELECCION) { /* 0x47a940 -> 0x47a640 -> 0x47a700 */
+        SelEstado *s = &v->sel;
+        if (!s->activa || !s->visible) return;
+        for (int i = 0; i < s->n; i++) {
+            SelItem *it = &s->items[i];
+            int st = (i == s->elegido && it->blink_off) ? 0 : it->btn_st;
+            if (st < 0 || st > 3) st = 0;
+            int bx = s->base_x, by = s->base_y + i * 0x31;
+            int bw = s->btn_w, bh = s->btn_h;
+            const Superficie *sk = &s->skin[st];
+            if (sk->px && it->scale_x > 0 && it->alfa > 0) {
+                if (it->scale_x >= 0x10000) {
+                    sup_mezclar(dst, bx, by, sk, it->alfa, MZ_NORMAL, NULL);
+                } else {
+                    int32_t cx = (bx << 16) + (int32_t)(((int64_t)bw * it->scale_x) >> 1);
+                    if (it->anim_mode == 1)
+                        cx = (bx << 16) + (bw << 16) - (int32_t)(((int64_t)bw * it->scale_x) >> 1);
+                    int32_t cy = (by << 16) + (bh << 15);
+                    sup_escalar(dst, sk, cx, cy, it->scale_x, 0x10000, 0, it->alfa, MZ_NORMAL);
+                }
+            } else if (!sk->px && it->scale_x > 0 && it->alfa > 0) {
+                /* Respaldo sin wnd.arc (pruebas en memoria) */
+                int rw = (int)(((int64_t)bw * it->scale_x) >> 16);
+                int rx = (it->anim_mode == 1) ? (bx + bw - rw) : bx;
+                uint32_t col = (st == 1 || st == 2) ? 0x305070u : 0x182430u;
+                sup_solido_alfa(dst, rx, by, rw, bh, col, NULL, 0, (v->bg_alfa * it->alfa) >> 8, NULL);
+            }
+            if (it->scale_x >= 0x10000 && it->alfa > 0) {
+                int c_want = (st == 1 || st == 2) ? 1 : 0;
+                if (it->color_st != c_want) sel_construir_texto(v, it, c_want);
+                texto_dibujar(&it->campo, dst, bx + 0x3c, by + 7, it->alfa, NULL);
+            }
+        }
+        return;
+    }
     if (!v->visible && !(v->wait_visible && id == VEN_ESPERA)) return;
     int asp = (v->aspecto >= 0 && v->aspecto <= 8) ? v->aspecto : 0;
     const AspectoSkin *sk = &ASPECTOS[asp];
