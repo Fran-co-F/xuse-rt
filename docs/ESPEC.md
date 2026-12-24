@@ -1,7 +1,7 @@
 # Motor Xuse: especificación del intérprete (Farthest2015.exe)
 
-Base para completar las opcodes. Las direcciones son del exe; el pseudocódigo de cada función se lee en `~/src/xuse-re` con `./v DIRECCION`
-(sale de `decomp2/`, con nombres, tipos y los mensajes de depuración del motor al lado). `docs/opcodes.md` lista usos y archivo fuente.
+Base para completar las opcodes. Las direcciones son de `Farthest2015.exe`, para buscarlas en un descompilador. `docs/opcodes.md` (en inglés) es la referencia de cada
+opcode, con sus usos y su archivo fuente.
 Lo marcado **(pendiente)** no está resuelto: hay que mirarlo en el exe, no suponerlo. Sin spoilers: nada de texto ni nombres.
 
 ## Verificado contra los datos
