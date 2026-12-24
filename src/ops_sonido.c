@@ -16,6 +16,18 @@ int op58_bgm_parar(Motor *m, Tarea *t) {                 /* 0x4735a0: b = 0 para
     m->sal.callar(m->sal.u, CANAL_BGM, i->b < 1 ? 0 : (uint32_t)i->b, ms);
     siguiente_op(m, t); return R_SEGUIR;
 }
+int op59_bgm_cruce(Motor *m, Tarea *t) {                 /* 0x473610: {i32 ms; u16 viejo, nuevo} */
+    const uint8_t *r = pool_leer(m, op_actual(m)->b, 8); if (!r) return R_ERROR;
+    int32_t ms = (int32_t)LE32(r); if (ms > 30000) ms = 30000;
+    uint16_t viejo = LE16(r + 4), nuevo = LE16(r + 6);
+    cancelar_skip_auto(m); if (rapido(m) || ms < 1) ms = 0;
+    if (!nuevo) return R_ERROR;                          /* 0x47aab0 exige n >= 1 al tocar */
+    m->sal.sonar(m->sal.u, CANAL_BGM, nuevo, (uint32_t)ms, true);
+    if (!viejo) {
+        for (uint32_t k = 1; k < 24; k++) if (k != nuevo) m->sal.callar(m->sal.u, CANAL_BGM, k, (uint32_t)ms);
+    } else m->sal.callar(m->sal.u, CANAL_BGM, viejo, (uint32_t)ms);
+    siguiente_op(m, t); return R_SEGUIR;
+}
 int op5a_se(Motor *m, Tarea *t) {                        /* 0x4736f0: {u32 ms; u8 repetir; u32 numero} sin alinear */
     const uint8_t *r = pool_leer(m, op_actual(m)->b, 9); if (!r) return R_ERROR;
     uint32_t ms = LE32(r), n = LE32(r + 5); bool repetir = r[4] != 0;

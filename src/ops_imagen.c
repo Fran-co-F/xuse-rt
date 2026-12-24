@@ -111,6 +111,11 @@ int op8e_bustup(Motor *m, Tarea *t) {                    /* 0x4347b0 */
     trans_empezar(m, &(RegTrans){ .tipo = 9, .ms = 500, .orden = 0xffffffff });
     t->accion = bustup_y_esperar; return R_CUADRO;       /* un cuadro para capturar antes de cambiar los sprites */
 }
+int op8f_bustup_borrar(Motor *m, Tarea *t) {             /* 0x434900 -> 0x434460 */
+    cancelar_skip_auto(m);
+    capas_quitar(m, CAPA_BUSTUP, 100);
+    siguiente_op(m, t); return R_SEGUIR;
+}
 int op90_modulo(Motor *m, Tarea *t) {                    /* 0x434960 */
     const uint8_t *r = pool_leer(m, op_actual(m)->b, 12); if (!r) return R_ERROR;
     uint32_t id = LE16(r) + (uint32_t)CAPA_BUSTUP, a = LE32(r + 4), b = LE32(r + 8);
