@@ -200,7 +200,8 @@ int pant_titulo_paso(PantTitulo *pt, uint32_t dt, uint32_t input, uint32_t flanc
         pt->saltar = false; for (int i = 0; i < TITULO_N_BTNS; i++) { pt->peso_btn[i] = 256; if (pt->btn[i].st == 1) pt->btn[i].st = 0; }
         pt->apagado = pt->foco + 1; pt->estado = T_MENU; break;
     case T_MENU: {                                               /* 0x45a660, 0x45b5d0 */
-        if (flanco & (E_CLIC_DER | 0x102000u)) return PT_OPCIONES;
+        if (flanco & (E_CLIC_DER | 0x2000u)) return PT_MENU;
+        if (flanco & 0x100000u) return PT_OPCIONES;
         int b = ui_botones_paso_se(pt->btn, TITULO_N_BTNS, &pt->foco, &pt->ult_mx, &pt->ult_my, input, flanco, mx, my, false, pt->se_sys, pt->se_u);
         if (pt->apagado && (b >= 0 || pt->foco + 1 != pt->apagado || pt->btn[pt->foco].st == 2)) pt->apagado = 0;
         if (pt->apagado) pt->btn[pt->foco].st = 0;
@@ -224,7 +225,8 @@ int pant_titulo_paso(PantTitulo *pt, uint32_t dt, uint32_t input, uint32_t flanc
         pt->saltar = false; for (int i = 0; i < TITULO_N_EXTRA; i++) pt->peso_btn[i] = 256;
         pt->estado = T_EXTRA_MENU; break;
     case T_EXTRA_MENU:                                           /* 0x45aad0, 0x45b5d0 (0x14) */
-        if (flanco & 0x102000u) return PT_OPCIONES;              /* Espacio o O: 0x45b5d0 */
+        if (flanco & 0x2000u) return PT_MENU;                    /* Espacio o O: 0x45b5d0 */
+        if (flanco & 0x100000u) return PT_OPCIONES;
         if (flanco & E_CLIC_DER) {                               /* 0x45aad0: clic derecho vuelve al menu principal */
             if (pt->se_sys) pt->se_sys(pt->se_u, UI_SE_ACEPTAR);
             pt->extra_eleccion = 4;

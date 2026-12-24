@@ -15,7 +15,7 @@ void reiniciar_motor(Motor *m) {
     m->cierre = m->trans = m->golpe = m->sacudida = m->destello = NULL; m->modo_juego = 0;
 }
 void entrar_titulo(Programa *p) {
-    p->fundido.activo = false; p->gc = GC_NADA;
+    p->fundido.activo = false; p->gc = GC_NADA; p->pendiente = PEND_NADA; capitulos_cortar(p);
     cerrar_modales(p);
     video_cerrar(&p->vid); p->en_video = false;
     historial_limpiar(&p->hist);
@@ -127,6 +127,11 @@ int paso_extra(Programa *p, uint32_t dt) {
         mezcla_paso(&p->z, dt); pantalla_componer(&p->pant, m);
         return R_CUADRO;
     }
+    if (eacc == PE_SIGUE && p->flanco & 0x102000u && pant_extra_quieta(&p->p_extra)) {               /* 0x44ad30, 0x451990, 0x45d320, 0x450070 */
+        pant_extra_dibujar(&p->p_extra, &p->ui, &p->m, &p->pant.cuadro);
+        if (p->flanco & 0x2000u) abrir_menu(p); else abrir_opciones(p);
+        return fin_modal(p, dt);
+    }
     mezcla_paso(&p->z, dt);
     pant_extra_dibujar(&p->p_extra, &p->ui, &p->m, &p->pant.cuadro);
     return R_CUADRO;
@@ -156,10 +161,16 @@ int paso_titulo(Programa *p, uint32_t dt) {
         abrir_opciones(p);
         return fin_modal(p, dt);
     }
+    if (act == PT_MENU) {
+        pant_titulo_dibujar(&p->p_titulo, &p->ui, &p->pant.cuadro);
+        abrir_menu(p);
+        return fin_modal(p, dt);
+    }
     if (act == PT_SALIR) return R_SALIR;
     if (act >= PT_EXTRA_CG && act <= PT_EXTRA_VOZ) {
         pant_titulo_cerrar(&p->p_titulo);
         pant_extra_abrir(&p->p_extra, &p->ui, &p->m, act - PT_EXTRA_CG, p->extra_char, false); voces_abrir(p);
+        p->p_extra.auto_voz_cg = p->opc.cg_voz != 0;
         for (int i = 0; i < 22; i++) if (p->exe.bgm_pista[i] == (int32_t)p->extra_bgm) p->p_extra.bgm_actual = i;
         mezcla_paso(&p->z, dt);
         return R_CUADRO;

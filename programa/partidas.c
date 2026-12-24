@@ -1,5 +1,6 @@
 /* partidas.c - guardar y cargar: ranuras, F5/F9, autoguardado, al salir, y la pantalla de guardar. */
 #include "programa.h"
+#include "cartel.h"
 
 void ruta_de(const Programa *p, char r[600], const char *nombre) { snprintf(r, 600, "%.499s%.90s", p->datos, nombre); }
 bool guardar_sistema(Programa *p) {
@@ -31,13 +32,14 @@ bool guardar(Programa *p, const char *nombre) {
     return ok;
 }
 bool en_juego_guardable(const Programa *p) {
-    return !p->en_titulo && p->inicio == INI_NADA && !p->en_video && !p->p_creditos.activo && !p->gc && !p->volver_titulo &&
+    return !p->en_titulo && p->inicio == INI_NADA && !p->en_video && !p->p_creditos.activo && !p->gc && !p->cap.fase && !p->volver_titulo &&
            !p->pausa.pausado && p->m.modo_juego == 0 && p->foto.n > 0;
 }
 /* lo que hacen 0x46ec30 y 0x46bb40: el Estado, las capas y los bucles de la partida, sin ventanas. Cierra lo que hubiera abierto */
 static bool instalar(Programa *p, const Bloque *b) {
     if (!partida_poner(&p->m, &p->z, b)) return false;
     p->fundido.activo = false; p->gc = GC_NADA; if (b != &p->carga) { p->gc_carga = CARGA_NADA; bloque_soltar(&p->carga); }     /* F9 en medio de una carga */
+    p->pendiente = PEND_NADA; if (!p->cap_mantener_hist) capitulos_cortar(p);          /* el salto de capitulos sigue con lo suyo */
     cerrar_modales(p);
     pant_logo_cerrar(&p->p_logo);
     pant_entrada_cerrar(&p->p_entrada);
@@ -140,6 +142,7 @@ void sacar_foto(Programa *p) {
     }
 }
 /* Hooks de historial de capitulos (op 0x36 / 0x39) y autoguardado (0x62 / 0x46) */
+void cb_no_leido(void *u) { Programa *p = u; if (p->opc.avisar_no_leido && !p->sin_titulo) { p->pendiente = PEND_NO_LEIDO; p->pend_falta = PEND_CUADROS; } }        /* 0x4761d6 */
 void cb_cap_borrar(void *u) { caphist_limpiar(&((Programa *)u)->caphist); }
 void cb_auto(void *u, uint8_t tipo) {
     Programa *p = u;
@@ -201,12 +204,12 @@ static void paso_guardar(Programa *p, uint32_t dt) {
     int acc = pant_guardar_paso(g, &p->ui, dt, p->input, p->flanco, p->rueda, (int)p->mx, (int)p->my, &ranura);
     if (ranura >= 0) pant_guardar_ruta(p->datos, ranura, r, sizeof r);
     if (acc == PG_GUARDAR) {
-        bool ok = guardar_ranura(p, ranura); if (!ok) cartel(p, "No se pudo guardar");
+        bool ok = guardar_ranura(p, ranura); if (!ok) cartel(p, JP_CART_NO_GUARDA);
         pant_guardar_hecho(g, acc, ranura, ok);
     } else if (acc == PG_CARGAR) {                               /* 0x46bb40: se lee y se revisa antes de cerrar nada */
         bool ok = bloque_leer(&p->carga, r) && partida_sirve(&p->m, &p->carga);
         if (ok) { p->gc_carga = CARGA_PARTIDA; p->ultima_ranura = ranura; }
-        else { bloque_soltar(&p->carga); cartel(p, "Partida danada"); }
+        else { bloque_soltar(&p->carga); cartel(p, JP_CART_DANADA); }
         pant_guardar_hecho(g, acc, ranura, ok);
     } else if (acc == PG_NUEVA) {
         p->gc_carga = CARGA_NUEVA; p->ultima_ranura = ranura;
@@ -217,6 +220,12 @@ static void paso_guardar(Programa *p, uint32_t dt) {
     }
     if (g->cerrando) { p->gc = GC_CIERRA; p->gc_falta = 2; }     /* 0x46be90 -> 0x40aac0 -> 0x46be70 */
     componer_modal(p);
+}
+/* desde el menu: 0x407f50 elige la entrada (0x467e70) y sigue por 0x407e50, los mismos fundidos que una ranura */
+bool cargar_auto_fundido(Programa *p, int idx) {
+    if (!autopila_tomar(&p->autopila, idx, &p->carga)) return false;
+    if (!partida_sirve(&p->m, &p->carga)) { bloque_soltar(&p->carga); return false; }
+    p->gc_carga = CARGA_PARTIDA; p->gc = GC_FUNDE; return true;
 }
 int paso_gc(Programa *p, uint32_t dt) {
     switch (p->gc) {
@@ -261,7 +270,7 @@ int paso_gc(Programa *p, uint32_t dt) {
     case GC_INSTALA: {                                           /* 0x46ec30 */
         UiFundido f = p->fundido; p->fundido = (UiFundido){ 0 };
         bool ok = instalar(p, &p->carga); bloque_soltar(&p->carga); p->gc_carga = CARGA_NADA; p->fundido = f;
-        if (!ok) { p->gc = GC_NADA; cartel(p, "Partida danada"); entrar_titulo(p); break; }       /* ya se reviso antes: solo sin memoria */
+        if (!ok) { p->gc = GC_NADA; cartel(p, JP_CART_DANADA); entrar_titulo(p); break; }       /* ya se reviso antes: solo sin memoria */
         p->gc = GC_MUESTRA; fundido_corre(p, dt, false); p->m.dt = 0; pantalla_componer(&p->pant, &p->m); ui_fundido_dibujar(&p->fundido, &p->pant.cuadro, NULL);
         break;
     }

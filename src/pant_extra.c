@@ -414,6 +414,7 @@ void pant_extra_abrir(PantExtra *pe, UiComun *u, Motor *m, int modo, int char_in
     }
 }
 
+bool pant_extra_quieta(const PantExtra *pe) { return pant_extra_listo(pe) && !(pe->est == X_MENU && pe->visor_activo); }
 bool pant_extra_listo(const PantExtra *pe) {
     return pe->activo && !pe->espera && !pe->bgm_espera && (pe->est == X_MENU ? !pe->visor_activo || pe->visor_est == 13 : pe->est == X_RM_LISTA && pe->rm_est == 4);
 }

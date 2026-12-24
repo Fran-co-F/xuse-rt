@@ -707,6 +707,13 @@ void ventana_origen(const Ventana *v, int *x, int *y) {
     *x = v->win_x + sk->body_m[0]; *y = v->win_y + sk->body_m[1];
 }
 
+void ventana_rehacer(Ventana *v) {
+    v->skin_cargado = -1;                                        /* 0x49c060 */
+    texto_reestilar(&v->cuerpo, v->calidad, v->sombra);          /* 0x486300 */
+    texto_reestilar(&v->nombre, v->calidad, v->sombra);
+    v->blog_texto_ok = v->cap_texto_ok = v->blog_lista_ok = false;
+}
+
 void ventana_reiniciar(Ventana *v, const Motor *m) {
     v->motor = m; sel_limpiar(v); ventana_cb_evento(v, TX_EV_LIMPIAR);
     v->bar_cap = -1; v->bar_hover = -2;

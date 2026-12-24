@@ -6,6 +6,7 @@
  *   --prueba N        N cuadros de 16 ms con clics y elecciones al azar (--semilla), sin esperar; solo imprime numeros
  *   --fuente ARCHIVO  msgothic.ttc, la fuente del original; se recuerda para la proxima vez */
 #include "programa.h"
+#include "cartel.h"
 #include <SDL3/SDL_main.h>
 
 Programa P;
@@ -41,12 +42,12 @@ int main(int argc, char **argv) {
     if (!mezcla_abrir(&p->z, p->hd, cd) || !motor_abrir(&p->m, guion, &s)) return fallo("No se encontraron los datos del juego.", p->juego);
     p->m.cfg.rueda_avanza = p->m.cfg.voz_sigue = true;           /* 0x46d000 */
     if (!pantalla_abrir(&p->pant, p->hd, &p->m.azar) || !motor_empezar(&p->m, escena)) return fallo("No se pudo empezar.", "");
-    ventana_motor(&p->pant.ven, &p->m); if (!poner_fuente(p, fuente)) cartel(p, "Falta la fuente: --fuente msgothic.ttc");
+    ventana_motor(&p->pant.ven, &p->m); if (!poner_fuente(p, fuente)) cartel(p, JP_CART_FUENTE);
     if (!exe_cargar(&p->exe, p->juego, &p->m.etiquetas)) aviso("sin Farthest2015.exe (bin/ o la carpeta del juego), o de otra version: los extras y los creditos quedan apagados");
     ui_comun_abrir(&p->ui, p->hd, p->pant.ven.fuente); p->ui.exe = &p->exe; ui_pausa_iniciar(&p->pausa);
     p->ui.se_sys = s_sys; p->ui.se_u = p; p->lineas_rueda = renglones_rueda();
     p->pant.ven.se_sys = s_sys; p->pant.ven.se_u = p;
-    p->m.cap_inicio_cb = cb_cap_inicio; p->m.cap_borrar_cb = cb_cap_borrar; p->m.auto_cb = cb_auto; p->m.hooks_u = p;
+    p->m.cap_inicio_cb = cb_cap_inicio; p->m.cap_borrar_cb = cb_cap_borrar; p->m.no_leido_cb = cb_no_leido; p->m.auto_cb = cb_auto; p->m.hooks_u = p;
     autopila_limpiar(&p->autopila);
     historial_limpiar(&p->hist);
     opciones_defecto(&p->opc);
@@ -58,12 +59,13 @@ int main(int argc, char **argv) {
         sistema_leer_opciones(&p->paso, &p->opc); sistema_leer_visitas(&p->paso, &p->visitas); sistema_leer_ultimas(&p->paso, &p->ultima_ranura, &p->ultima_guardada);
     }
     opciones_aplicar(&p->opc, &p->m, &p->pant.ven, &p->z);
-    if (seguir) { if (!cargar(p, "al_salir.xrt")) cartel(p, "No hay partida para seguir"); }
+    if (seguir) { if (!cargar(p, "al_salir.xrt")) cartel(p, JP_CART_SIN_SEGUIR); }
     else if (!prueba && !con_escena) entrar_inicio_logo(p);
     p->sin_titulo = prueba && !entrada;
     if (!prueba) {
         SDL_AudioSpec e = { SDL_AUDIO_F32, 2, MEZCLA_HZ }; p->z.traba = trabar; p->z.u = p;
         if ((p->audio = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &e, pedir_audio, p))) SDL_ResumeAudioStreamDevice(p->audio); else aviso("sin sonido: %s", SDL_GetError());
+        mando_encender(p);
     }
     int res = 0, c = R_CUADRO;
     if (pro_f4) res = probar_fase4(p);
@@ -74,8 +76,8 @@ int main(int argc, char **argv) {
         while (c == R_CUADRO) {
             uint64_t t = SDL_GetTicks(); uint32_t dt = t - antes > 100 ? 100 : (uint32_t)(t - antes); antes = t;                  /* 0x519098, con tope */
             if (!eventos(p)) break;
-            c = cuadro(p, dt); mostrar(p); SDL_RenderPresent(p->ren);
-            uint64_t d = SDL_GetTicks() - t; if (d < MS_CUADRO && (p->en_video || !(p->m.skip || p->input & E_CTRL))) SDL_Delay((uint32_t)(MS_CUADRO - d));       /* 0x406f30: con skip o Ctrl no espera */
+            c = vuelta(p, dt); mostrar(p); SDL_RenderPresent(p->ren);
+            uint32_t falta = falta_cuadro(p, SDL_GetTicks() - t); if (falta) SDL_Delay(falta);
             /* sin audio nadie saca muestras y las voces no terminarian nunca */
             if (!p->audio) { static float b[4410 * 2]; mezcla_sacar(&p->z, b, dt * 441 / 10); }
         }
@@ -84,7 +86,7 @@ int main(int argc, char **argv) {
         else guardar_sistema(p);
     }
     if (p->audio) SDL_DestroyAudioStream(p->audio);
-    p->z.traba = NULL; caphist_limpiar(&p->caphist); autopila_limpiar(&p->autopila); ui_fundido_soltar(&p->fundido); pant_creditos_cerrar(&p->p_creditos); pant_extra_cerrar(&p->p_extra); pant_capitulos_cerrar(&p->p_cap); ui_fundido_soltar(&p->cap.fun); cap_cartel_cerrar(&p->cap.cartel); cap_cartel_cerrar(&p->voz_cartel); pant_logo_cerrar(&p->p_logo); pant_entrada_cerrar(&p->p_entrada); pant_titulo_cerrar(&p->p_titulo); pant_historial_cerrar(&p->p_hist); pant_opciones_cerrar(&p->p_opciones); pant_guardar_cerrar(&p->p_guardar); ui_pausa_cerrar(&p->pausa); ui_comun_cerrar(&p->ui); exe_soltar(&p->exe); video_cerrar(&p->vid); mezcla_cerrar(&p->z); pantalla_cerrar(&p->pant); motor_cerrar(&p->m); bloque_soltar(&p->foto); bloque_soltar(&p->paso); bloque_soltar(&p->carga);
+    mando_apagar(p); ui_sino_cerrar(&p->salir); p->z.traba = NULL; caphist_limpiar(&p->caphist); autopila_limpiar(&p->autopila); ui_fundido_soltar(&p->fundido); pant_creditos_cerrar(&p->p_creditos); pant_extra_cerrar(&p->p_extra); pant_capitulos_cerrar(&p->p_cap); ui_fundido_soltar(&p->cap.fun); cap_cartel_cerrar(&p->cap.cartel); cap_cartel_cerrar(&p->voz_cartel); pant_logo_cerrar(&p->p_logo); pant_entrada_cerrar(&p->p_entrada); pant_titulo_cerrar(&p->p_titulo); pant_historial_cerrar(&p->p_hist); pant_opciones_cerrar(&p->p_opciones); pant_guardar_cerrar(&p->p_guardar); ui_pausa_cerrar(&p->pausa); ui_comun_cerrar(&p->ui); exe_soltar(&p->exe); video_cerrar(&p->vid); mezcla_cerrar(&p->z); pantalla_cerrar(&p->pant); motor_cerrar(&p->m); bloque_soltar(&p->foto); bloque_soltar(&p->paso); bloque_soltar(&p->carga);
     if (p->tex_vid) SDL_DestroyTexture(p->tex_vid);
     SDL_DestroyTexture(p->tex); SDL_DestroyRenderer(p->ren); SDL_DestroyWindow(p->ven); SDL_Quit(); return res;
 }

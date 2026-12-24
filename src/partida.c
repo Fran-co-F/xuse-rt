@@ -310,9 +310,26 @@ void opciones_defecto(OpcionesJuego *o) {
     o->confirmar_borrar = 1;
     o->mostrar_prev = 1;
     o->barras_fijas = 1;
+    o->voces = 0xffffffffu;
+    o->avisar_no_leido = o->confirmar_rapido_guardar = o->confirmar_rapido_cargar = o->confirmar_auto = o->confirmar_titulo = 1;
+    o->confirmar_salir = o->confirmar_opciones = o->confirmar_descartar = o->confirmar_capitulo = o->avisar_capitulo = 1;
+    o->cuadros = 1; o->partes = 1; o->rueda_marcas = 1; o->rueda_cierra_hist = 1; o->cg_voz = 1; o->mando = 1;
 }
 
 static int32_t acotar_i32(int32_t v, int32_t lo, int32_t hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+/* Las opciones van en dos bloques: "sOPT" (el de siempre) y "sOP2" (las que se sumaron); un sistema.xrt sin el segundo deja esas en su valor inicial */
+enum { SOP2_N = 22 };
+static void leer_sop2(const int32_t *e, OpcionesJuego *o) {
+    uint8_t *const casilla[SOP2_N] = {
+        NULL, &o->avisar_no_leido, &o->confirmar_rapido_guardar, &o->confirmar_rapido_cargar, &o->confirmar_auto, &o->confirmar_titulo,
+        &o->confirmar_salir, &o->confirmar_opciones, &o->confirmar_descartar, &o->confirmar_capitulo, &o->avisar_capitulo, &o->cap_sobrescribe,
+        NULL, NULL, &o->menu_atajos, &o->partes, &o->sin_foco, NULL, &o->rueda_cierra_hist, &o->cg_voz, &o->sysvoz_carpeta, &o->mando,
+    };
+    for (int i = 0; i < SOP2_N; i++) if (casilla[i]) *casilla[i] = e[i] != 0;
+    o->voces = (uint32_t)e[0]; o->cuadros = (uint8_t)acotar_i32(e[12], 0, 3);
+    o->menu_pos = (uint8_t)acotar_i32(e[13], 0, 2); o->rueda_marcas = (uint8_t)acotar_i32(e[17], 1, 10);
+}
 
 bool sistema_agregar_opciones(Bloque *b, const OpcionesJuego *o) {
     if (!b || !o || !sano(b)) return false;
@@ -328,6 +345,12 @@ bool sistema_agregar_opciones(Bloque *b, const OpcionesJuego *o) {
         (o->confirmar_borrar ? 1 : 0) | (o->mostrar_prev ? 2 : 0) | (o->barras_fijas ? 4 : 0),
     };
     bloque(b, "sOPT", 0, d, 4, 25);
+    int32_t e[SOP2_N] = {
+        (int32_t)o->voces, o->avisar_no_leido, o->confirmar_rapido_guardar, o->confirmar_rapido_cargar, o->confirmar_auto, o->confirmar_titulo,
+        o->confirmar_salir, o->confirmar_opciones, o->confirmar_descartar, o->confirmar_capitulo, o->avisar_capitulo, o->cap_sobrescribe,
+        o->cuadros, o->menu_pos, o->menu_atajos, o->partes, o->sin_foco, o->rueda_marcas, o->rueda_cierra_hist, o->cg_voz, o->sysvoz_carpeta, o->mando,
+    };
+    bloque(b, "sOP2", 0, e, 4, SOP2_N);
     return cerrar(b);
 }
 
@@ -360,8 +383,9 @@ bool sistema_leer_visitas(const Bloque *b, uint64_t *n) {
 
 bool sistema_leer_opciones(const Bloque *b, OpcionesJuego *o) {
     if (!b || !o || !sano(b)) return false;
-    uint32_t c[4]; const uint8_t *p; size_t off = 0;
+    uint32_t c[4]; const uint8_t *p; size_t off = 0; bool hay = false;
     while (siguiente(b, &off, c, &p)) {
+        if (es(c, "sOP2", 4) && c[3] >= SOP2_N) { int32_t e[SOP2_N]; memcpy(e, p, sizeof e); leer_sop2(e, o); continue; }
         if (!es(c, "sOPT", 4) || c[3] < 25) continue;
         int32_t d[25];
         memcpy(d, p, sizeof d);
@@ -369,7 +393,7 @@ bool sistema_leer_opciones(const Bloque *b, OpcionesJuego *o) {
             o->vol[i] = acotar_i32(d[i], 0, 255);
             o->mudo[i] = d[4 + i] ? 1 : 0;
         }
-        o->bg_alfa = (uint8_t)acotar_i32(d[8], 0, 255);
+        o->bg_alfa = (uint16_t)acotar_i32(d[8], 0, 256);
         o->vel_texto = (uint32_t)acotar_i32(d[9], 0, 100);
         o->auto_base = (uint32_t)acotar_i32(d[10], 0, 5000);
         o->auto_letra = (uint32_t)acotar_i32(d[11], 0, 500);
@@ -388,9 +412,9 @@ bool sistema_leer_opciones(const Bloque *b, OpcionesJuego *o) {
         o->confirmar_borrar = (d[24] & 1) ? 1 : 0;
         o->mostrar_prev = (d[24] & 2) ? 1 : 0;
         o->barras_fijas = (d[24] & 4) ? 1 : 0;
-        return true;
+        hay = true;
     }
-    return false;
+    return hay;
 }
 
 /* ---------- historial de capitulos (0x5195a8, 0x464a40..0x4654e0) ---------- */

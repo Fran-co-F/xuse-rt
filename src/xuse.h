@@ -214,6 +214,8 @@ struct Motor {
         bool input_corta_skip, input_corta_auto;  /* 0x51ed44, 0x51ed45 */
         bool voz_sigue, skip_no_leido;   /* 0x51ed5d, 0x51ed63 */
         bool partes;                     /* 0x51ed18 bit 2: animar las partes (0x77) */
+        uint32_t voces_mudas;            /* ~0x51ed34: bit por personaje cuya voz no suena */
+        uint32_t auto_base;              /* 0x51ed3c: ms */
     } cfg;
     int32_t vars_local[N_VAR_LOCAL], vars_global[N_VAR_GLOBAL];   /* 0x51955c, 0x51954c */
     Bits leido, etiqueta_vista, cg_vista, memoria, memoria_vista; /* 0x519490, 0x5194a8, 0x51ea18, 0x51eaa0, 0x51eaec */
@@ -222,6 +224,7 @@ struct Motor {
     int (*cap_inicio_cb)(void *u);       /* opcional: 0x4753b0 historial de capitulos (1 = esperando dialogo) */
     void (*cap_borrar_cb)(void *u);      /* opcional: 0x475af0 op 0x39 borra historial de capitulos */
     void (*auto_cb)(void *u, uint8_t tipo); /* opcional: 0x467c60 autoguardado (1=eleccion, 4=enlace) */
+    void (*no_leido_cb)(void *u);        /* opcional: 0x4761d6 el skip se corto en un texto no leido */
     void *hooks_u;
     Partes *partes; uint32_t n_partes;   /* los .ap ya leidos */
     uint32_t azar;                       /* estado de rand(); ver azar() */

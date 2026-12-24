@@ -67,6 +67,7 @@ bool motor_abrir(Motor *m, const char *dir, const Salida *s) {
     m->est.texto.win_x = 67; m->est.texto.win_y = 50;    /* 0x486e3c / 0x486e43 */
     m->mx = -1; m->my = -1;
     m->cfg.partes = m->cfg.efectos = m->cfg.sel_corta_skip = m->cfg.sel_corta_auto = m->cfg.input_corta_skip = m->cfg.input_corta_auto = true;
+    m->cfg.auto_base = 2500;
     m->voz_vista = 0x67fu;                               /* 0x45fe80 */
     m->azar = 1; for (int i = 0; i < N_CAPAS; i++) m->est.capas[i].preset = -1;
     if ((size_t)snprintf(m->dir, sizeof m->dir, "%s", dir) >= sizeof m->dir) return false;

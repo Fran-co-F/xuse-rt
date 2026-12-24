@@ -1,5 +1,6 @@
 /* lectura.c - historial de textos y salto de capitulos. */
 #include "programa.h"
+#include "cartel.h"
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -43,11 +44,11 @@ int paso_historial(Programa *p, uint32_t dt) {
     uint32_t voz = 0; PantHistorial *h = &p->p_hist; Ventana *v = &p->pant.ven;
     if (h->cola) { h->cola--; vivir(p, dt); mezcla_paso(&p->z, dt); p->m.dt = 0; pantalla_componer(&p->pant, &p->m); if (!h->cola) cerrar_modales(p); return R_CUADRO; }
     bool vive = pant_historial_vive_escena(h);
-    int r = pant_historial_paso(h, dt, p->m.cfg.efectos, true, p->input, p->flanco, p->rueda, (int)p->mx, (int)p->my, mezcla_suena(&p->z, CANAL_VOZ), &voz);
+    int r = pant_historial_paso(h, dt, p->m.cfg.efectos, p->opc.rueda_cierra_hist != 0, p->input, p->flanco, p->rueda, (int)p->mx, (int)p->my, mezcla_suena(&p->z, CANAL_VOZ), &voz);
     if (r & PH_ESCONDER) v->visible = v->wait_visible = false;   /* 0x46fd80 */
     if (r & PH_FOTO) ui_fondo_capturar(&p->pausa.fondo, &p->pant.cuadro, 0);
     if (r & PH_VELAR) ui_velar(&p->pausa.fondo, &p->pausa.fondo);
-    if (r & PH_VOZ) mezcla_sonar(&p->z, CANAL_VOZ, (voz - 1u) % 100000u + 1u, 0, false);
+    if (r & PH_VOZ && ((voz - 1u) / 100000u >= 32u || p->opc.voces >> (voz - 1u) / 100000u & 1u)) mezcla_sonar(&p->z, CANAL_VOZ, (voz - 1u) % 100000u + 1u, 0, false);
     if (r & PH_CALLAR) mezcla_callar(&p->z, CANAL_VOZ, 0, 100);
     if (vive) vivir(p, dt);
     if (vive && h->est == HE_ESCONDE && v->visible) ventana_barras_paso(v, &p->m, NULL);     /* la barra todavia mira el mouse */
@@ -86,7 +87,7 @@ int paso_capitulos(Programa *p, uint32_t dt) {
     CapSalto *c = &p->cap; Ventana *v = &p->pant.ven; int acc;
     switch (c->fase) {
     case CS_PREGUNTA:                                            /* 0x475460: el cartel sobre el juego quieto */
-        if (!cap_cartel_paso(&c->cartel, &p->ui, dt, p->input, p->flanco, p->rueda, p->m.cfg.rueda_avanza, (int)p->mx, (int)p->my)) { c->respuesta = c->cartel.si ? 1 : 2; c->fase = CS_NADA; return cuadro(p, dt); }
+        if (!cap_cartel_paso(&c->cartel, &p->ui, dt, p->input, p->flanco, p->rueda, p->m.cfg.rueda_avanza, (int)p->mx, (int)p->my)) { if (!c->cartel.aviso) c->respuesta = c->cartel.si ? 1 : 2; c->fase = CS_NADA; return cuadro(p, dt); }
         p->m.dt = 0; pantalla_componer(&p->pant, &p->m); cap_cartel_dibujar(&c->cartel, &p->ui, &p->pant.cuadro); break;
     case CS_PIDE:
         ui_pausa_entrar(&p->pausa, PANT_CAPITULOS, v); vivir(p, dt); componer_escena(p); c->fase++; break;
@@ -118,7 +119,7 @@ int paso_capitulos(Programa *p, uint32_t dt) {
         p->cap_mantener_hist = true; p->caphist.cursor = idx + 1;
         ok = poner(p, &p->caphist.e[idx].foto);
         p->cap_mantener_hist = false; c->idx = -1; c->respuesta = 0;
-        if (!ok) { c->fase = CS_NADA; ui_fundido_soltar(&c->fun); cartel(p, "Capitulo danado"); cerrar_modales(p); break; }
+        if (!ok) { c->fase = CS_NADA; ui_fundido_soltar(&c->fun); cartel(p, JP_CART_DANADA); cerrar_modales(p); break; }
         funde(p, dt, false); p->m.dt = 0; componer_escena(p); c->fase++; break;
     }
     case CS_MUESTRA: { bool sigue = funde(p, dt, true); vivir(p, dt); componer_escena(p); if (!sigue) c->fase++; break; }
@@ -126,12 +127,18 @@ int paso_capitulos(Programa *p, uint32_t dt) {
     }
     mezcla_paso(&p->z, dt); return R_CUADRO;
 }
+bool capitulos_quietos(const Programa *p) { return p->cap.fase == CS_LISTA; }
+void capitulos_cortar(Programa *p) { p->cap.fase = CS_NADA; p->cap.respuesta = 0; p->cap.idx = -1; ui_fundido_soltar(&p->cap.fun); cap_cartel_cerrar(&p->cap.cartel); }
 /* 0x475460 y 0x4753b0, desde la op 0x36: si despues de volver atras quedan capitulos adelante, pregunta antes de pisarlos */
 int cb_cap_inicio(void *u) {
     Programa *p = u; CapSalto *c = &p->cap;
     if (caphist_hay_futuro(&p->caphist) && c->respuesta != 1) {
         if (c->respuesta == 2) { c->respuesta = 0; abrir_capitulos(p, true); return 1; }          /* 0x408a30: la lista, sin poder cancelar */
-        cap_cartel_pedir(&c->cartel, JP_CAP_SEGUIR, JP_CAP_SOBRE, JP_CAP_MOVER, false); c->fase = CS_PREGUNTA; return 1;
+        if (p->opc.confirmar_capitulo) { cap_cartel_pedir(&c->cartel, JP_CAP_SEGUIR, JP_CAP_SOBRE, JP_CAP_MOVER, false); c->fase = CS_PREGUNTA; return 1; }
+        c->respuesta = p->opc.cap_sobrescribe ? 1 : 2;           /* 0x51ed62 */
+        const char *aviso = p->opc.avisar_capitulo ? rec_cadena(&p->exe, c->respuesta == 1 ? 0x50a460 : 0x50a488) : "";
+        if (*aviso) { cap_cartel_aviso(&c->cartel, aviso); c->fase = CS_PREGUNTA; return 1; }
+        if (c->respuesta == 2) { c->respuesta = 0; abrir_capitulos(p, true); return 1; }
     }
     c->respuesta = 0;
     if (partida_tomar(&p->m, &p->z, &p->paso)) caphist_empujar(&p->caphist, p->m.cap_nombre, &p->paso);        /* 0x464cc0 */
