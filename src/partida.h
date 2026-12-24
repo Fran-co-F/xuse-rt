@@ -82,7 +82,7 @@ typedef struct {
     uint8_t rueda_marcas;                /* 1..10 marcas de rueda por paso (0x51ed58: def 1) */
     uint8_t rueda_cierra_hist;           /* 0/1 (0x51ed59: def 1) */
     uint8_t cg_voz;                      /* 0/1 (0x51ed5b: def 1) */
-    uint8_t sysvoz_carpeta;              /* 0/1 (0x51ed5c: def 0): sin efecto, la pantalla que lo lee guarda sonidos de Windows */
+    uint8_t sysvoz_carpeta;              /* 0/1 (0x51ed5c: def 0): al poner una voz como sonido de Windows, preguntar la carpeta */
     uint8_t mando;                       /* 0/1 (0x51ed6c: def 1), al volver a abrir */
 } OpcionesJuego;
 

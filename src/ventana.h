@@ -101,6 +101,8 @@ typedef struct {
 
     /* Estado de ventana de dialogo (TextWindow + AdvText) */
     bool visible;                    /* ventanas visibles (ventanas_ocultar / 0x40 / 0x52 / 0x53) */
+    int enlace_cap;                  /* enlace apretado + 1 (0: ninguno): se sigue al soltar encima */
+    bool oculta;                     /* 0x407690: tambien se esconden la eleccion y las barras solas */
     bool barras_solas;   /* 0x470200 (op 0x62): se fue la ventana de texto pero las barras siguen */
     bool texto_creado;               /* tarea AdvText viva (para emular tarea->nueva en primer cuadro) */
     bool texto_nuevo;                /* AdvText se creo en este cuadro: salta primer paso de revelado */
@@ -204,7 +206,7 @@ void ventana_cb_evento(void *u, int ev);
 void ventana_cb_cuadro(void *u, const Motor *m);
 void ventana_cb_sel_abrir(void *u, uint16_t n, const uint8_t *datos, size_t tam);
 int ventana_cb_sel_elegida(void *u);
-bool ventana_cb_enlace_clic(void *u, const Motor *m, uint16_t *indice_tabla, uint32_t *extra);
+int ventana_cb_enlace_clic(void *u, const Motor *m, uint16_t *indice_tabla, uint32_t *extra);
 
 /* Composicion por orden_dibujo (desde pantalla_componer) */
 int ventana_elementos(const Ventana *v, VentanaElem out[VEN_N_ELEM]);

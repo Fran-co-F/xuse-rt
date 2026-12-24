@@ -41,9 +41,12 @@ int probar(Programa *p, long n, uint32_t semilla) {
             p->mx = (float)(v->sel.base_x + v->sel.btn_w / 2);
             p->my = (float)(v->sel.base_y + 49 * v->sel.capturado + v->sel.btn_h / 2);
         } else if (p->flanco && v->sel.activa) { p->mx = (float)(v->sel.base_x + v->sel.btn_w / 2); p->my = (float)(v->sel.base_y + 49 * (int)dado(&semilla, (uint32_t)v->sel.n) + v->sel.btn_h / 2); }      /* 0x4793b0: una opcion cada 49 pixeles */
-        else if (p->flanco && v->visible && v->rev_completo && v->cuerpo.n_enlaces && dado(&semilla, 4)) {                 /* clic de verdad en un enlace: tres de cada cuatro veces */
+        else if (v->enlace_cap && (size_t)v->enlace_cap <= v->cuerpo.n_enlaces) {        /* apretado: ahora se suelta encima */
+            const TextoEnlace *e = &v->cuerpo.enlaces[v->enlace_cap - 1]; int ox, oy; ventana_origen(v, &ox, &oy);
+            p->mx = (float)(ox + (e->rx0 + e->rx1) / 2); p->my = (float)(oy + (e->ry0 + e->ry1) / 2); en_enlace = !p->flanco;
+        } else if (p->flanco && v->visible && v->rev_completo && v->cuerpo.n_enlaces && dado(&semilla, 4)) {                 /* clic de verdad en un enlace: tres de cada cuatro veces */
             const TextoEnlace *e = &v->cuerpo.enlaces[dado(&semilla, (uint32_t)v->cuerpo.n_enlaces)]; int ox, oy; ventana_origen(v, &ox, &oy);
-            if (e->caja_ok) { p->mx = (float)(ox + (e->rx0 + e->rx1) / 2); p->my = (float)(oy + (e->ry0 + e->ry1) / 2); en_enlace = true; }
+            if (e->caja_ok) { p->mx = (float)(ox + (e->rx0 + e->rx1) / 2); p->my = (float)(oy + (e->ry0 + e->ry1) / 2); }
         }
         p->input = p->flanco; if (ruta_cob) { if (p->en_video) p->input = p->flanco = i % 8 == 4 ? E_CLIC : 0; else if (i % 64 < 48 && !v->sel.activa) { p->input |= E_CTRL; p->flanco = i % 64 ? 0 : E_CTRL; } }
         uint32_t antes_prof = m->sub_prof; bool antes_sel = v->sel.activa;
@@ -294,6 +297,10 @@ int probar_fase4(Programa *p) {
         SDL_free(d); SDL_RemovePath(wav);
         char mal[700]; snprintf(mal, sizeof mal, "%sno_existe/x.wav", p->datos); p->voz_respuesta = mal; p->cartel_ms = 0; ELEGIR(473, 478); PASO(0, 473, 478);
         F4_VER(p->cartel_ms && !SDL_GetPathInfo(mal, NULL)); p->voz_respuesta = NULL;                /* no se pudo: avisa y sigue */
+        p->opc.sysvoz_carpeta = 1; p->voz_respuesta = p->datos; p->cartel_ms = 0; ELEGIR(536, 478); F4_VER(!p->voz_cartel.est && !p->cartel_ms);   /* pide la carpeta en vez de preguntar */
+        PASO(0, 536, 478); F4_VER(p->cartel_ms && !p->voz_cartel.est); p->voz_respuesta = NULL; p->cartel_ms = 0;
+        ELEGIR(536, 478); PASO(0, 536, 478); F4_VER(!p->cartel_ms && !p->voz_cartel.est); p->opc.sysvoz_carpeta = 0;      /* cancelar: nada */
+        for (int f = 0; f < 30; f++) PASO(0, 536, 478);
         ELEGIR(536, 478); PASO(0, 536, 478); F4_VER(p->voz_cartel.est && !p->voz_cartel.aviso);       /* pregunta; Esc es que no */
         for (int f = 0; f < 30; f++) PASO(0, 536, 478);
         PASO(E_ESC, 536, 478); for (int f = 0; f < 30; f++) PASO(0, 536, 478);

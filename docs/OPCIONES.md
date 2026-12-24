@@ -93,10 +93,10 @@ Al llegar a un texto nuevo un clic corta el skip aunque `0x418` esté apagado: e
 | `0x461` teclas en el menú | `0x51ed60` | `menu_abrir` | si se dibujan | funciona |
 | `0x484` seguir sin el foco | `0x51ed64` | `vuelta` (`0x405760`) | si el texto se sigue escribiendo | funciona |
 | `0x486` control de juego | `0x51ed6c` | `mando.c` (`0x4adb90`) | eventos simulados: si Enter avanza | funciona; sin probar con un control de verdad |
-| `0x41b` elegir dónde se guarda la voz de sistema | `0x51ed5c` | nada | que no se pueda tocar | **PENDIENTE** |
+| `0x41b` elegir dónde se guarda la voz de sistema | `0x51ed5c` | `voz_sistema` (`0x45d320`) | la respuesta simulada del cuadro de carpeta | funciona; solo Windows tiene ese botón |
 
 `0x446` se habilita con `0x414`. El control de juego se busca al arrancar: si se prende la opción, vale desde la próxima vez.
-`0x41b` lo lee solo el botón que pone una voz como sonido de Windows (`programa/voces.c`), que hoy usa siempre `Documentos`: falta conectar la elección.
+`0x41b` lo lee solo el botón que pone una voz como sonido de Windows (`programa/voces.c`): prendido, en vez de preguntar si seguir pide la carpeta; apagado, usa `Documentos`.
 
 ## El cuadro
 

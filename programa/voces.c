@@ -11,7 +11,7 @@
 
 /* la respuesta del dialogo llega cuando quiere y a veces desde otro hilo: deja la ruta y cambia est; escribir, escribe voces_paso */
 enum { DLG_NADA, DLG_ABIERTO, DLG_ELEGIDO, DLG_FALLO };
-static struct { SDL_AtomicInt est; uint32_t idx; char ruta[1024]; } dlg;
+static struct { SDL_AtomicInt est; uint32_t idx; bool sistema; char ruta[1024]; } dlg;       /* sistema: se pidio la carpeta de un sonido de Windows */
 
 static void a_utf8(const char *cp932, char *s, size_t n) {
     s[0] = 0;
@@ -37,21 +37,16 @@ static void SDLCALL respuesta(void *u, const char *const *l, int filtro) {
     (void)u; (void)filtro; int e = l ? DLG_NADA : DLG_FALLO;
     if (l && l[0]) {
         const char *b = l[0]; for (const char *q = b; *q; q++) if (*q == '/' || *q == '\\') b = q + 1;
-        e = (size_t)snprintf(dlg.ruta, sizeof dlg.ruta, "%s%s", l[0], strchr(b, '.') ? "" : ".wav") < sizeof dlg.ruta ? DLG_ELEGIDO : DLG_FALLO;
+        e = (size_t)snprintf(dlg.ruta, sizeof dlg.ruta, "%s%s", l[0], dlg.sistema || strchr(b, '.') ? "" : ".wav") < sizeof dlg.ruta ? DLG_ELEGIDO : DLG_FALLO;
     }
     SDL_SetAtomicInt(&dlg.est, e);
 }
 void voz_guardar(Programa *p, uint32_t idx0) {
     static const SDL_DialogFileFilter WAV = { "WAV", "wav" }; char nom[300], r[900]; const char *doc = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS);
     if (SDL_GetAtomicInt(&dlg.est) != DLG_NADA || !voz_nombre(p, idx0, nom, sizeof nom)) return;     /* uno por vez */
-    dlg.idx = idx0; SDL_SetAtomicInt(&dlg.est, DLG_ABIERTO);
+    dlg.idx = idx0; dlg.sistema = false; SDL_SetAtomicInt(&dlg.est, DLG_ABIERTO);
     if (p->prueba) { const char *l[2] = { p->voz_respuesta, NULL }; respuesta(NULL, l, -1); return; }       /* en las pruebas nunca se abre: contesta esto */
     snprintf(r, sizeof r, "%s%s", doc ? doc : "", nom); SDL_ShowSaveFileDialog(respuesta, NULL, p->ven, &WAV, 1, r);
-}
-void voces_paso(Programa *p) {
-    int e = SDL_GetAtomicInt(&dlg.est); if (e < DLG_ELEGIDO) return;
-    bool ok = e == DLG_ELEGIDO && voz_escribir(p, dlg.idx, dlg.ruta);
-    cartel(p, ok ? JP_CART_VOZ_OK : JP_CART_VOZ_MAL); SDL_SetAtomicInt(&dlg.est, DLG_NADA);
 }
 
 /* ---------- sonidos de Windows ---------- */
@@ -66,27 +61,44 @@ static bool abrir_clave(const Programa *p, int linea, REGSAM modo, HKEY *k) {   
 }
 static bool hay(const Programa *p, int linea) { HKEY k; if (!abrir_clave(p, linea, KEY_READ, &k)) return false; RegCloseKey(k); return true; }
 /* 0x45b890. El original arma bien el WAV pero escribe en la clave lo que quedo en la pila y no su ruta; aca va la ruta, que es lo que dice su mensaje de error */
-static bool poner_sonido(Programa *p, uint32_t idx0) {
-    char nom[300], dir[900], r[1200]; wchar_t w[1200]; HKEY k; const char *doc = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS);
-    if (!doc || !voz_nombre(p, idx0, nom, sizeof nom)) return false;
-    snprintf(dir, sizeof dir, "%sXuse\\最果てのイマ COMPLETE\\システムボイス", doc); snprintf(r, sizeof r, "%s\\%s", dir, nom);       /* 0x40b130, 0x45df90 */
-    if (!SDL_CreateDirectory(dir) || !voz_escribir(p, idx0, r) || !MultiByteToWideChar(CP_UTF8, 0, r, -1, w, 1200)) return false;
+/* carpeta: la que se eligio, o NULL para la de siempre */
+static bool poner_sonido(Programa *p, uint32_t idx0, const char *carpeta) {
+    char nom[300], dir[1024], r[1400]; wchar_t w[1400]; HKEY k; const char *doc = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS);
+    if ((!doc && !carpeta) || !voz_nombre(p, idx0, nom, sizeof nom)) return false;
+    if (carpeta) snprintf(dir, sizeof dir, "%s", carpeta);
+    else snprintf(dir, sizeof dir, "%sXuse\\最果てのイマ COMPLETE\\システムボイス", doc); 
+    snprintf(r, sizeof r, "%s\\%s", dir, nom);       /* 0x40b130, 0x45df90 */
+    if (!SDL_CreateDirectory(dir) || !voz_escribir(p, idx0, r) || !MultiByteToWideChar(CP_UTF8, 0, r, -1, w, 1400)) return false;
     if (!abrir_clave(p, (int)(idx0 % 14), KEY_ALL_ACCESS, &k)) return false;
     bool ok = RegSetValueExW(k, L"", 0, REG_SZ, (const BYTE *)w, (DWORD)((wcslen(w) + 1) * sizeof *w)) == ERROR_SUCCESS;
     RegCloseKey(k); return ok;
 }
 #else                                                            /* no hay un equivalente: el boton queda apagado */
 static bool hay(const Programa *p, int linea) { (void)p; (void)linea; return false; }
-static bool poner_sonido(Programa *p, uint32_t idx0) { (void)p; (void)idx0; return false; }
+static bool poner_sonido(Programa *p, uint32_t idx0, const char *carpeta) { (void)p; (void)idx0; (void)carpeta; return false; }
 #endif
+void voces_paso(Programa *p) {
+    int e = SDL_GetAtomicInt(&dlg.est); if (e < DLG_ELEGIDO) return;
+    bool ok = e == DLG_ELEGIDO && (!dlg.sistema ? voz_escribir(p, dlg.idx, dlg.ruta) : p->prueba ? p->voz_simula : poner_sonido(p, dlg.idx, dlg.ruta));
+    cartel(p, ok ? JP_CART_VOZ_OK : dlg.sistema ? JP_CART_SONIDO_MAL : JP_CART_VOZ_MAL); SDL_SetAtomicInt(&dlg.est, DLG_NADA);
+}
 void voces_abrir(Programa *p) { cap_cartel_cerrar(&p->voz_cartel); for (int i = 0; i < 14; i++) p->p_extra.vm_sis[i] = p->prueba ? p->voz_simula && i < 12 : hay(p, i); }        /* 0x45c350 */
-void voz_sistema(Programa *p, uint32_t idx0) { p->voz_idx = idx0; cap_cartel_pedir(&p->voz_cartel, JP_VOZ_SISTEMA, JP_SI, JP_NO, true); }
+void voz_sistema(Programa *p, uint32_t idx0) {
+    p->voz_idx = idx0;
+    if (p->opc.sysvoz_carpeta) {                                 /* 0x45d320, 0x51ed5c: sin la pregunta, pide la carpeta */
+        if (SDL_GetAtomicInt(&dlg.est) != DLG_NADA) return;
+        dlg.idx = idx0; dlg.sistema = true; SDL_SetAtomicInt(&dlg.est, DLG_ABIERTO);
+        if (p->prueba) { const char *l[2] = { p->voz_respuesta, NULL }; respuesta(NULL, l, -1); return; }
+        SDL_ShowOpenFolderDialog(respuesta, NULL, p->ven, SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS), false); return;
+    }
+    cap_cartel_pedir(&p->voz_cartel, JP_VOZ_SISTEMA, JP_SI, JP_NO, true);
+}
 bool voz_sistema_paso(Programa *p, uint32_t dt) {                /* 0x45d6f0 */
     CapCartel *c = &p->voz_cartel; if (!c->est) return false;
     if (cap_cartel_paso(c, &p->ui, dt, p->input, p->flanco, p->rueda, p->m.cfg.rueda_avanza, (int)p->mx, (int)p->my)) return true;
     p->p_extra.tit_una = 1;                                      /* se pinto todo de nuevo: como en 0x44c350 */
     if (c->aviso || !c->si) return false;
-    if (!(p->prueba ? p->voz_simula : poner_sonido(p, p->voz_idx))) { cartel(p, JP_CART_SONIDO_MAL); return false; }
+    if (!(p->prueba ? p->voz_simula : poner_sonido(p, p->voz_idx, NULL))) { cartel(p, JP_CART_SONIDO_MAL); return false; }
     UiBoton *b = &p->p_extra.vm_ctrl[3]; b->st = b->habilitado ? 0 : 3;
     cap_cartel_aviso(c, JP_VOZ_LISTO); return true;
 }

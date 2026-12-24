@@ -157,6 +157,7 @@ typedef struct {
 typedef struct {
     int pantalla;                        /* PANT_* */
     bool pausado;                        /* true mientras hay una pantalla sobre el guion */
+    uint32_t apretado;                   /* botones apretados con la ventana escondida */
     bool vis_vent, vis_wait;             /* mascara DAT_0051e9f0: visibilidad guardada de TextWindow y WaitIcon */
     Superficie fondo;                    /* captura del cuadro pausado (800x600) */
     Superficie foto;                     /* la pantalla con la ventana, para las miniaturas (0x46be10, antes de ocultarla) */
@@ -220,6 +221,6 @@ enum { UI_VELO_RX = 2, UI_VELO_RY = 1 };
 void ui_pausa_entrar(UiPausa *p, int pantalla, Ventana *v);
 void ui_pausa_fondo(UiPausa *p, const Superficie *cuadro, bool velado);
 void ui_pausa_salir(UiPausa *p, Ventana *v);
-bool ui_ocultar_paso(UiPausa *p, Ventana *v, uint32_t flanco);
+bool ui_ocultar_paso(UiPausa *p, Ventana *v, uint32_t input, uint32_t flanco);
 
 #endif

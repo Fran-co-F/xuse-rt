@@ -175,7 +175,7 @@ Mezclador en `src/mezcla.c`, sin SDL (`tools/prueba_mezcla.c`):
 - Espera del modo auto (`0x4770bc`): `bytes / 2 · 0x51ed68 (50) + 0x51ed3c (2500)` ms, y además que calle la voz (`0x40aae0`). Los bytes son solo los de la última línea
   de la página (el bucle arranca en el índice `+0x34`). Al prenderlo (`0x4a45b0`) son los 2500 solos. Con salto o auto prendido, el clic los corta y no pasa la página (`0x4a5230`).
 - Guardar, cargar e historial por tecla solo se atienden mientras un texto espera (máscara `0x4a5370(0x1ff)`, `0x476780` y `0x476d20`); en `0x62`, `0x68` y `0x69` no (`0x183`).
-- Elección (`0x62`): la ventana se esconde y las barras quedan (`0x470200`). PENDIENTE: durante la elección no se atienden `O`, el menú del botón derecho ni los botones de la barra.
+- Elección (`0x62`): la ventana se esconde y las barras quedan (`0x470200`). Mientras se elige andan `O`, el menú, `S`, `A`, los botones de la barra y esconder (`Esc`), que vuelve al soltar el clic (`0x520578`, `0x407760`): `guiones/g_eleccion2.txt`.
 
 Comprobado: los 23 BGM, 3.591 s, iguales muestra por muestra al Ogg con el bucle empalmado. **No** se comparó con el sonido grabado del original.
 
@@ -329,7 +329,7 @@ Los recursos viven en `wnd.arc` (`TextWnd0.004`–`TextWnd8.004`, `WaitIcon.004`
 - **Clic en hipervínculos (`0x477d90` -> `0x470cc0` -> `0x46ee20`)**: durante `esperar_brn` (`0x476780`) y `esperar_p` (`0x476d20`), antes del avance normal, el ratón sobre un hipervínculo activo (`0x46`) actualiza su estado visual (`ENLACE_HOVER` / `ENLACE_PULSO`) y al hacer clic abre la subescena (`subescena_abrir`). Pasa un cuadro (`0x40aac0`) y recién ahí `0x46ee20` limpia la página como `0x4870c0` (banderas, cursor y enlaces). La voz no se corta.
 - **Volver de un enlace (`0x47` -> `0x46e6f0`)**: el original guarda el texto entero de la página en el estado y rearma la ventana. Nosotros guardamos qué instrucciones la armaron (`texto.pag`) y `pagina_rehacer` las repite sin voz ni esperas. En modo 0, el de todos los enlaces del guion, la instrucción a la que se vuelve es la propia `0x40`: se ejecuta otra vez y el texto sale entero, sin escribirse de nuevo.
 - **Diferencias que quedan en las 213 grabaciones** (26.765 cuadros, 355 distintos). 215 de `e1/0i0-c30`: el `_mbsstr` de Wine es un salto a `strstr` y corta el título del capítulo en un segundo byte `0x7c`; imitando ese corte dan 0. No es por la página de códigos (el prefijo tiene ACP 932) y en Windows no pasa. 133 de `e1/6i17-c30`: la escena captura la pantalla anterior al salto, que en frío no tenemos. Los otros 7 son los de antes: 4 en `m2/125i91-c12`, 2 en `m4/7i3108-c150` y 1 en `e2/7i3104-c30`.
-- **Nunca comparado con el original**: la selección `0x62`. La vuelta de una subescena y cargar adentro de una salen iguales (`guiones/g_enlace.txt`).
+- La selección `0x62` sale igual (`guiones/g_eleccion.txt`). La vuelta de una subescena y cargar adentro de una salen iguales (`guiones/g_enlace.txt`).
   PENDIENTE: el original sigue el enlace al soltar el botón (tres cuadros apretado: sale en el cuadro 1147) y el nuestro al apretarlo (1144).
 
 ### Mapa de `0x477d90` (`espera_teclas_comunes`), base de pantallas y cartel sí/no

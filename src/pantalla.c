@@ -37,7 +37,7 @@ static void pant_cb_evento(void *u, int ev) { ventana_cb_evento(&((Pantalla *)u)
 static void pant_cb_cuadro(void *u, const Motor *m) { ventana_cb_cuadro(&((Pantalla *)u)->ven, m); }
 static void pant_cb_sel_abrir(void *u, uint16_t n, const uint8_t *d, size_t t) { ventana_cb_sel_abrir(&((Pantalla *)u)->ven, n, d, t); }
 static int pant_cb_sel_elegida(void *u) { return ventana_cb_sel_elegida(&((Pantalla *)u)->ven); }
-static bool pant_cb_enlace_clic(void *u, const Motor *m, uint16_t *ind, uint32_t *extra) { return ventana_cb_enlace_clic(&((Pantalla *)u)->ven, m, ind, extra); }
+static int pant_cb_enlace_clic(void *u, const Motor *m, uint16_t *ind, uint32_t *extra) { return ventana_cb_enlace_clic(&((Pantalla *)u)->ven, m, ind, extra); }
 void pantalla_conectar(Pantalla *p, Salida *s) {
     s->u = p;
     s->trans_capturar = pantalla_trans_capturar; s->trans_nivel = pantalla_trans_nivel;

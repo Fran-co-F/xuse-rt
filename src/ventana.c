@@ -1146,9 +1146,10 @@ int ventana_cb_sel_elegida(void *u) { /* 0x4793b0 + 0x479fe0: actua al soltar (0
 }
 
 /* 0x477d90 + 0x4a2160: hover/pulso y clic en hipervinculos activos (0x46) */
-bool ventana_cb_enlace_clic(void *u, const Motor *m, uint16_t *indice_tabla, uint32_t *extra) {
+int ventana_cb_enlace_clic(void *u, const Motor *m, uint16_t *indice_tabla, uint32_t *extra) {
     Ventana *v = u;
-    if (!v || !m || !v->visible || !v->rev_completo || v->cuerpo.n_enlaces == 0) return false;
+    if (!v) return 0;
+    if (!m || !v->visible || !v->rev_completo || v->cuerpo.n_enlaces == 0) { v->enlace_cap = 0; return 0; }
     int asp = (v->aspecto >= 0 && v->aspecto <= 8) ? v->aspecto : 0;
     const AspectoSkin *sk = &ASPECTOS[asp];
     int lx = m->mx - (v->win_x + sk->body_m[0]);
@@ -1156,16 +1157,22 @@ bool ventana_cb_enlace_clic(void *u, const Motor *m, uint16_t *indice_tabla, uin
     int idx = (m->mx >= 0 && m->my >= 0) ? texto_enlace_en(&v->cuerpo, lx, ly) : -1;
     for (size_t i = 0; i < v->cuerpo.n_enlaces; i++) {
         int st = ENLACE_NORMAL;
-        if ((int)i == idx) st = (m->input & E_CLIC) ? ENLACE_PULSO : ENLACE_HOVER;
+        if (v->enlace_cap) st = (int)i == idx && idx + 1 == v->enlace_cap ? ENLACE_PULSO : ENLACE_NORMAL;
+        else if ((int)i == idx) st = (m->flanco & E_CLIC) ? ENLACE_PULSO : ENLACE_HOVER;
         texto_enlace_estado(&v->cuerpo, i, st);
     }
-    if (idx >= 0 && (m->flanco & E_CLIC)) {
+    if (idx >= 0 && (m->flanco & E_CLIC)) { v->enlace_cap = idx + 1; return 2; }
+    if (!v->enlace_cap && (idx < 0 || !(m->flanco & E_ENTER))) return 0;
+    if (v->enlace_cap && m->input & E_CLIC) return 2;
+    int cap = v->enlace_cap ? v->enlace_cap - 1 : idx;          /* Enter con el puntero encima lo sigue enseguida */
+    v->enlace_cap = 0;             /* se solto: adentro lo sigue, afuera no pasa nada */
+    if (cap == idx) {
         const TextoEnlace *en = &v->cuerpo.enlaces[idx];
         if (indice_tabla) *indice_tabla = (uint16_t)en->indice_tabla;
         if (extra) *extra = en->extra;
-        return true;
+        return 1;
     }
-    return false;
+    return 2;
 }
 
 /* 0x4a49c0 / 0x4979a0 / 0x49b480 (a la vista), 0x4a4ab0 / 0x497ab0 / 0x49b590 (se esconden), 0x4a4850 / 0x4978b0 / 0x49b390 (vuelven en
@@ -1178,7 +1185,7 @@ static void barras_esconder(Ventana *v, const Motor *m) {
     bool en[3] = { m->mx >= 294 && m->mx < 810 && m->my >= 571 && m->my < 610,
                    v->blog_abierto || (m->mx >= 416 && m->mx < 416 + b->w && m->my >= 0 && m->my < b->h),
                    m->mx >= 0 && m->mx < c->w && m->my >= 0 && m->my < c->h };
-    if (!v->visible && !v->barras_solas) return;               /* 0x49b840: escondida la ventana, las tareas de las barras no corren */
+    if (!v->visible && (!v->barras_solas || v->oculta)) return;               /* 0x49b840: escondida la ventana, las tareas de las barras no corren */
     for (int i = 0; i < 3; i++) {
         uint32_t *ms = &v->escondida[i].ms, *esp = &v->escondida[i].espera; int *fase = &v->escondida[i].fase;
         uint32_t tot = *fase == BARRA_VOLVIENDO ? 100 : MS[i];
@@ -1300,13 +1307,13 @@ int ventana_elementos(const Ventana *v, VentanaElem out[VEN_N_ELEM]) {
     } else if (v->wait_visible && v->wait_mode >= 0 && v->wait_mode < 6) {
         out[n++] = (VentanaElem){ 0xfe0003e8u, VEN_ESPERA };
     }
-    if (v->visible || v->barras_solas) {
+    if (v->visible || (v->barras_solas && !v->oculta)) {
         out[n++] = (VentanaElem){ 0xfe002738u, VEN_SYSTRAY };
         out[n++] = (VentanaElem){ 0xfe002774u, VEN_BLOG_BARRA };
         out[n++] = (VentanaElem){ 0xfe00277eu, VEN_BLOG_CAJON };
         out[n++] = (VentanaElem){ 0xfe002788u, VEN_CAPITULO };
     }
-    if (v->sel.activa && v->sel.visible)
+    if (v->sel.activa && v->sel.visible && !v->oculta)
         out[n++] = (VentanaElem){ 0xfe000005u, VEN_SELECCION };
     return n;
 }
@@ -1344,7 +1351,7 @@ void ventana_dibujar(Ventana *v, Superficie *dst, int id) {
         }
         return;
     }
-    if (!v->visible && !(v->wait_visible && id == VEN_ESPERA) && !(v->barras_solas && (id == VEN_SYSTRAY || id == VEN_BLOG_BARRA || id == VEN_BLOG_CAJON || id == VEN_CAPITULO))) return;
+    if (!v->visible && !(v->wait_visible && id == VEN_ESPERA) && !(v->barras_solas && !v->oculta && (id == VEN_SYSTRAY || id == VEN_BLOG_BARRA || id == VEN_BLOG_CAJON || id == VEN_CAPITULO))) return;
     int asp = (v->aspecto >= 0 && v->aspecto <= 8) ? v->aspecto : 0;
     const AspectoSkin *sk = &ASPECTOS[asp];
     asegurar_ui(v);

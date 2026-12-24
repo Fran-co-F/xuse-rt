@@ -258,8 +258,17 @@ static void probar_hipervinculo(const char *hd, const char *fuente) {
         VER(pant.ven.cuerpo.enlaces[0].estado == ENLACE_HOVER);
         VER(m->sub_prof == 0);
 
-        /* Clic sobre el enlace -> abre subescena en pc 3 */
+        /* Apretar y soltar afuera: ni lo sigue ni avanza */
+        uint32_t pc_enl = m->pc;
         m->input = m->flanco = E_CLIC;
+        VER(tareas_cuadro(m) == R_CUADRO && m->sub_prof == 0);
+        VER(pant.ven.cuerpo.enlaces[0].estado == ENLACE_PULSO);
+        m->mx = m->my = 1; m->input = m->flanco = 0;
+        VER(tareas_cuadro(m) == R_CUADRO && m->sub_prof == 0 && m->pc == pc_enl);
+        /* Apretar y soltar encima -> abre subescena en pc 3 */
+        m->mx = lx; m->my = ly; m->input = m->flanco = E_CLIC;
+        VER(tareas_cuadro(m) == R_CUADRO && m->sub_prof == 0);
+        m->input = m->flanco = 0;
         VER(tareas_cuadro(m) == R_CUADRO);
         VER(m->sub_prof == 1);
         VER(m->pc == 3);
@@ -287,9 +296,10 @@ static void probar_hipervinculo(const char *hd, const char *fuente) {
         VER(m->est.texto.cursor_fila == 0 && m->est.texto.cursor_col == 10);
         for (int f = 0; f < 5; f++) VER(tareas_cuadro(m) == R_CUADRO);      /* hasta que la op 0x40 vuelve a esperar */
         m->mx = lx; m->my = ly; m->input = m->flanco = E_CLIC;
-        VER(tareas_cuadro(m) == R_CUADRO);
-        VER(m->sub_prof == 1 && m->pc == 3);
+        VER(tareas_cuadro(m) == R_CUADRO && m->sub_prof == 0);
         m->input = m->flanco = 0; VER(tareas_cuadro(m) == R_CUADRO);
+        VER(m->sub_prof == 1 && m->pc == 3);
+        VER(tareas_cuadro(m) == R_CUADRO);
         VER(m->est.texto.n_enlaces == 0);
 
         soltar_motor_ui(m, &pant);
@@ -382,7 +392,7 @@ static void probar_sino_y_pausa(const char *hd, const char *fuente) {
     pantalla_componer(&pant, m);
     if (hd || fuente_tiene_freetype(pant.ven.fuente))
         VER(memcmp(copia, pant.cuadro.px, (size_t)PANT_W * PANT_H * 4) != 0);
-    VER(ui_ocultar_paso(&pausa, &pant.ven, E_ESC));
+    VER(ui_ocultar_paso(&pausa, &pant.ven, 0, E_ESC));
     VER(!pausa.pausado && pant.ven.visible && pant.ven.cuerpo.n_enlaces == 1);
     pantalla_componer(&pant, m);
     VER(memcmp(copia, pant.cuadro.px, (size_t)PANT_W * PANT_H * 4) == 0);
@@ -476,7 +486,8 @@ static void probar_barras(const char *hd, const char *fuente) {
     int lx = pant.ven.win_x + 28 + (en->rx0 + en->rx1) / 2;
     int ly = pant.ven.win_y + 21 + (en->ry0 + en->ry1) / 2;
     m->mx = lx; m->my = ly; m->input = m->flanco = E_CLIC;
-    VER(tareas_cuadro(m) == R_CUADRO && m->sub_prof == 1 && m->sub_tot == 1);
+    VER(tareas_cuadro(m) == R_CUADRO && m->sub_prof == 0);
+    m->input = m->flanco = 0; VER(tareas_cuadro(m) == R_CUADRO && m->sub_prof == 1 && m->sub_tot == 1);
     for (int f = 0; f < 25; f++) { m->mx = -1; m->my = -1; m->input = m->flanco = 0; VER(tareas_cuadro(m) == R_CUADRO); }
     VER(pant.ven.visible && pant.ven.rev_completo && m->pc == 3);
 

@@ -750,7 +750,9 @@ void ui_pausa_entrar(UiPausa *p, int pantalla, Ventana *v) {
         /* 0x407690(0): oculta sin destruir el contenido ni las posiciones */
         v->visible = false;
         v->wait_visible = false;
+        v->oculta = true;
     }
+    p->apretado = 0;
     p->pausado = (pantalla != PANT_NINGUNA);
     p->pantalla = pantalla;
 }
@@ -769,15 +771,17 @@ void ui_pausa_salir(UiPausa *p, Ventana *v) {
         /* 0x407690(1): restaura exactamente las banderas visibles de antes */
         v->visible = p->vis_vent;
         v->wait_visible = p->vis_wait;
+        v->oculta = false;
     }
     p->pausado = false;
     p->pantalla = PANT_NINGUNA;
 }
 
 /* 0x407760: ocultacion de ventana de texto; vuelve con clic izq/der/med, Enter, Esc o Shift */
-bool ui_ocultar_paso(UiPausa *p, Ventana *v, uint32_t flanco) {
+bool ui_ocultar_paso(UiPausa *p, Ventana *v, uint32_t input, uint32_t flanco) {
     if (!p || p->pantalla != PANT_OCULTAR) return false;
-    if (flanco & (E_CLIC | E_CLIC_DER | E_CLIC_MED | E_ENTER | E_ESC | 0x2000000u)) {
+    p->apretado |= flanco & (E_CLIC | E_CLIC_DER);               /* esos dos valen al soltarlos (0x520578) */
+    if (p->apretado & ~input || flanco & (E_CLIC_MED | E_ENTER | E_ESC | 0x2000000u)) {
         ui_pausa_salir(p, v);
         return true;
     }

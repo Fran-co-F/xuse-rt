@@ -41,7 +41,7 @@ static const Def DEF[] = {
     RADIO(5, 0x45d, cuadros, 0), RADIO(5, 0x45e, cuadros, 1), RADIO(5, 0x45f, cuadros, 2), RADIO(5, 0x460, cuadros, 3),
     RADIO(5, 0x405, menu_pos, 0), RADIO(5, 0x406, menu_pos, 1), RADIO(5, 0x407, menu_pos, 2),
     CASILLA(5, 0x414, efectos), CASILLA(5, 0x446, partes), CASILLA(5, 0x45c, mostrar_prev), CASILLA(5, 0x461, menu_atajos), CASILLA(5, 0x484, sin_foco), CASILLA(5, 0x486, mando),
-    { 5, 0x41b, V_NADA, 0, 0, 0, 0, 0, 0 },                      /* donde guardar los sonidos de Windows: PENDIENTE, no hay a que aplicarlo */
+    CASILLA(5, 0x41b, sysvoz_carpeta),                           /* lo lee voz_sistema: solo en Windows hay a que aplicarlo */
 };
 enum { N_DEF = sizeof DEF / sizeof *DEF };
 
