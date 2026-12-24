@@ -95,20 +95,23 @@ bool partida_poner(Motor *m, Mezcla *z, const Bloque *b) {
 }
 
 bool sistema_tomar(const Motor *m, const Mezcla *z, Bloque *b) {
-    const Bits *const v[4] = { &m->leido, &m->etiqueta_vista, &m->cg_vista, &m->memoria }; empezar(b);
-    for (uint32_t i = 0; i < 4; i++) bloque(b, "sBIT", i, v[i]->bits, 4, v[i]->n);
-    bloque(b, "sVAR", 0, m->vars_global, 4, N_VAR_GLOBAL); bloque(b, "sEXT", 0, &m->banderas_extra, 4, 1);
+    const Bits *const v[5] = { &m->leido, &m->etiqueta_vista, &m->cg_vista, &m->memoria, &m->memoria_vista }; empezar(b);
+    for (uint32_t i = 0; i < 5; i++) bloque(b, "sBIT", i, v[i]->bits, 4, v[i]->n);
+    bloque(b, "sVAR", 0, m->vars_global, 4, N_VAR_GLOBAL);
+    bloque(b, "sEXT", 0, &m->banderas_extra, 4, 1);
+    bloque(b, "sVOZ", 0, &m->voz_vista, 4, 1);
     if (z) bloque(b, "sVOL", 0, z->volumen, 4, N_CANALES);
     return cerrar(b);
 }
 bool sistema_poner(Motor *m, Mezcla *z, const Bloque *b) {
     if (!sano(b)) { aviso("el progreso guardado esta danado"); return false; }
-    uint32_t c[4]; const uint8_t *p; size_t o = 0; Bits *const v[4] = { &m->leido, &m->etiqueta_vista, &m->cg_vista, &m->memoria };
+    uint32_t c[4]; const uint8_t *p; size_t o = 0; Bits *const v[5] = { &m->leido, &m->etiqueta_vista, &m->cg_vista, &m->memoria, &m->memoria_vista };
     while (siguiente(b, &o, c, &p)) {
         size_t t = (size_t)c[2] * c[3];
-        if (es(c, "sBIT", 4) && c[1] < 4 && t) { uint32_t *q = malloc(t); if (!q) return false; memcpy(q, p, t); free(v[c[1]]->bits); v[c[1]]->bits = q; v[c[1]]->n = c[3]; }
+        if (es(c, "sBIT", 4) && c[1] < 5 && t) { uint32_t *q = malloc(t); if (!q) return false; memcpy(q, p, t); free(v[c[1]]->bits); v[c[1]]->bits = q; v[c[1]]->n = c[3]; }
         else if (es(c, "sVAR", 4) && c[3] <= N_VAR_GLOBAL) memcpy(m->vars_global, p, t);
         else if (es(c, "sEXT", 4) && c[3] == 1) memcpy(&m->banderas_extra, p, 4);
+        else if (es(c, "sVOZ", 4) && c[3] == 1) memcpy(&m->voz_vista, p, 4);
         else if (z && es(c, "sVOL", 4) && c[3] == N_CANALES) { memcpy(z->volumen, p, t); for (int i = 0; i < N_CANALES; i++) z->volumen[i] = z->volumen[i] < 0 ? 0 : z->volumen[i] > 255 ? 255 : z->volumen[i]; }
     }
     return true;
@@ -195,6 +198,7 @@ bool partida_agregar_meta(Bloque *b, const PartidaMeta *meta) {
     };
     bloque(b, "mFEC", 0, fec, 1, sizeof fec);
     bloque(b, "mTIT", 0, meta->titulo, 1, sizeof meta->titulo);
+    if (meta->comentario[0]) bloque(b, "mCOM", 0, meta->comentario, 1, sizeof meta->comentario);
     if (meta->con_min && meta->min_px) meter_img_rgb(b, "mMIN", meta->min_px, PARTIDA_MIN_W, PARTIDA_MIN_H);
     if (meta->con_prev && meta->prev_px) meter_img_rgb(b, "mPRV", meta->prev_px, PARTIDA_PREV_W, PARTIDA_PREV_H);
     return cerrar(b);
@@ -212,7 +216,7 @@ int partida_inspeccionar(const char *ruta, PartidaMeta *meta) {
     int32_t prof = -1, esc = -1;
     uint32_t vistos_esc = 0;
     uint8_t fec[8] = { 0 };
-    char tit[129] = { 0 }, cno[129] = { 0 }, etit[129] = { 0 };
+    char tit[129] = { 0 }, cno[129] = { 0 }, etit[129] = { 0 }, com[65] = { 0 };
     const uint8_t *min_p = NULL, *prv_p = NULL;
     size_t min_n = 0, prv_n = 0;
     while (siguiente(&b, &o, c, &p)) {
@@ -226,6 +230,7 @@ int partida_inspeccionar(const char *ruta, PartidaMeta *meta) {
         else if (es(c, "eTIT", 1) && tot <= sizeof etit) memcpy(etit, p, tot);
         else if (es(c, "mFEC", 1) && tot == 8) memcpy(fec, p, 8);
         else if (es(c, "mTIT", 1) && tot <= sizeof tit) memcpy(tit, p, tot);
+        else if (es(c, "mCOM", 1) && tot <= sizeof com) memcpy(com, p, tot);
         else if (es(c, "mMIN", 1) && tot > 0) { min_p = p; min_n = tot; }
         else if (es(c, "mPRV", 1) && tot > 0) { prv_p = p; prv_n = tot; }
     }
@@ -236,9 +241,10 @@ int partida_inspeccionar(const char *ruta, PartidaMeta *meta) {
         meta->anio = (uint16_t)(fec[0] | ((uint16_t)fec[1] << 8));
         meta->mes = fec[2]; meta->dia = fec[3]; meta->hora = fec[4]; meta->min = fec[5]; meta->seg = fec[6];
         meta->escena = esc;
-        tit[sizeof tit - 1] = cno[sizeof cno - 1] = etit[sizeof etit - 1] = 0;
+        tit[sizeof tit - 1] = cno[sizeof cno - 1] = etit[sizeof etit - 1] = com[sizeof com - 1] = 0;
         const char *elegido = tit[0] ? tit : cno[0] ? cno : etit;
         snprintf(meta->titulo, sizeof meta->titulo, "%s", elegido);
+        snprintf(meta->comentario, sizeof meta->comentario, "%s", com);
         meta->con_min = min_p && meta->min_px && leer_img_rgb(min_p, min_n, meta->min_px, PARTIDA_MIN_W, PARTIDA_MIN_H);
         meta->con_prev = prv_p && meta->prev_px && leer_img_rgb(prv_p, prv_n, meta->prev_px, PARTIDA_PREV_W, PARTIDA_PREV_H);
     }
@@ -337,4 +343,155 @@ bool sistema_leer_opciones(const Bloque *b, OpcionesJuego *o) {
         return true;
     }
     return false;
+}
+
+/* ---------- historial de capitulos (0x5195a8, 0x464a40..0x4654e0) ---------- */
+static bool bloque_copiar(Bloque *dst, const Bloque *src) {
+    bloque_soltar(dst);
+    if (!src || !src->n || !src->b) return true;
+    dst->b = malloc(src->n);
+    if (!dst->b) return false;
+    memcpy(dst->b, src->b, src->n);
+    dst->n = dst->cap = src->n;
+    return true;
+}
+
+void caphist_limpiar(CapHist *h) {
+    if (!h) return;
+    for (int i = 0; i < CAP_HIST_MAX; i++) bloque_soltar(&h->e[i].foto);
+    memset(h, 0, sizeof *h);
+}
+
+bool caphist_hay_futuro(const CapHist *h) {
+    return h && h->cursor < h->cuenta;
+}
+
+bool caphist_empujar(CapHist *h, const char *nombre, const Bloque *foto) {
+    if (!h || !foto || !foto->n) return false;
+    /* 0x464cc0: si habia capitulos adelante del cursor, se descartan */
+    for (int i = h->cursor; i < h->cuenta; i++) {
+        bloque_soltar(&h->e[i].foto);
+        h->e[i].nombre[0] = 0;
+    }
+    h->cuenta = h->cursor;
+    if (h->cuenta >= CAP_HIST_MAX) {
+        bloque_soltar(&h->e[0].foto);
+        memmove(&h->e[0], &h->e[1], (size_t)(CAP_HIST_MAX - 1) * sizeof h->e[0]);
+        memset(&h->e[CAP_HIST_MAX - 1], 0, sizeof h->e[0]);
+        h->cuenta = h->cursor = CAP_HIST_MAX - 1;
+    }
+    CapEntrada *e = &h->e[h->cuenta];
+    snprintf(e->nombre, sizeof e->nombre, "%s", nombre ? nombre : "");
+    if (!bloque_copiar(&e->foto, foto)) return false;
+    h->cuenta++;
+    h->cursor = h->cuenta;
+    return true;
+}
+
+bool caphist_copiar(CapHist *dst, const CapHist *src) {
+    caphist_limpiar(dst);
+    if (!src) return true;
+    int n = src->cuenta > CAP_HIST_MAX ? CAP_HIST_MAX : src->cuenta;
+    for (int i = 0; i < n; i++) {
+        snprintf(dst->e[i].nombre, sizeof dst->e[i].nombre, "%s", src->e[i].nombre);
+        if (!bloque_copiar(&dst->e[i].foto, &src->e[i].foto)) { caphist_limpiar(dst); return false; }
+    }
+    dst->cuenta = n;
+    dst->cursor = src->cursor > n ? n : src->cursor;
+    return true;
+}
+
+bool partida_agregar_caphist(Bloque *b, const CapHist *h) {
+    if (!b || !h || !sano(b)) return false;
+    if (h->cuenta <= 0) return true;
+    b->n -= 4;
+    int32_t cab[2] = { h->cuenta, h->cursor };
+    bloque(b, "mCPC", 0, cab, 4, 2);
+    for (int i = 0; i < h->cuenta && i < CAP_HIST_MAX; i++) {
+        bloque(b, "mCPN", (uint32_t)i, h->e[i].nombre, 1, sizeof h->e[i].nombre);
+        bloque(b, "mCPF", (uint32_t)i, h->e[i].foto.b, 1, h->e[i].foto.n);
+    }
+    return cerrar(b);
+}
+
+bool partida_leer_caphist(const Bloque *b, CapHist *h) {
+    caphist_limpiar(h);
+    if (!b || !h || !sano(b)) return false;
+    uint32_t c[4]; const uint8_t *p; size_t off = 0;
+    int32_t cab[2] = { 0, 0 };
+    bool tiene = false;
+    while (siguiente(b, &off, c, &p)) {
+        size_t t = (size_t)c[2] * c[3];
+        if (es(c, "mCPC", 4) && c[3] == 2) { memcpy(cab, p, 8); tiene = true; }
+        else if (es(c, "mCPN", 1) && c[1] < CAP_HIST_MAX && t <= sizeof h->e[0].nombre) {
+            memcpy(h->e[c[1]].nombre, p, t);
+            h->e[c[1]].nombre[sizeof h->e[0].nombre - 1] = 0;
+        } else if (es(c, "mCPF", 1) && c[1] < CAP_HIST_MAX && t > 0) {
+            bloque_soltar(&h->e[c[1]].foto);
+            h->e[c[1]].foto.b = malloc(t);
+            if (!h->e[c[1]].foto.b) { caphist_limpiar(h); return false; }
+            memcpy(h->e[c[1]].foto.b, p, t);
+            h->e[c[1]].foto.n = h->e[c[1]].foto.cap = t;
+        }
+    }
+    if (!tiene) return true;
+    int n = cab[0] < 0 ? 0 : cab[0] > CAP_HIST_MAX ? CAP_HIST_MAX : cab[0];
+    while (n > 0 && !h->e[n - 1].foto.n) n--;
+    h->cuenta = n;
+    h->cursor = cab[1] < 0 ? 0 : cab[1] > n ? n : cab[1];
+    return true;
+}
+
+/* ---------- pila circular de autoguardado A/B/C (0x5195dc, 0x466690..0x467e70) ---------- */
+void autopila_limpiar(AutoPila *a) {
+    if (!a) return;
+    for (int i = 0; i < AUTO_PILA_MAX; i++) bloque_soltar(&a->e[i].foto);
+    memset(a, 0, sizeof *a);
+    a->vacia = true;
+}
+
+int autopila_cuenta(const AutoPila *a) {
+    if (!a || a->vacia) return 0;
+    return ((a->cabeza - a->cola) + AUTO_PILA_MAX) % AUTO_PILA_MAX + 1;
+}
+
+bool autopila_empujar(AutoPila *a, uint8_t tipo, const Bloque *foto, const CapHist *h) {
+    if (!a || !foto || !foto->n) return false;
+    Bloque tmp = { 0 };
+    if (!bloque_copiar(&tmp, foto)) return false;
+    if (h && h->cuenta > 0 && !partida_agregar_caphist(&tmp, h)) { bloque_soltar(&tmp); return false; }
+    if (a->vacia) {
+        a->cabeza = a->cola = 0;
+        a->vacia = false;
+    } else {
+        a->cabeza = (a->cabeza + 1) % AUTO_PILA_MAX;
+        if (a->cabeza == a->cola) a->cola = (a->cola + 1) % AUTO_PILA_MAX;
+    }
+    bloque_soltar(&a->e[a->cabeza].foto);
+    a->e[a->cabeza].tipo = tipo;
+    a->e[a->cabeza].foto = tmp;
+    return true;
+}
+
+const AutoEntrada *autopila_ver(const AutoPila *a, int idx) {
+    int n = autopila_cuenta(a);
+    if (idx < 0 || idx >= n) return NULL;
+    int slot = ((AUTO_PILA_MAX - idx) + a->cabeza) % AUTO_PILA_MAX;
+    return &a->e[slot];
+}
+
+bool autopila_tomar(AutoPila *a, int idx, Bloque *out_foto) {
+    int n = autopila_cuenta(a);
+    if (!a || idx < 0 || idx >= n || !out_foto) return false;
+    /* 0x466790 + 0x466840 + 0x466750: descarta los mas nuevos hasta idx, entrega idx y lo saca */
+    for (int i = 0; i < idx; i++) {
+        bloque_soltar(&a->e[a->cabeza].foto);
+        a->cabeza = (a->cabeza + AUTO_PILA_MAX - 1) % AUTO_PILA_MAX;
+    }
+    bloque_soltar(out_foto);
+    *out_foto = a->e[a->cabeza].foto;
+    a->e[a->cabeza].foto = (Bloque){ 0 };
+    if (a->cabeza == a->cola) a->vacia = true;
+    else a->cabeza = (a->cabeza + AUTO_PILA_MAX - 1) % AUTO_PILA_MAX;
+    return out_foto->n > 0;
 }

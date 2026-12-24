@@ -39,6 +39,7 @@ typedef struct {
     bool confirmar_cargar;                               /* DAT_0051ed1c bit 2 (0x46a6c0) */
     bool confirmar_borrar;                               /* DAT_0051ed1c bit 6 (0x46a870) */
     bool mostrar_prev;                                   /* DAT_0051ed5f (0x46ac50) */
+    bool pedir_comentario;                               /* 0x46b840 dialogo 0xa3 al guardar */
 
     bool graf_ok;
     Superficie cel[14];                                  /* wnd.arc/Save.004 celdas 0..13 (0x4692d0) */
@@ -57,6 +58,14 @@ typedef struct {
     UiSiNo sino;
     int sino_accion;                                     /* PG_GUARDAR / PG_CARGAR / PG_BORRAR */
     int sino_ranura;                                     /* 0..49 */
+
+    /* Dialogo de comentario al guardar (0x46b840 / cuadro 0xa3: hasta 64 bytes CP932 = 32 ancho completo) */
+    bool com_activo;
+    int com_ranura;
+    char com_buf[65];
+    char com_tit[129];
+    UiBoton com_btn[2];                                  /* 0=OK (決定), 1=Cancelar (取り消し) */
+    int com_foco, com_mx, com_my;
 } PantGuardar;
 
 void pant_guardar_ruta(const char *datos, int ranura, char *out, size_t cap);
@@ -64,6 +73,7 @@ void pant_guardar_abrir(PantGuardar *g, UiComun *u, const char *datos, bool modo
                         int ranura_inicial, int ultima_guardada);
 void pant_guardar_cerrar(PantGuardar *g);
 void pant_guardar_refrescar(PantGuardar *g, UiComun *u, int ranura, bool fue_guardado);
+void pant_guardar_texto(PantGuardar *g, const char *cp932, bool borrar_uno); /* agrega CP932 o borra 1 caracter (tope 64 bytes) */
 int pant_guardar_paso(PantGuardar *g, UiComun *u, uint32_t input, uint32_t flanco, int rueda,
                       int mx, int my, int *ranura_out);
 void pant_guardar_dibujar(PantGuardar *g, UiComun *u, Superficie *dst);

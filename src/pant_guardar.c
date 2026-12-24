@@ -106,12 +106,15 @@ static void cargar_ranura_vis(PantGuardar *g, const UiComun *u, int fila) {
         char tit[129];
         if (vr->meta.titulo[0]) snprintf(tit, sizeof tit, "%s", vr->meta.titulo);
         else snprintf(tit, sizeof tit, "Escena %d", vr->meta.escena);
+        /* 0x46b4d0: linea 1 fecha, linea 2 titulo, linea 3 comentario (0x51ebb5) */
         if (vr->meta.anio) {
-            snprintf(linea, sizeof linea, "No.%02d - %04u/%02u/%02u %02u:%02u:%02u\n%s",
+            snprintf(linea, sizeof linea, "No.%02d - %04u/%02u/%02u %02u:%02u:%02u\n%s%s%s",
                      ranura + 1, vr->meta.anio, vr->meta.mes, vr->meta.dia,
-                     vr->meta.hora, vr->meta.min, vr->meta.seg, tit);
+                     vr->meta.hora, vr->meta.min, vr->meta.seg, tit,
+                     vr->meta.comentario[0] ? "\n" : "", vr->meta.comentario);
         } else {
-            snprintf(linea, sizeof linea, "No.%02d\n%s", ranura + 1, tit);
+            snprintf(linea, sizeof linea, "No.%02d\n%s%s%s", ranura + 1, tit,
+                     vr->meta.comentario[0] ? "\n" : "", vr->meta.comentario);
         }
     } else if (vr->estado == PARTIDA_DANADA) {
         snprintf(linea, sizeof linea, "No.%02d - danada", ranura + 1);
@@ -148,8 +151,10 @@ void pant_guardar_abrir(PantGuardar *g, UiComun *u, const char *datos, bool modo
     g->confirmar_cargar = true;
     g->confirmar_borrar = true;
     g->mostrar_prev = true;
+    g->pedir_comentario = false; /* se activa desde programa/main.c o pruebas del dialogo 0xa3 */
     g->hover_ranura = -1;
     g->cap_id = g->hover_id = -1;
+    g->com_foco = g->com_mx = g->com_my = -1;
     g->prev_ranura = -1;
 
     /* Geometria exacta de SaveMode.cpp (0x469850) */
@@ -198,14 +203,51 @@ static void abrir_sino(PantGuardar *g, UiComun *u, const char *msg) {
     ui_sino_abrir(&g->sino, u, msg, JP_SI, JP_CANCELAR, true);
 }
 
+static void abrir_comentario(PantGuardar *g, UiComun *u, int ranura) { /* 0x46b840 / cuadro 0xa3 */
+    g->com_activo = true;
+    g->com_ranura = ranura;
+    g->com_buf[0] = 0;                                           /* 0x4693e0: arranca vacio */
+    g->com_btn[0] = (UiBoton){ 290, 326, 96, 28, 0, true, false };
+    g->com_btn[1] = (UiBoton){ 414, 326, 96, 28, 0, true, false };
+    g->com_foco = g->com_mx = g->com_my = -1;
+    ui_sonar(u, UI_SE_ABRIR);
+}
+
+void pant_guardar_texto(PantGuardar *g, const char *cp932, bool borrar_uno) {
+    if (!g || !g->com_activo) return;
+    size_t len = strlen(g->com_buf);
+    if (borrar_uno && len > 0) {
+        size_t i = 0, prev = 0;
+        while (i < len) {
+            prev = i;
+            uint8_t c = (uint8_t)g->com_buf[i];
+            size_t step = ((c >= 0x81u && c <= 0x9fu) || (c >= 0xe0u && c <= 0xfcu)) && i + 1 < len ? 2u : 1u;
+            i += step;
+        }
+        g->com_buf[prev] = 0;
+        len = prev;
+    }
+    if (!cp932) return;
+    for (const uint8_t *p = (const uint8_t *)cp932; *p; ) {
+        size_t step = ((*p >= 0x81u && *p <= 0x9fu) || (*p >= 0xe0u && *p <= 0xfcu)) && p[1] ? 2u : 1u;
+        if (*p < 0x20u) { p += step; continue; }
+        if (len + step > 64u) break;                             /* 0x4693e0: EM_SETLIMITTEXT = 0x40 */
+        memcpy(g->com_buf + len, p, step);
+        len += step;
+        p += step;
+    }
+    g->com_buf[len] = 0;
+}
+
 static int disparar_accion(PantGuardar *g, UiComun *u, int fila, int *ranura_out) {
     if (fila < 0 || fila >= GUARDAR_POR_PAG) return PG_SIGUE;
     int ranura = g->pagina * GUARDAR_POR_PAG + fila;
     int est = g->vis[fila].estado;
     char msg[128];
     if (g->modo_guardar) {
-        /* 0x46a430: ranura vacia guarda directo; ocupada/danada pide confirmacion */
+        /* 0x46a430: ranura vacia guarda directo (o pide comentario 0xa3); ocupada pide confirmacion */
         if (est == PARTIDA_VACIA || !g->confirmar_sobrescribir) {
+            if (g->pedir_comentario) { abrir_comentario(g, u, ranura); return PG_SIGUE; }
             if (ranura_out) *ranura_out = ranura;
             return PG_GUARDAR;
         }
@@ -234,12 +276,41 @@ int pant_guardar_paso(PantGuardar *g, UiComun *u, uint32_t input, uint32_t flanc
     if (!g || !g->activo) return PG_SIGUE;
     if (ranura_out) *ranura_out = -1;
 
+    if (g->com_activo) {
+        if (flanco & (E_ESC | E_CLIC_DER)) {
+            g->com_activo = false;
+            ui_sonar(u, UI_SE_ACEPTAR);
+            return PG_SIGUE;
+        }
+        if (flanco & 0x80000u) pant_guardar_texto(g, NULL, true); /* Backspace */
+        if (flanco & E_ENTER) {
+            g->com_activo = false;
+            ui_sonar(u, UI_SE_ACEPTAR);
+            if (ranura_out) *ranura_out = g->com_ranura;
+            return PG_GUARDAR;
+        }
+        int b = ui_botones_paso_se(g->com_btn, 2, &g->com_foco, &g->com_mx, &g->com_my,
+                                   input, flanco & ~E_ENTER, mx, my, true,
+                                   u ? u->se_sys : NULL, u ? u->se_u : NULL);
+        if (b == 0) {
+            g->com_activo = false;
+            if (ranura_out) *ranura_out = g->com_ranura;
+            return PG_GUARDAR;
+        }
+        if (b == 1) g->com_activo = false;
+        return PG_SIGUE;
+    }
+
     if (g->sino.activo) {
         int sr = ui_sino_paso(&g->sino, input, flanco, mx, my);
         if (sr == SINO_SI) {
             int acc = g->sino_accion, ran = g->sino_ranura;
             ui_sino_cerrar(&g->sino);
             g->sino_accion = 0;
+            if (acc == PG_GUARDAR && g->pedir_comentario) {
+                abrir_comentario(g, u, ran);
+                return PG_SIGUE;
+            }
             if (ranura_out) *ranura_out = ran;
             return acc;
         }
@@ -462,4 +533,45 @@ void pant_guardar_dibujar(PantGuardar *g, UiComun *u, Superficie *dst) {
     }
 
     if (g->sino.activo) ui_sino_dibujar(&g->sino, u, dst);
+    if (g->com_activo) {                                         /* 0x46b840 / cuadro 0xa3 */
+        const int bx = 136, by = 224, bw = 528, bh = 148;
+        rellenar_rect(dst, bx, by, bw, bh, 0xff1c2432u);
+        borde_rect(dst, bx, by, bw, bh, 0xff88a8d0u);
+        rellenar_rect(dst, bx + 1, by + 1, bw - 2, 26, 0xff2b3c54u);
+        char cab[160];
+        snprintf(cab, sizeof cab, "No.%02d - %s", g->com_ranura + 1, g->com_tit[0] ? g->com_tit : JP_COM_TIT);
+        if (u && u->fuente) {
+            TextoCampo tc = { 0 };
+            ui_texto_crear(&tc, u->fuente, 0, cab, 14, 600, 0xffffffu, u->sombra, u->calidad, bw - 20, 22);
+            if (tc.n_chars > 0) texto_dibujar(&tc, dst, bx + 10, by + 5, 256, NULL);
+            texto_soltar(&tc);
+            ui_texto_crear(&tc, u->fuente, 0, JP_COM_MSG, 13, 400, 0xe0ecf8u, u->sombra, u->calidad, bw - 24, 22);
+            if (tc.n_chars > 0) texto_dibujar(&tc, dst, bx + 12, by + 36, 256, NULL);
+            texto_soltar(&tc);
+        }
+        rellenar_rect(dst, bx + 14, by + 62, bw - 28, 28, 0xff0f141cu);
+        borde_rect(dst, bx + 14, by + 62, bw - 28, 28, 0xff9ec4f8u);
+        if (u && u->fuente) {
+            char show[70];
+            snprintf(show, sizeof show, "%s_", g->com_buf);
+            TextoCampo tc = { 0 };
+            ui_texto_crear(&tc, u->fuente, 0, show, 14, 400, 0xffffffu, false, u->calidad, bw - 38, 22);
+            if (tc.n_chars > 0) texto_dibujar(&tc, dst, bx + 20, by + 68, 256, NULL);
+            texto_soltar(&tc);
+        }
+        static const char *LBL[2] = { JP_COM_OK, JP_COM_CAN };
+        for (int i = 0; i < 2; i++) {
+            const UiBoton *b = &g->com_btn[i];
+            uint32_t bg = b->st == 2 ? 0xff5a7aa4u : b->st == 1 ? 0xff3f5c82u : 0xff28384eu;
+            rellenar_rect(dst, b->x, b->y, b->w, b->h, bg);
+            borde_rect(dst, b->x, b->y, b->w, b->h, b->st ? 0xffa8d0ffu : 0xff6880a0u);
+            if (u && u->fuente) {
+                TextoCampo tc = { 0 };
+                ui_texto_crear(&tc, u->fuente, 0, LBL[i], 14, 600, 0xffffffu, u->sombra, u->calidad, b->w - 8, 22);
+                int tw = tc.ancho > 0 ? tc.ancho : 28;
+                if (tc.n_chars > 0) texto_dibujar(&tc, dst, b->x + (b->w - tw) / 2, b->y + 6, 256, NULL);
+                texto_soltar(&tc);
+            }
+        }
+    }
 }

@@ -5,6 +5,8 @@
 #include "../src/pant_opciones.h"
 #include "../src/pant_entrada.h"
 #include "../src/pant_titulo.h"
+#include "../src/pant_extra.h"
+#include "../src/pant_capitulos.h"
 #include "../src/pant_ui.h"
 #include "../src/pantalla.h"
 #include "../src/partida.h"
@@ -855,7 +857,7 @@ static void probar_titulo(const char *hd, const char *fuente) {
     for (int i = 0; i < 12; i++) VER(pant_titulo_paso(&pt, 10, 0, i ? 0 : E_CLIC, 0, 650, 235) == PT_SIGUE);
     VER(pt.peso_btn[3] == 256 && !pt.saltar && !pt.tr_ms);
     VER(pant_titulo_paso(&pt, 10, 0, 0, 0, -1, -1) == PT_SIGUE);
-    VER(pt.activo && !pt.btn[2].habilitado && pt.btn[2].st == 3);
+    VER(pt.activo && pt.btn[2].habilitado && pt.btn[2].st == 0);
     if (hd) VER(pt.graf_ok);
     pant_titulo_dibujar(&pt, &ui, &s1);
 
@@ -868,9 +870,25 @@ static void probar_titulo(const char *hd, const char *fuente) {
     VER(pant_titulo_paso(&pt, 10, 0, 0, 0, 650, 265) == PT_CARGAR);
     VER(pant_titulo_paso(&pt, 10, E_CLIC_DER, E_CLIC_DER, 0, 650, 348) == PT_OPCIONES);
 
-    /* Clic en Extra (650, 315): deshabilitada, no hace nada y mantiene st==3 */
-    VER(pant_titulo_paso(&pt, 10, E_CLIC, E_CLIC, 0, 650, 315) == PT_SIGUE && pt.btn[2].st == 3);
-    VER(pant_titulo_paso(&pt, 10, 0, 0, 0, 650, 315) == PT_SIGUE && pt.btn[2].st == 3);
+    /* Clic en Extra (650, 315): abre submenu Extra (en_extra == true, 5 botones) */
+    VER(pant_titulo_paso(&pt, 10, E_CLIC, E_CLIC, 0, 650, 315) == PT_SIGUE);
+    VER(pant_titulo_paso(&pt, 10, 0, 0, 0, 650, 315) == PT_SIGUE);
+    for (int f = 0; f < 200 && (!pt.en_extra || pt.peso_btn[4] < 256); f++) pant_titulo_paso(&pt, 16, 0, 0, 0, -1, -1);
+    pant_titulo_paso(&pt, 16, 0, 0, 0, -1, -1);
+    VER(pt.en_extra);
+    /* Con banderas_extra == 0: CG(0) y Voz(3) deshabilitados; BGM(1), Escenas(2) y Volver(4) habilitados */
+    VER(!pt.extra_btn[0].habilitado && pt.extra_btn[1].habilitado && pt.extra_btn[2].habilitado && !pt.extra_btn[3].habilitado && pt.extra_btn[4].habilitado);
+    pant_titulo_desbloqueos(&pt, 6u); /* bits 1 y 2 prendidos */
+    VER(pt.extra_btn[0].habilitado && pt.extra_btn[3].habilitado);
+    /* Clic derecho en submenu Extra vuelve al menu principal (0x45aad0) */
+    VER(pant_titulo_paso(&pt, 16, E_CLIC_DER, E_CLIC_DER, 0, -1, -1) == PT_SIGUE);
+    for (int f = 0; f < 100 && pt.en_extra; f++) pant_titulo_paso(&pt, 16, 0, 0, 0, -1, -1);
+    VER(!pt.en_extra);
+    /* Volver de Extra por pant_titulo_abrir_extra entra directo al submenu sin animacion del logo (estado 9) */
+    pant_titulo_abrir_extra(&pt, &ui, &azar, 6u);
+    VER(pt.en_extra && pt.peso_logo == 256 && !pt.amplitud);
+    for (int f = 0; f < 80; f++) pant_titulo_paso(&pt, 16, 0, 0, 0, -1, -1);
+    VER(pt.en_extra && pt.peso_btn[4] == 256);
 
     /* Salir funde 2 s y Empezar dos veces 1 s (con la musica); recien ahi avisan */
     static const struct { int y, act; uint32_t callar; long ms; } CIERRE[2] = { { 382, PT_SALIR, 2000, 2000 }, { 235, PT_EMPEZAR, 1000, 2000 } };
@@ -1002,6 +1020,243 @@ static void probar_fase1_base(const char *hd, const char *fuente) {
     fuente_cerrar(f);
 }
 
+/* ---- Fase 2 (prompt-5): 4 pantallas Extra, StaffRoll, Salto de capitulos, Autoguardado A/B/C y Comentario ---- */
+/* sin el juego: unas tablas inventadas con la misma forma que las del exe */
+static void armar_exe(ExeDatos *x) {
+    memset(x, 0, sizeof *x); x->ok = true;
+    x->grupo[0] = (ExeCgGrupo){ 0, 1, { 212 } }; x->grupo[1] = (ExeCgGrupo){ 1, 2, { 213, 214 } }; x->n_grupos = 2;
+    x->pagina[0] = (ExeRango){ 0, 2 }; x->n_paginas = 1; x->cg[1] = (ExeRango){ 0, 1 };
+    x->escena[0] = (ExeEscena){ .mem_id = 1, .escena = 14, .offset = 12, .titulo = "A" }; x->n_escenas = 1; x->rm[0] = (ExeRango){ 0, 1 };
+    for (int i = 0; i < 22; i++) { int32_t b[10] = { 120, 71 + 20 * i, 261, 20, 0, 0, 87, 21, i, 0 }; memcpy(x->bgm_btn[i], b, sizeof b); x->bgm_pista[i] = i + 1; }
+    for (int i = 0; i < EXE_PERS; i++) { x->pers_btn[i][0] = -1; x->pers_fondo[i] = x->visor_cartel[i] = -1; x->voz_banco[i] = i == 1 ? 0 : -1; }
+    for (int i = 0; i < 14; i++) { x->voz_linea[i][0] = i; x->voz_linea[i][1] = i; }
+    x->creditos[0] = (ExeCreditos){ .saltos = { 10, 20 }, .n_saltos = 2, .cuadros = { { .ms = 100, .x1 = 800, .y1 = 600, .b_peso = 256 } }, .n_cuadros = 1,
+                                    .cel_ini = 1, .cx = 400, .t_entra = 5000, .t_sale = 63000, .t_total = 63000, .t_funde = 500, .bgm = 23, .cortable = true };
+    x->creditos[1] = x->creditos[0]; x->creditos[1].cortable = false;
+}
+
+/* creditos: dos fondos que se cruzan y dos carteles; las posiciones se calculan a mano con las formulas de 0x453e20, 0x454570 y 0x453990 */
+static void probar_creditos(void) {
+    static ExeDatos x; armar_exe(&x); ExeCreditos *d = &x.creditos[1];
+    d->cel_ini = 2; d->t_entra = 1000; d->t_sale = 5000; d->t_total = 6000; d->t_funde = 1000; d->cx = 600; d->n_cuadros = 2;
+    d->cuadros[0] = (ExeCuadro){ .ms = 100, .x1 = 400, .y1 = 600, .a = 0, .a_peso = 256, .b = 1 };
+    d->cuadros[1] = (ExeCuadro){ .ms = 2000, .x1 = 400, .y1 = 600, .a = 0, .a_peso = 0, .b = 1, .b_peso = 256 };
+    PantCreditos cr = { 0 }; uint32_t cms = 0; Superficie dst = { 0 }; VER(sup_crear(&dst, PANT_W, PANT_H, false));
+    VER(!pant_creditos_abrir(&cr, NULL, NULL, 0) && !pant_creditos_abrir(&cr, NULL, &x, 2));
+    VER(pant_creditos_abrir(&cr, NULL, &x, 1));
+    static const uint32_t COL[4] = { 0xc80000, 0x0000c8, 0x00ff00, 0x00ff00 }; static const int ALTO[4] = { 600, 600, 30, 40 };
+    for (int i = 0; i < 4; i++) { VER(sup_crear(&cr.cel[i], i < 2 ? 400 : 100, ALTO[i], false)); for (int k = 0; k < cr.cel[i].w * ALTO[i]; k++) cr.cel[i].px[k] = COL[i]; }
+    cr.n_cels = 4; cr.alto = (10 + 20 + 70 + 600) * 1.25; cr.y0 = 175 + 600;  /* 700 px en 4000 ms, mas lo que falta hasta entrar */
+    VER(pant_creditos_paso(&cr, 16, 0, 0, 0, true, &cms) && cr.t == 0); pant_creditos_dibujar(&cr, &dst);
+    VER((dst.px[0] & 0xffffff) == 0xc80000 && !(dst.px[600 + 599 * 800] & 0xffffff));                  /* solo el primer fondo; el texto todavia abajo */
+    VER(pant_creditos_paso(&cr, 1000, 0, E_CLIC | E_CTRL, 1, true, &cms)); pant_creditos_dibujar(&cr, &dst); /* este tipo no se corta con clic */
+    int r = dst.px[0] >> 16 & 255, b = dst.px[0] & 255; VER(cr.fase == 1 && r > 90 && r < 110 && b > 40 && b < 60);  /* B entra a mitad y A la tapa a mitad */
+    VER(!(dst.px[600 + 599 * 800] & 0xffffff));                                                        /* t_entra: justo por entrar (y = 600) */
+    VER(pant_creditos_paso(&cr, 1000, 0, 0, 0, true, &cms)); pant_creditos_dibujar(&cr, &dst);         /* y = 775 - 350 = 425 */
+    VER((dst.px[0] & 0xffffff) == 0x0000c8);
+    VER(!(dst.px[600 + 424 * 800] & 0xffffff) && (dst.px[600 + 425 * 800] & 0xffffff) == 0x00ff00 && (dst.px[600 + 454 * 800] & 0xffffff) == 0x00ff00);
+    VER(!(dst.px[600 + 455 * 800] & 0xffffff) && !(dst.px[600 + 464 * 800] & 0xffffff) && (dst.px[600 + 465 * 800] & 0xffffff) == 0x00ff00); /* el salto va debajo de cada uno */
+    VER((dst.px[550 + 430 * 800] & 0xffffff) == 0x00ff00 && !(dst.px[549 + 430 * 800] & 0xffffff));
+    VER(pant_creditos_paso(&cr, 16, E_CLIC_DER, 0, 0, true, &cms) && !cms && cr.fase == 2);            /* el derecho corta cualquiera */
+    VER(pant_creditos_paso(&cr, 16, 0, 0, 0, true, &cms) && cms == 1000);
+    VER(pant_creditos_paso(&cr, 500, 0, 0, 0, true, &cms) && !cms); pant_creditos_dibujar(&cr, &dst); VER((dst.px[0] & 0xffffff) == 200 - 128); /* resta, no multiplica */
+    VER(pant_creditos_paso(&cr, 500, 0, 0, 0, true, &cms)); pant_creditos_dibujar(&cr, &dst); VER(!(dst.px[0] & 0xffffff));
+    VER(!pant_creditos_paso(&cr, 16, 0, 0, 0, true, &cms) && !cr.activo);
+    /* el cortable: Ctrl mantenido de antes no corta, apretarlo si; la rueda segun la opcion */
+    VER(pant_creditos_abrir(&cr, NULL, &x, 0) && pant_creditos_paso(&cr, 16, 0, 0, 0, true, &cms));
+    VER(pant_creditos_paso(&cr, 16, E_CTRL, 0, 0, true, &cms) && cr.fase == 1 && pant_creditos_paso(&cr, 16, 0, 0, 1, false, &cms) && cr.fase == 1);
+    VER(pant_creditos_paso(&cr, 16, E_CTRL, E_CTRL, 0, true, &cms) && cr.fase == 2);
+    pant_creditos_cerrar(&cr); sup_soltar(&dst);
+}
+
+/* el lector: un archivo cortado o cambiado se rechaza sin leer afuera (con asan) */
+static void probar_exe(const char *hd) {
+    static ExeDatos x; uint8_t nada[64] = { 'M', 'Z' };
+    VER(!exe_leer(&x, nada, sizeof nada) && !x.crudo && !exe_leer(&x, nada, 0));
+    if (!hd) return;
+    char r[600]; BaseEtiquetas b; snprintf(r, sizeof r, "%s/CDFiles", hd); VER(etiquetas_cargar(&b, r));
+    snprintf(r, sizeof r, "%s/..", hd); VER(exe_cargar(&x, r, &b));
+    VER(x.n_grupos == 113 && x.n_paginas == 9 && x.n_escenas == 418 && x.creditos[0].n_saltos == 9 && x.creditos[1].n_cuadros == 35);
+    for (int i = 0; i < x.n_escenas; i++) VER(x.escena[i].escena > 0 && x.escena[i].offset % 12 == 0 && x.escena[i].mem_id < 600);
+    size_t n = x.tam; uint8_t *d = malloc(n); VER(d != NULL); memcpy(d, x.crudo, n); static ExeDatos y;
+    for (int i = 0; i < 40; i++) { size_t c = n / 40 * (size_t)i; uint8_t *q = malloc(c ? c : 1); memcpy(q, d, c); if (exe_leer(&y, q, c)) exe_soltar(&y); free(q); }
+    uint32_t z = 7; int abre = 0;
+    for (int i = 0; i < 300; i++) {                              /* basura en .rdata y .data, donde estan las tablas */
+        uint8_t v[8]; size_t o[8];
+        for (int k = 0; k < 8; k++) { z = z * 1103515245u + 12345u; o[k] = 0xf5800 + (z >> 8) % (n - 0xf5800); v[k] = d[o[k]]; d[o[k]] = (uint8_t)(z >> 16); }
+        if (exe_leer(&y, d, n)) { abre++; exe_soltar(&y); }
+        for (int k = 7; k >= 0; k--) d[o[k]] = v[k];
+    }
+    VER(abre > 0); free(d); free(b.e); free(b.nombres); exe_soltar(&x);
+}
+
+static void probar_fase2_extras(const char *hd, const char *fuente) {
+    Instr ins[2] = { { 0x05, 0, 10, 1 }, { 0x9f, 0, 0, 2 } };
+    Pantalla pant = { 0 };
+    Motor *m = armar_motor_ui(&pant, hd, fuente, ins, 2, NULL, 0, NULL, 0, NULL, 0);
+    UiComun ui = { 0 };
+    VER(ui_comun_abrir(&ui, hd, pant.ven.fuente));
+    static ExeDatos exe; bool leido = false;
+    if (hd) { char r[600]; BaseEtiquetas b; snprintf(r, sizeof r, "%s/CDFiles", hd); VER(etiquetas_cargar(&b, r)); snprintf(r, sizeof r, "%s/..", hd); leido = exe_cargar(&exe, r, &b); VER(leido); free(b.e); free(b.nombres); }
+    else armar_exe(&exe);
+    Superficie dst = { 0 }, dst2 = { 0 };
+    VER(sup_crear(&dst, PANT_W, PANT_H, false) && sup_crear(&dst2, PANT_W, PANT_H, false));
+
+    /* 1) CG Gallery + Visor */
+    PantExtra pe = { 0 };
+    pant_extra_abrir(&pe, &ui, m, EXTRA_CG, 1, false); VER(!pe.activo);  /* sin exe no abre */
+    ui.exe = &exe;
+    uint32_t p1 = 0, p2 = 0;
+    VER(bit_poner(&m->cg_vista, 212u)); /* primer grupo del personaje 1 */
+    pant_extra_abrir(&pe, &ui, m, EXTRA_CG, 1, false);
+    VER(pe.activo && pe.cg_thumb[0].habilitado && !pe.cg_thumb[1].habilitado);
+    pant_extra_dibujar(&pe, &ui, m, &dst);
+    VER(contar_no_negros(&dst) > 1000);
+    int tx = pe.cg_thumb[0].x + 20, ty = pe.cg_thumb[0].y + 20;
+    VER(pant_extra_paso(&pe, &ui, m, 16, E_CLIC, E_CLIC, 0, tx, ty, &p1, &p2) == PE_SIGUE && !pe.visor_activo);
+    int rcg = pant_extra_paso(&pe, &ui, m, 16, 0, 0, 0, tx, ty, &p1, &p2);
+    VER(pe.visor_activo && (rcg == PE_CG_VOZ || rcg == PE_SIGUE));
+    pant_extra_dibujar(&pe, &ui, m, &dst2);
+    VER(memcmp(dst.px, dst2.px, (size_t)PANT_W * PANT_H * 4) != 0);
+    /* Clic derecho oculta/muestra panel; boton salir del visor (visor_btn[0]) vuelve a miniaturas */
+    VER(pant_extra_paso(&pe, &ui, m, 16, E_CLIC_DER, E_CLIC_DER, 0, 100, 100, &p1, &p2) == PE_SIGUE && !pe.visor_panel);
+    VER(pant_extra_paso(&pe, &ui, m, 16, E_CLIC_DER, E_CLIC_DER, 0, 100, 100, &p1, &p2) == PE_SIGUE && pe.visor_panel);
+    int vx = pe.visor_btn[0].x + 10, vy = pe.visor_btn[0].y + 10;
+    VER(pant_extra_paso(&pe, &ui, m, 16, E_CLIC, E_CLIC, 0, vx, vy, &p1, &p2) == PE_SIGUE);
+    VER(pant_extra_paso(&pe, &ui, m, 16, 0, 0, 0, vx, vy, &p1, &p2) == PE_VOZ_PARAR && !pe.visor_activo);
+
+    /* 2) BGM Mode: pista 21 bloqueada hasta banderas_extra & 1; pista 0 suena track 1 */
+    pant_extra_abrir(&pe, &ui, m, EXTRA_BGM, -1, false);
+    VER(pe.bgm_btn[0].habilitado && !pe.bgm_btn[21].habilitado);
+    m->banderas_extra |= 1u;
+    pant_extra_abrir(&pe, &ui, m, EXTRA_BGM, -1, false);
+    VER(pe.bgm_btn[21].habilitado);
+    pant_extra_dibujar(&pe, &ui, m, &dst);
+    int bx = pe.bgm_btn[0].x + 20, by = pe.bgm_btn[0].y + 8;
+    VER(pant_extra_paso(&pe, &ui, m, 16, E_CLIC, E_CLIC, 0, bx, by, &p1, &p2) == PE_SIGUE);
+    VER(pant_extra_paso(&pe, &ui, m, 16, 0, 0, 0, bx, by, &p1, &p2) == PE_BGM_TOCAR && p1 == 1u);
+
+    /* 3) Scene Replay: marca escena mem_id=1 desbloqueada, abre lista, limpia NEW y devuelve PE_REPRODUCIR (14:12) */
+    VER(bit_poner(&m->memoria, 1u));
+    pant_extra_abrir(&pe, &ui, m, EXTRA_ESCENAS, 0, true);
+    VER(pe.rm_lista_abierta && pe.rm_n >= 1);
+    VER(!bit_ver(&m->memoria_vista, 1u));
+    pant_extra_dibujar(&pe, &ui, m, &dst);
+    int rx = pe.rm_btn[0].x + 20, ry = pe.rm_btn[0].y + 8;
+    VER(pant_extra_paso(&pe, &ui, m, 16, E_CLIC, E_CLIC, 0, rx, ry, &p1, &p2) == PE_SIGUE);
+    VER(pant_extra_paso(&pe, &ui, m, 16, 0, 0, 0, rx, ry, &p1, &p2) == PE_REPRODUCIR && p1 == 14u && p2 == 12u);
+    VER(bit_ver(&m->memoria_vista, 1u));
+
+    /* 4) Voice Mode: desbloqueado por bit 4 de banderas_extra; Play devuelve PE_VOZ_WSS */
+    m->banderas_extra |= (1u << 4);
+    pant_extra_abrir(&pe, &ui, m, EXTRA_VOZ, 1, false);
+    VER(pe.vm_ctrl[0].habilitado && pe.vm_ctrl[1].habilitado && !pe.vm_ctrl[2].habilitado && !pe.vm_ctrl[3].habilitado);
+    pant_extra_dibujar(&pe, &ui, m, &dst);
+    int lx = pe.vm_lbtn[2].x + 20, ly = pe.vm_lbtn[2].y + 8;
+    VER(pant_extra_paso(&pe, &ui, m, 16, E_CLIC, E_CLIC, 0, lx, ly, &p1, &p2) == PE_SIGUE);
+    VER(pant_extra_paso(&pe, &ui, m, 16, 0, 0, 0, lx, ly, &p1, &p2) == PE_SIGUE && pe.vm_linea == 2);
+    int plx = pe.vm_ctrl[0].x + 10, ply = pe.vm_ctrl[0].y + 10;
+    VER(pant_extra_paso(&pe, &ui, m, 16, E_CLIC, E_CLIC, 0, plx, ply, &p1, &p2) == PE_SIGUE);
+    VER(pant_extra_paso(&pe, &ui, m, 16, 0, 0, 0, plx, ply, &p1, &p2) == PE_VOZ_WSS && p1 == 2u);
+    pant_extra_cerrar(&pe);
+
+    /* 5) StaffRoll (op 0x91 tipo 0): dibuja y se salta con fade-out de BGM */
+    PantCreditos cr = { 0 };
+    uint32_t cms = 0;
+    VER(pant_creditos_abrir(&cr, hd, &exe, 0) && cr.activo && cr.bgm_id == 23u);
+    for (int f = 0; f < 100; f++) VER(pant_creditos_paso(&cr, 300, 0, 0, 0, true, &cms));
+    pant_creditos_dibujar(&cr, &dst);
+    if (hd) VER(contar_no_negros(&dst) > 500);
+    VER(pant_creditos_paso(&cr, 16, E_CLIC_DER, E_CLIC_DER, 0, true, &cms) && pant_creditos_paso(&cr, 16, 0, 0, 0, true, &cms) && cms == 500u);
+    while (pant_creditos_paso(&cr, 50, 0, 0, 0, true, &cms)) pant_creditos_dibujar(&cr, &dst);
+    VER(!cr.activo);
+
+    /* 6) Historial de capitulos, Salto de capitulos (ChapterHistory.004) y persistencia */
+    CapHist ch = { 0 }, ch2 = { 0 };
+    Bloque f0 = { 0 }, f1 = { 0 };
+    m->vars_local[0] = 11; VER(partida_tomar(m, NULL, &f0));
+    VER(caphist_empujar(&ch, "Cap 1", &f0));
+    m->vars_local[0] = 22; VER(partida_tomar(m, NULL, &f1));
+    VER(caphist_empujar(&ch, "Cap 2", &f1));
+    VER(ch.cuenta == 2 && ch.cursor == 2 && !caphist_hay_futuro(&ch));
+    VER(partida_agregar_caphist(&f1, &ch) && partida_leer_caphist(&f1, &ch2));
+    VER(ch2.cuenta == 2 && ch2.cursor == 2 && strcmp(ch2.e[0].nombre, "Cap 1") == 0);
+    PantCapitulos pc = { 0 };
+    pant_capitulos_abrir(&pc, &ui, &ch, false, false);
+    pant_capitulos_dibujar(&pc, &ui, &dst);
+    int idx = -1;
+    int cx = pc.btn_item[0].x + 20, cy = pc.btn_item[0].y + 10;
+    VER(pant_capitulos_paso(&pc, &ui, E_CLIC, E_CLIC, cx, cy, &idx) == PC_SIGUE);
+    VER(pant_capitulos_paso(&pc, &ui, 0, 0, cx, cy, &idx) == PC_SALTAR && idx == 0);
+    ch.cursor = idx + 1;
+    VER(caphist_hay_futuro(&ch));
+    /* Modo forzado no se cierra con Esc */
+    pant_capitulos_abrir(&pc, &ui, &ch, true, false);
+    VER(pant_capitulos_paso(&pc, &ui, E_ESC, E_ESC, -1, -1, &idx) == PC_SIGUE);
+    pant_capitulos_cerrar(&pc);
+
+    /* 7) Autoguardado A/B/C (3 lugares en memoria, descarta mas nuevos al cargar B) */
+    AutoPila ap = { 0 };
+    autopila_limpiar(&ap);
+    VER(autopila_cuenta(&ap) == 0);
+    VER(autopila_empujar(&ap, 0, &f0, &ch));
+    VER(autopila_empujar(&ap, 1, &f1, &ch));
+    VER(autopila_empujar(&ap, 4, &f0, &ch));
+    VER(autopila_empujar(&ap, 1, &f1, &ch)); /* pisa el primero; quedan tipos A=1, B=4, C=1 */
+    VER(autopila_cuenta(&ap) == 3 && autopila_ver(&ap, 0)->tipo == 1 && autopila_ver(&ap, 1)->tipo == 4 && autopila_ver(&ap, 2)->tipo == 1);
+    Bloque out_a = { 0 };
+    VER(autopila_tomar(&ap, 1, &out_a) && autopila_cuenta(&ap) == 1 && autopila_ver(&ap, 0)->tipo == 1);
+    VER(partida_poner(m, NULL, &out_a) && m->vars_local[0] == 11);
+    bloque_soltar(&out_a);
+    autopila_limpiar(&ap);
+    caphist_limpiar(&ch); caphist_limpiar(&ch2);
+    bloque_soltar(&f0); bloque_soltar(&f1);
+
+    /* 8) Comentario al guardar (0x46b840 / cuadro 0xa3): tope 64 bytes, cancelar aborta, aceptar guarda en mCOM */
+    const char *dir = "build/prueba_com_";
+    char rc0[600];
+    pant_guardar_ruta(dir, 0, rc0, sizeof rc0);
+    remove(rc0);
+    PantGuardar pg = { 0 };
+    pant_guardar_abrir(&pg, &ui, dir, true, 0, -1);
+    pg.pedir_comentario = true;
+    int ran = -1;
+    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 100, 80, &ran) == PG_SIGUE);
+    VER(pant_guardar_paso(&pg, &ui, 0, 0, 0, 100, 80, &ran) == PG_SIGUE && pg.sel == 0);
+    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 100, 80, &ran) == PG_SIGUE);
+    VER(pant_guardar_paso(&pg, &ui, 0, 0, 0, 100, 80, &ran) == PG_SIGUE && pg.com_activo);
+    pant_guardar_texto(&pg, "Prueba1234", false);
+    pant_guardar_texto(&pg, NULL, true); /* borra '4' */
+    VER(strcmp(pg.com_buf, "Prueba123") == 0);
+    pant_guardar_dibujar(&pg, &ui, &dst);
+    /* Cancelar aborta guardado */
+    int ccx = pg.com_btn[1].x + 20, ccy = pg.com_btn[1].y + 10;
+    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, ccx, ccy, &ran) == PG_SIGUE);
+    VER(pant_guardar_paso(&pg, &ui, 0, 0, 0, ccx, ccy, &ran) == PG_SIGUE && !pg.com_activo);
+    /* Reabrir, poner comentario de >64 bytes (se trunca a 64) y aceptar */
+    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 100, 80, &ran) == PG_SIGUE);
+    VER(pant_guardar_paso(&pg, &ui, 0, 0, 0, 100, 80, &ran) == PG_SIGUE && pg.com_activo);
+    pant_guardar_texto(&pg, "0123456789012345678901234567890123456789012345678901234567890123456789", false);
+    VER(strlen(pg.com_buf) == 64);
+    int okx = pg.com_btn[0].x + 20, oky = pg.com_btn[0].y + 10;
+    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, okx, oky, &ran) == PG_SIGUE);
+    VER(pant_guardar_paso(&pg, &ui, 0, 0, 0, okx, oky, &ran) == PG_GUARDAR && ran == 0);
+    Bloque bs = { 0 };
+    VER(partida_tomar(m, NULL, &bs));
+    PartidaMeta pm = { .anio = 2026, .mes = 12, .dia = 24, .escena = 0 };
+    snprintf(pm.comentario, sizeof pm.comentario, "%s", pg.com_buf);
+    VER(partida_agregar_meta(&bs, &pm) && bloque_escribir(&bs, rc0));
+    bloque_soltar(&bs);
+    PartidaMeta pm2 = { 0 };
+    VER(partida_inspeccionar(rc0, &pm2) == PARTIDA_OK && strlen(pm2.comentario) == 64 && strcmp(pm2.comentario, pg.com_buf) == 0);
+    remove(rc0);
+    pant_guardar_cerrar(&pg);
+
+    sup_soltar(&dst); sup_soltar(&dst2);
+    ui_comun_cerrar(&ui); if (leido) exe_soltar(&exe);
+    soltar_motor_ui(m, &pant);
+}
+
 int main(int argc, char **argv) {
     const char *hd = (argc > 1 && argv[1][0]) ? argv[1] : NULL;
     const char *fuente = (argc > 2 && argv[2][0]) ? argv[2] : NULL;
@@ -1016,7 +1271,10 @@ int main(int argc, char **argv) {
     probar_historial(hd, fuente);
     probar_pantalla_mz();
     probar_titulo(hd, fuente);
-    printf("prueba_ui OK (base fase1, seleccion 0x62, hipervinculo 0x46->0x47, si/no, pausa, barras, guardar/cargar, opciones, historial y titulo; hd=%s)\n",
+    probar_exe(hd);
+    probar_creditos();
+    probar_fase2_extras(hd, fuente);
+    printf("prueba_ui OK (fases 1-2 completas: base, seleccion, enlaces, barras, guardar+comentario, opciones, historial, titulo+extra, 4 pantallas extra, creditos, capitulos, autoguardado; hd=%s)\n",
            hd ? "real" : "memoria");
     return 0;
 }

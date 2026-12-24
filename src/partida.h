@@ -26,6 +26,7 @@ typedef struct {
     uint8_t mes, dia, hora, min, seg;
     int32_t escena;
     char titulo[129];
+    char comentario[65];                                         /* 0x51ebb5: hasta 64 bytes CP932 (32 ancho completo) */
     bool con_min, con_prev;
     uint32_t *min_px;                                            /* opcional: PARTIDA_MIN_W * PARTIDA_MIN_H XRGB */
     uint32_t *prev_px;                                           /* opcional: PARTIDA_PREV_W * PARTIDA_PREV_H XRGB */
@@ -65,4 +66,40 @@ bool sistema_agregar_opciones(Bloque *b, const OpcionesJuego *o);
 bool sistema_leer_opciones(const Bloque *b, OpcionesJuego *o);
 bool sistema_agregar_visitas(Bloque *b, uint64_t n);             /* contador de la entrada, 0x51eb50 */
 bool sistema_leer_visitas(const Bloque *b, uint64_t *n);
+
+/* Historial de capitulos (CLocalSaveChapterHistory, 0x5195a8: hasta 60 instantaneas) */
+enum { CAP_HIST_MAX = 60, AUTO_PILA_MAX = 3 };
+typedef struct {
+    char nombre[129];
+    Bloque foto;
+} CapEntrada;
+typedef struct {
+    CapEntrada e[CAP_HIST_MAX];
+    int cuenta;                                                  /* 0..CAP_HIST_MAX (0x5195c4) */
+    int cursor;                                                  /* 0..cuenta (0x5195c8: 1-based capitulo activo) */
+} CapHist;
+
+void caphist_limpiar(CapHist *h);
+bool caphist_hay_futuro(const CapHist *h);                       /* 0x464c10: cursor < cuenta */
+bool caphist_empujar(CapHist *h, const char *nombre, const Bloque *foto); /* 0x464cc0 */
+bool caphist_copiar(CapHist *dst, const CapHist *src);
+bool partida_agregar_caphist(Bloque *b, const CapHist *h);       /* bloque "mCPH" */
+bool partida_leer_caphist(const Bloque *b, CapHist *h);
+
+/* Pila circular de autoguardado A/B/C en memoria (LocalSaveStack.cpp: 0x5195dc, 3 lugares) */
+typedef struct {
+    uint8_t tipo;                                                /* 0=inicio, 1=eleccion, 4=enlace */
+    Bloque foto;                                                 /* incluye mCPH del momento */
+} AutoEntrada;
+typedef struct {
+    AutoEntrada e[AUTO_PILA_MAX];
+    int cabeza, cola;
+    bool vacia;
+} AutoPila;
+
+void autopila_limpiar(AutoPila *a);
+int autopila_cuenta(const AutoPila *a);
+bool autopila_empujar(AutoPila *a, uint8_t tipo, const Bloque *foto, const CapHist *h); /* 0x466690 */
+const AutoEntrada *autopila_ver(const AutoPila *a, int idx);     /* 0=mas nuevo (A), 1=B, 2=C */
+bool autopila_tomar(AutoPila *a, int idx, Bloque *out_foto);     /* 0x467e70: descarta mas nuevos y saca idx */
 #endif

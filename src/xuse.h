@@ -215,8 +215,13 @@ struct Motor {
         bool partes;                     /* 0x51ed18 bit 2: animar las partes (0x77) */
     } cfg;
     int32_t vars_local[N_VAR_LOCAL], vars_global[N_VAR_GLOBAL];   /* 0x51955c, 0x51954c */
-    Bits leido, etiqueta_vista, cg_vista, memoria;  /* 0x519490, 0x5194a8, 0x51ea18, 0x51eaa0 */
+    Bits leido, etiqueta_vista, cg_vista, memoria, memoria_vista; /* 0x519490, 0x5194a8, 0x51ea18, 0x51eaa0, 0x51eaec */
     uint32_t banderas_extra;             /* 0x51eb3c: bits de progreso/desbloqueo, op 0x99 */
+    uint32_t voz_vista;                  /* 0x51eb38: personajes cuya voz se escucho (init 0x67f) */
+    int (*cap_inicio_cb)(void *u);       /* opcional: 0x4753b0 historial de capitulos (1 = esperando dialogo) */
+    void (*cap_borrar_cb)(void *u);      /* opcional: 0x475af0 op 0x39 borra historial de capitulos */
+    void (*auto_cb)(void *u, uint8_t tipo); /* opcional: 0x467c60 autoguardado (1=eleccion, 4=enlace) */
+    void *hooks_u;
     Partes *partes; uint32_t n_partes;   /* los .ap ya leidos */
     uint32_t azar;                       /* estado de rand(); ver azar() */
     Salida sal;

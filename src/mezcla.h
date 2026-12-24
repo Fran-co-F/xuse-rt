@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-enum { MEZCLA_HZ = 44100, MEZCLA_VOCES = 48, N_CANALES = 4, NIVEL_LLENO = 0x100, MEZCLA_SYS_N = 5, MEZCLA_SYS_VOCES = 3 };
+enum { MEZCLA_HZ = 44100, MEZCLA_VOCES = 48, N_CANALES = 4, CANAL_CG = 3, NIVEL_LLENO = 0x100, MEZCLA_SYS_N = 5, MEZCLA_SYS_VOCES = 3 };
 typedef struct Voz Voz;
 typedef struct SysSe SysSe;
 typedef struct { uint32_t canal, n; } Bucle;                     /* un sonido que se repite: es lo que se guarda en una partida */
@@ -18,6 +18,7 @@ typedef struct {
 bool mezcla_abrir(Mezcla *z, const char *hd, const char *cd);
 void mezcla_cerrar(Mezcla *z);
 bool mezcla_sonar(Mezcla *z, int canal, uint32_t n, uint32_t ms, bool repetir);      /* 0x47fe30. false: no se pudo leer */
+bool mezcla_archivo(Mezcla *z, int canal, const char *ruta, uint32_t idx0, uint32_t ms); /* 0x480b80: entrada 0-based de wss.bin */
 void mezcla_callar(Mezcla *z, int canal, uint32_t n, uint32_t ms);                   /* 0x480080, 0x480170 (n = 0) */
 bool mezcla_suena(Mezcla *z, int canal);                         /* 0x47abb0 */
 bool mezcla_sistema(Mezcla *z, int id);                          /* 0x480a60: id 0..4 de k0000.bin; no corta ni bloquea CANAL_SE */

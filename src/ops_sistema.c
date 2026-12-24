@@ -5,8 +5,8 @@
 /* ---- capitulos (0x36..0x39) ---- */
 
 static int op36_guardar(Motor *m, Tarea *t) {            /* 0x4753b0 */
-    /* PENDIENTE: historial de capitulos (0x5195a8, 0x464cc0) y dialogo de sobreescritura (0x4a7670 -> 0x408a30) */
-    (void)m;
+    if (m->cap_inicio_cb && m->cap_inicio_cb(m->hooks_u) != 0)
+        return R_CUADRO;
     t->accion = t->accion_sig;
     t->accion_sig = NULL;
     return R_CUADRO;
@@ -83,7 +83,7 @@ int op38_cap_limpiar(Motor *m, Tarea *t) {               /* 0x475970 */
 int op39_cap_borrar_hist(Motor *m, Tarea *t) {           /* 0x475af0 */
     if (m->modo_juego != 1u && m->modo_juego != 2u) {
         if (m->cap_id != -1) { aviso("escena %d: 0x39 dentro de un capitulo", m->est.escena); return R_ERROR; }
-        /* PENDIENTE: limpiar la lista del historial de capitulos (0x464a40 en 0x5195a8) */
+        if (m->cap_borrar_cb) m->cap_borrar_cb(m->hooks_u); /* 0x464a40 en 0x5195a8 */
     }
     siguiente_op(m, t);
     return R_SEGUIR;                                     /* 0x475bd3: 2 */
@@ -102,6 +102,7 @@ static int op62_esperar(Motor *m, Tarea *t) {            /* 0x472bd0 */
         if (m->cfg.sel_corta_skip) m->skip = false;      /* 0x51ed42 */
         if (m->cfg.sel_corta_auto) m->autom = false;     /* 0x51ed43 */
         m->vars_local[0] = elegida;                      /* variable "rv" (0x8000 en 1.cd) */
+        if (m->auto_cb) m->auto_cb(m->hooks_u, 1);       /* 0x472bd0:36 -> 0x467c60(1) */
         siguiente_op(m, t);
     }
     return R_CUADRO;                                     /* 0x472cff: 0 */

@@ -12,6 +12,8 @@
 #include "../src/pant_opciones.h"
 #include "../src/pant_entrada.h"
 #include "../src/pant_titulo.h"
+#include "../src/pant_extra.h"
+#include "../src/pant_capitulos.h"
 #include "../src/pant_ui.h"
 #include "../src/pantalla.h"
 #include "../src/partida.h"
@@ -34,8 +36,10 @@ typedef struct {
     uint32_t auto_falta, texto_bytes; bool auto_armado;
     long elegidas;
     Bloque foto, paso; int foto_esc; uint32_t foto_pc, foto_suma; bool con_suma;           /* la ultima pagina que empezo */
-    UiComun ui; UiPausa pausa; UiFundido fundido; PantGuardar p_guardar; PantOpciones p_opciones; PantHistorial p_hist; PantTitulo p_titulo; PantEntrada p_entrada;
-    bool en_titulo, volver_titulo;
+    UiComun ui; ExeDatos exe; UiPausa pausa; UiFundido fundido; PantGuardar p_guardar; PantOpciones p_opciones; PantHistorial p_hist; PantTitulo p_titulo; PantEntrada p_entrada; PantExtra p_extra; PantCreditos p_creditos; PantCapitulos p_cap;
+    CapHist caphist; AutoPila autopila;
+    int rm_char_volver;
+    bool en_titulo, volver_titulo, cap_mantener_hist, text_input_on;
     enum { INI_NADA, INI_PRIMERO, INI_ENTRADA, INI_VIDEO } inicio;            /* antes del titulo; en_titulo tambien vale */
     uint64_t visitas;
     Historial hist;
@@ -76,8 +80,21 @@ static bool s_listo(void *u) {
 }
 
 /* ---------- pantallas externas ---------- */
-static void s_creditos(void *u, int32_t t) { (void)u; (void)t; }  /* PENDIENTE: 0x453e20; mientras tanto terminan enseguida */
-static void s_extra(void *u, uint8_t m) { (void)u; (void)m; }     /* PENDIENTE: 0x450720 */
+static void s_creditos(void *u, int32_t t) {                     /* op 0x91 -> 0x454a60 */
+    Programa *p = u;
+    if (p->prueba) return;
+    if (pant_creditos_abrir(&p->p_creditos, p->hd, &p->exe, t) && p->p_creditos.bgm_id)
+        mezcla_sonar(&p->z, CANAL_BGM, p->p_creditos.bgm_id, 0, false);
+}
+static void s_extra(void *u, uint8_t modo) {                     /* op 0x94 -> 0x46f150 -> 0x4524c0 */
+    Programa *p = u;
+    if (modo == 1u) {
+        p->en_titulo = true;
+        p->volver_titulo = false;
+        mezcla_sonar(&p->z, CANAL_BGM, TITULO_BGM, 1000, true);
+        pant_extra_abrir(&p->p_extra, &p->ui, &p->m, EXTRA_ESCENAS, p->rm_char_volver, true);
+    }
+}
 static void s_titulo(void *u) { ((Programa *)u)->volver_titulo = true; } /* 0x459320 (op 0x96) */
 static void s_video(void *u, uint16_t id, bool cortable) {        /* 0x408ed0 */
     Programa *p = u; char r[600]; snprintf(r, sizeof r, "%s/mv%04u.bin", p->hd, id); video_cerrar(&p->vid);
@@ -85,7 +102,7 @@ static void s_video(void *u, uint16_t id, bool cortable) {        /* 0x408ed0 */
     p->en_video = true; p->video_cortable = cortable; p->video_visto = false; if (p->tex_vid) SDL_DestroyTexture(p->tex_vid);
     p->tex_vid = SDL_CreateTexture(p->ren, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, p->vid.w, p->vid.h);
 }
-static bool s_activa(void *u) { return ((Programa *)u)->en_video; }
+static bool s_activa(void *u) { Programa *p = u; return p->en_video || p->p_creditos.activo; }
 
 /* ---------- entrada (0x4adb90) ---------- */
 static uint32_t tecla(SDL_Keycode k) {
@@ -117,6 +134,11 @@ static bool guardar(Programa *p, const char *nombre) {
 static bool poner(Programa *p, const Bloque *b) {
     if (!partida_poner(&p->m, &p->z, b)) return false;
     p->fundido.activo = false;
+    pant_creditos_cerrar(&p->p_creditos);
+    if (!p->cap_mantener_hist) partida_leer_caphist(b, &p->caphist);
+    p->cap_mantener_hist = false;
+    autopila_limpiar(&p->autopila);
+    if (partida_tomar(&p->m, &p->z, &p->paso)) autopila_empujar(&p->autopila, 0, &p->paso, &p->caphist);
     p->pant.capturar = false; p->pant.pasos = 0; video_cerrar(&p->vid); p->en_video = false; p->auto_armado = false; p->texto_bytes = 0; p->foto_esc = -1;
     historial_limpiar(&p->hist);                                 /* 0x46bb40 / 0x46ea80 -> 0x420ec0 */
     ui_pausa_salir(&p->pausa, &p->pant.ven);
@@ -147,6 +169,7 @@ static bool guardar_ranura(Programa *p, int ranura) {
     meta.escena = p->m.est.escena;
     const char *tit = p->m.cap_nombre[0] ? p->m.cap_nombre : p->m.est.titulo;
     snprintf(meta.titulo, sizeof meta.titulo, "%s", tit);
+    snprintf(meta.comentario, sizeof meta.comentario, "%s", p->p_guardar.com_buf);
     uint32_t *min_px = malloc(PARTIDA_MIN_W * PARTIDA_MIN_H * 4);
     uint32_t *prev_px = malloc(PARTIDA_PREV_W * PARTIDA_PREV_H * 4);
     const Superficie *src = p->pausa.foto.px ? &p->pausa.foto : &p->pant.cuadro;
@@ -158,7 +181,7 @@ static bool guardar_ranura(Programa *p, int ranura) {
         partida_miniatura_escalar(src, prev_px, PARTIDA_PREV_W, PARTIDA_PREV_H);
         meta.con_prev = true; meta.prev_px = prev_px;
     }
-    bool ok = partida_agregar_meta(&b, &meta);
+    bool ok = partida_agregar_meta(&b, &meta) && partida_agregar_caphist(&b, &p->caphist);
     free(min_px); free(prev_px);
     char r[600];
     pant_guardar_ruta(p->datos, ranura, r, sizeof r);
@@ -202,6 +225,15 @@ static void abrir_guardar(Programa *p, bool modo_guardar) {
     p->p_guardar.confirmar_cargar = p->opc.confirmar_cargar != 0;
     p->p_guardar.confirmar_borrar = p->opc.confirmar_borrar != 0;
     p->p_guardar.mostrar_prev = p->opc.mostrar_prev != 0;
+    p->p_guardar.pedir_comentario = !p->prueba;
+    const char *tit = p->m.cap_nombre[0] ? p->m.cap_nombre : p->m.est.titulo;
+    snprintf(p->p_guardar.com_tit, sizeof p->p_guardar.com_tit, "%s", tit);
+}
+static void abrir_capitulos(Programa *p, bool forzado) {
+    if (p->m.modo_juego != 0 || p->caphist.cuenta <= 0) return;
+    fundir_pant(p, 300);
+    pausar(p, PANT_CAPITULOS);
+    pant_capitulos_abrir(&p->p_cap, &p->ui, &p->caphist, forzado, p->opc.confirmar_cargar != 0);
 }
 static void abrir_opciones(Programa *p) {
     fundir_pant(p, 300);
@@ -221,7 +253,23 @@ static void cerrar_modales(Programa *p) {
     pant_guardar_cerrar(&p->p_guardar);
     pant_opciones_cerrar(&p->p_opciones);
     pant_historial_cerrar(&p->p_hist);
+    pant_capitulos_cerrar(&p->p_cap);
     ui_pausa_salir(&p->pausa, &p->pant.ven);
+}
+/* Hooks de historial de capitulos (op 0x36 / 0x39) y autoguardado (0x62 / 0x46) */
+static int cb_cap_inicio(void *u) {
+    Programa *p = u;
+    if (partida_tomar(&p->m, &p->z, &p->paso))
+        caphist_empujar(&p->caphist, p->m.cap_nombre, &p->paso);
+    return 0;
+}
+static void cb_cap_borrar(void *u) { caphist_limpiar(&((Programa *)u)->caphist); }
+static void cb_auto(void *u, uint8_t tipo) {
+    Programa *p = u;
+    if (p->m.modo_juego != 0) return;
+    Bloque tmp = { 0 };
+    if (partida_tomar(&p->m, &p->z, &tmp)) autopila_empujar(&p->autopila, tipo, &tmp, &p->caphist);
+    bloque_soltar(&tmp);
 }
 static void cerrar_modales_fundido(Programa *p) {
     uint32_t ms = p->pausa.pantalla == PANT_HISTORIAL ? 200u : 300u; /* 0x4207d0 / 0x408070 */
@@ -249,8 +297,10 @@ static void entrar_titulo(Programa *p) {
     p->foto_esc = -1; p->volver_titulo = false; p->en_titulo = true;
     for (int k = 0; k < N_CANALES; k++) mezcla_callar(&p->z, k, 0, 0);
     mezcla_sonar(&p->z, CANAL_BGM, TITULO_BGM, 0, true);         /* 0x459320 */
-    p->inicio = INI_NADA; pant_entrada_cerrar(&p->p_entrada);
+    p->inicio = INI_NADA; pant_entrada_cerrar(&p->p_entrada); pant_extra_cerrar(&p->p_extra); pant_creditos_cerrar(&p->p_creditos);
     pant_titulo_abrir(&p->p_titulo, &p->ui, &p->m.azar);
+    pant_titulo_desbloqueos(&p->p_titulo, p->m.banderas_extra);
+    if (!p->exe.ok) { p->p_titulo.btn[2].habilitado = false; p->p_titulo.btn[2].st = 3; }
     pant_titulo_dibujar(&p->p_titulo, &p->ui, &p->pant.cuadro);
 }
 /* 0x4508d0: negro, y de ahi la entrada; con Ctrl apretado va derecho al titulo (0x450870) */
@@ -274,10 +324,14 @@ static bool empezar_desde_titulo(Programa *p) {
     p->fundido.activo = false;
     mezcla_callar(&p->z, CANAL_BGM, 0, 300);
     pant_titulo_cerrar(&p->p_titulo);
+    pant_extra_cerrar(&p->p_extra);
     p->en_titulo = false; p->volver_titulo = false; p->foto_esc = -1;
     historial_limpiar(&p->hist);
+    caphist_limpiar(&p->caphist);
+    autopila_limpiar(&p->autopila);
     reiniciar_motor(&p->m);
     if (!motor_empezar(&p->m, 0)) return false;
+    if (partida_tomar(&p->m, &p->z, &p->paso)) autopila_empujar(&p->autopila, 0, &p->paso, &p->caphist);
     ventana_reiniciar(&p->pant.ven, &p->m);
     return true;
 }
@@ -328,7 +382,15 @@ static bool eventos(Programa *p) {
         case SDL_EVENT_MOUSE_BUTTON_DOWN: b = boton(e.button.button); p->mx = e.button.x; p->my = e.button.y; p->input |= b; p->flanco |= b; break;
         case SDL_EVENT_MOUSE_BUTTON_UP: p->input &= ~boton(e.button.button); break;
         case SDL_EVENT_KEY_UP: p->input &= ~tecla(e.key.key); break;
+        case SDL_EVENT_TEXT_INPUT:
+            if (p->p_guardar.activo && p->p_guardar.com_activo)
+                pant_guardar_texto(&p->p_guardar, e.text.text, false);
+            break;
         case SDL_EVENT_KEY_DOWN:
+            if (p->p_guardar.activo && p->p_guardar.com_activo && e.key.key == SDLK_BACKSPACE) {
+                pant_guardar_texto(&p->p_guardar, NULL, true);
+                break;
+            }
             if (e.key.repeat) break;
             if (e.key.key == SDLK_F11 || (e.key.key == SDLK_RETURN && e.key.mod & SDL_KMOD_ALT)) { SDL_SetWindowFullscreen(p->ven, !(SDL_GetWindowFlags(p->ven) & SDL_WINDOW_FULLSCREEN)); break; }
             if (e.key.key == SDLK_F5) { cartel(p, guardar(p, "rapida.xrt") ? "Guardado" : "No se pudo guardar"); break; }
@@ -363,6 +425,8 @@ static void componer_modal(Programa *p) {
         pant_opciones_dibujar(&p->p_opciones, &p->ui, &p->pant.cuadro);
     if (p->pausa.pantalla == PANT_HISTORIAL)
         pant_historial_dibujar(&p->p_hist, &p->ui, &p->pant.cuadro);
+    if (p->pausa.pantalla == PANT_CAPITULOS)
+        pant_capitulos_dibujar(&p->p_cap, &p->ui, &p->pant.cuadro);
     if (p->pausa.sino.activo) ui_sino_dibujar(&p->pausa.sino, &p->ui, &p->pant.cuadro);
 }
 
@@ -380,19 +444,86 @@ static int cuadro(Programa *p, uint32_t dt) {
             for (int y = 0; y < PANT_H; y++) for (int x = 0; x < PANT_W; x++) p->pant.cuadro.px[y * PANT_W + x] = p->vid.px[y * p->vid.h / PANT_H * p->vid.w + x * p->vid.w / PANT_W];
         video_cerrar(&p->vid); p->en_video = false; m->flanco = p->flanco = 0;
     }
+    if (p->p_creditos.activo) {
+        uint32_t cms = 0;
+        if (!pant_creditos_paso(&p->p_creditos, dt, p->input, p->flanco, p->rueda, p->m.cfg.rueda_avanza, &cms)) {
+            mezcla_callar(&p->z, CANAL_BGM, 0, 0);
+        } else {
+            if (cms) mezcla_callar(&p->z, CANAL_BGM, 0, cms);
+            pant_creditos_dibujar(&p->p_creditos, &p->pant.cuadro);
+            mezcla_paso(&p->z, dt);
+            return R_CUADRO;
+        }
+    }
     ui_comun_sincronizar(&p->ui, &p->pant.ven);
+    if (p->ven) {
+        bool quiere_txt = p->p_guardar.activo && p->p_guardar.com_activo;
+        if (quiere_txt != p->text_input_on) {
+            p->text_input_on = quiere_txt;
+            if (quiere_txt) SDL_StartTextInput(p->ven); else SDL_StopTextInput(p->ven);
+        }
+    }
     /* Fundido entre pantallas (0x449c40): consume el cuadro mientras dura o al cortarse */
     if (p->fundido.activo) {
         ui_fundido_paso(&p->fundido, dt, p->input, p->flanco, p->rueda, p->m.cfg.rueda_avanza);
         mezcla_paso(&p->z, dt);
         if (p->pausa.pausado) componer_modal(p);
+        else if (p->en_titulo && p->p_extra.activo) pant_extra_dibujar(&p->p_extra, &p->ui, &p->m, &p->pant.cuadro);
         else if (p->en_titulo && !p->inicio) pant_titulo_dibujar(&p->p_titulo, &p->ui, &p->pant.cuadro);
         else if (!p->en_titulo) { m->dt = 0; pantalla_componer(&p->pant, m); }
         ui_fundido_dibujar(&p->fundido, &p->pant.cuadro, NULL);
         return R_CUADRO;
     }
-    /* Pantalla de titulo (0x459320): admite Cargar y Opciones superpuestos */
+    /* Pantalla de titulo (0x459320) y pantallas de Extra (0x45b470) */
     if (p->en_titulo && p->inicio) { paso_inicio(p, dt); mezcla_paso(&p->z, dt); return R_CUADRO; }
+    if (p->en_titulo && p->p_extra.activo) {
+        uint32_t ep1 = 0, ep2 = 0;
+        int eacc = pant_extra_paso(&p->p_extra, &p->ui, &p->m, dt, p->input, p->flanco, p->rueda, (int)p->mx, (int)p->my, &ep1, &ep2);
+        if (eacc == PE_VOLVER) {
+            bool era_bgm = (p->p_extra.modo == EXTRA_BGM && p->p_extra.bgm_actual >= 0);
+            mezcla_callar(&p->z, CANAL_VOZ, 0, 100);
+            mezcla_callar(&p->z, CANAL_CG, 0, 100);
+            pant_extra_cerrar(&p->p_extra);
+            if (era_bgm) { mezcla_callar(&p->z, CANAL_BGM, 0, 300); mezcla_sonar(&p->z, CANAL_BGM, TITULO_BGM, 300, true); }
+            pant_titulo_abrir_extra(&p->p_titulo, &p->ui, &p->m.azar, p->m.banderas_extra);
+            pant_titulo_dibujar(&p->p_titulo, &p->ui, &p->pant.cuadro);
+            mezcla_paso(&p->z, dt);
+            return R_CUADRO;
+        }
+        if (eacc == PE_BGM_TOCAR && ep1) {
+            mezcla_callar(&p->z, CANAL_BGM, 0, 400);
+            mezcla_sonar(&p->z, CANAL_BGM, ep1, 0, true);
+        } else if (eacc == PE_CG_VOZ && ep1) {
+            mezcla_callar(&p->z, CANAL_CG, 0, 100);
+            mezcla_sonar(&p->z, CANAL_CG, ep1, 0, false);
+        } else if (eacc == PE_VOZ_WSS) {
+            char r[600]; snprintf(r, sizeof r, "%s/wss.bin", p->hd);
+            mezcla_callar(&p->z, CANAL_VOZ, 0, 100);
+            mezcla_archivo(&p->z, CANAL_VOZ, r, ep1, 0);
+        } else if (eacc == PE_VOZ_PARAR) {
+            mezcla_callar(&p->z, CANAL_VOZ, 0, 100);
+            mezcla_callar(&p->z, CANAL_CG, 0, 100);
+        } else if (eacc == PE_REPRODUCIR) {
+            p->rm_char_volver = p->p_extra.char_sel;
+            if (!p->prueba) guardar_sistema(p);
+            mezcla_callar(&p->z, CANAL_BGM, 0, 1000);
+            pant_extra_cerrar(&p->p_extra);
+            pant_titulo_cerrar(&p->p_titulo);
+            p->en_titulo = false; p->volver_titulo = false; p->foto_esc = -1;
+            historial_limpiar(&p->hist);
+            reiniciar_motor(&p->m);
+            p->m.modo_juego = 1;                                 /* 0x46f050: repeticion */
+            if (!saltar(&p->m, ep1, ep2)) { entrar_titulo(p); return R_CUADRO; }
+            fondo_vacio(&p->m);
+            poner_op(&p->m, p->m.guion);
+            ventana_reiniciar(&p->pant.ven, &p->m);
+            mezcla_paso(&p->z, dt); pantalla_componer(&p->pant, m);
+            return R_CUADRO;
+        }
+        mezcla_paso(&p->z, dt);
+        pant_extra_dibujar(&p->p_extra, &p->ui, &p->m, &p->pant.cuadro);
+        return R_CUADRO;
+    }
     if (p->en_titulo) {
         if (p->pausa.pausado) {
             if (p->pausa.pantalla == PANT_OPCIONES) {
@@ -448,6 +579,15 @@ static int cuadro(Programa *p, uint32_t dt) {
             return R_CUADRO;
         }
         if (act == PT_SALIR) return R_SALIR;
+        if (act >= PT_EXTRA_CG && act <= PT_EXTRA_VOZ) {
+            fundir_pant(p, 300);
+            pant_titulo_cerrar(&p->p_titulo);
+            pant_extra_abrir(&p->p_extra, &p->ui, &p->m, act - PT_EXTRA_CG, -1, false);
+            mezcla_paso(&p->z, dt);
+            pant_extra_dibujar(&p->p_extra, &p->ui, &p->m, &p->pant.cuadro);
+            ui_fundido_dibujar(&p->fundido, &p->pant.cuadro, NULL);
+            return R_CUADRO;
+        }
         mezcla_paso(&p->z, dt);
         pant_titulo_dibujar(&p->p_titulo, &p->ui, &p->pant.cuadro);
         return R_CUADRO;
@@ -475,6 +615,22 @@ static int cuadro(Programa *p, uint32_t dt) {
             ui_ocultar_paso(&p->pausa, &p->pant.ven, p->flanco);
             mezcla_paso(&p->z, dt);
             m->dt = 0; pantalla_componer(&p->pant, m);
+            return R_CUADRO;
+        }
+        if (p->pausa.pantalla == PANT_CAPITULOS) {
+            int idx = -1;
+            int acc = pant_capitulos_paso(&p->p_cap, &p->ui, p->input, p->flanco, (int)p->mx, (int)p->my, &idx);
+            if (acc == PC_CERRAR) {
+                cerrar_modales_fundido(p);
+            } else if (acc == PC_SALTAR && idx >= 0 && idx < p->caphist.cuenta) {
+                p->cap_mantener_hist = true;                     /* 0x467ba0: mantiene el historial intacto */
+                p->caphist.cursor = idx + 1;                     /* 0x4650a0: mueve cursor al capitulo elegido */
+                if (poner(p, &p->caphist.e[idx].foto)) pant_capitulos_cerrar(&p->p_cap);
+            }
+            mezcla_paso(&p->z, dt);
+            if (p->pausa.pausado) componer_modal(p);
+            else { m->dt = 0; pantalla_componer(&p->pant, m); }
+            ui_fundido_dibujar(&p->fundido, &p->pant.cuadro, NULL);
             return R_CUADRO;
         }
         if (p->pausa.pantalla == PANT_HISTORIAL) {
@@ -616,6 +772,10 @@ static int cuadro(Programa *p, uint32_t dt) {
             subescena_ir(m, m->guion, niv, false);
             mezcla_paso(&p->z, dt); pantalla_componer(&p->pant, m); return R_CUADRO;
         }
+        if (acc == BARRA_CAPITULO) {
+            abrir_capitulos(p, false);
+            mezcla_paso(&p->z, dt); componer_modal(p); ui_fundido_dibujar(&p->fundido, &p->pant.cuadro, NULL); return R_CUADRO;
+        }
         if (acc != BARRA_NADA) {
             m->flanco &= ~E_CLIC;
             m->input &= ~E_CLIC;
@@ -637,6 +797,10 @@ static int cuadro(Programa *p, uint32_t dt) {
         }
         if ((p->flanco & 0x80000u) || p->rueda > 0) { /* D / Backspace / rueda arriba: historial (0x476550) */
             abrir_historial(p);
+            mezcla_paso(&p->z, dt); componer_modal(p); ui_fundido_dibujar(&p->fundido, &p->pant.cuadro, NULL); return R_CUADRO;
+        }
+        if (p->flanco & 0x10000000u && m->modo_juego == 0) { /* tecla V: salto de capitulos (0x4089c0) */
+            abrir_capitulos(p, false);
             mezcla_paso(&p->z, dt); componer_modal(p); ui_fundido_dibujar(&p->fundido, &p->pant.cuadro, NULL); return R_CUADRO;
         }
         if (p->flanco & (E_ESC | E_CLIC_MED | 0x2000000u)) { /* 0x408860: ocultar ventana */
@@ -805,9 +969,12 @@ int main(int argc, char **argv) {
     p->m.cfg.rueda_avanza = p->m.cfg.voz_sigue = true;           /* 0x46d000 */
     if (!pantalla_abrir(&p->pant, p->hd, &p->m.azar) || !motor_empezar(&p->m, escena)) return fallo("No se pudo empezar.", "");
     ventana_motor(&p->pant.ven, &p->m); if (!poner_fuente(p, fuente)) cartel(p, "Falta la fuente: --fuente msgothic.ttc");
-    ui_comun_abrir(&p->ui, p->hd, p->pant.ven.fuente); ui_pausa_iniciar(&p->pausa);
+    if (!exe_cargar(&p->exe, p->juego, &p->m.etiquetas)) aviso("sin Farthest2015.exe (bin/ o la carpeta del juego), o de otra version: los extras y los creditos quedan apagados");
+    ui_comun_abrir(&p->ui, p->hd, p->pant.ven.fuente); p->ui.exe = &p->exe; ui_pausa_iniciar(&p->pausa);
     p->ui.se_sys = s_sys; p->ui.se_u = p;
     p->pant.ven.se_sys = s_sys; p->pant.ven.se_u = p;
+    p->m.cap_inicio_cb = cb_cap_inicio; p->m.cap_borrar_cb = cb_cap_borrar; p->m.auto_cb = cb_auto; p->m.hooks_u = p;
+    autopila_limpiar(&p->autopila);
     historial_limpiar(&p->hist);
     opciones_defecto(&p->opc);
     p->ultima_guardada = -1;
@@ -843,7 +1010,7 @@ int main(int argc, char **argv) {
         else guardar_sistema(p);
     }
     if (p->audio) SDL_DestroyAudioStream(p->audio);
-    p->z.traba = NULL; ui_fundido_soltar(&p->fundido); pant_entrada_cerrar(&p->p_entrada); pant_titulo_cerrar(&p->p_titulo); pant_historial_cerrar(&p->p_hist); pant_opciones_cerrar(&p->p_opciones); pant_guardar_cerrar(&p->p_guardar); ui_pausa_cerrar(&p->pausa); ui_comun_cerrar(&p->ui); video_cerrar(&p->vid); mezcla_cerrar(&p->z); pantalla_cerrar(&p->pant); motor_cerrar(&p->m); bloque_soltar(&p->foto); bloque_soltar(&p->paso);
+    p->z.traba = NULL; caphist_limpiar(&p->caphist); autopila_limpiar(&p->autopila); ui_fundido_soltar(&p->fundido); pant_creditos_cerrar(&p->p_creditos); pant_extra_cerrar(&p->p_extra); pant_capitulos_cerrar(&p->p_cap); pant_entrada_cerrar(&p->p_entrada); pant_titulo_cerrar(&p->p_titulo); pant_historial_cerrar(&p->p_hist); pant_opciones_cerrar(&p->p_opciones); pant_guardar_cerrar(&p->p_guardar); ui_pausa_cerrar(&p->pausa); ui_comun_cerrar(&p->ui); exe_soltar(&p->exe); video_cerrar(&p->vid); mezcla_cerrar(&p->z); pantalla_cerrar(&p->pant); motor_cerrar(&p->m); bloque_soltar(&p->foto); bloque_soltar(&p->paso);
     if (p->tex_vid) SDL_DestroyTexture(p->tex_vid);
     SDL_DestroyTexture(p->tex); SDL_DestroyRenderer(p->ren); SDL_DestroyWindow(p->ven); SDL_Quit(); return res;
 }

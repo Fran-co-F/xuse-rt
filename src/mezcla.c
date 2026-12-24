@@ -54,14 +54,8 @@ void mezcla_cerrar(Mezcla *z) {
 
 static uint32_t le32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 /* 0x4ae0d0: una entrada de un BIN sin leer el resto del archivo. Tabla: {tam, offset, inicio del bucle, muestras}; el ultimo siempre es 0 */
-static bool abrir_voz(const Mezcla *z, Voz *v, int canal, uint32_t n) {
-    char ruta[560]; uint32_t k = n - 1; uint8_t c[20];
-    switch (canal) {                                             /* 0x47f320, 0x47f490, 0x47f620, 0x47f770 */
-    case 0: snprintf(ruta, sizeof ruta, "%s/bm0000.bin", z->hd); break;
-    case 1: snprintf(ruta, sizeof ruta, "%s/k%04u.bin", z->hd, k >> 8); k &= 255; break;
-    case 2: snprintf(ruta, sizeof ruta, "%s/bv%04u.xsa", z->cd, k >> 8); k &= 255; break;
-    default: snprintf(ruta, sizeof ruta, "%s/cgv.bin", z->hd); break;
-    }
+static bool abrir_archivo_bin(const char *ruta, uint32_t k, Voz *v) {
+    uint8_t c[20];
     FILE *f = fopen(ruta, "rb"); if (!f) return false;
     bool ok = fread(c, 1, 20, f) == 20 && le32(c) == 1 && le32(c + 8) >= 4 && k < (le32(c + 8) - 4) >> 4 && !fseek(f, (long)k * 16 + 4, SEEK_SET) && fread(c, 1, 16, f) == 16;
     size_t tam = ok ? le32(c) : 0; long ini = ok ? (long)le32(c + 4) : 0; v->bucle = ok ? le32(c + 8) : 0;
@@ -73,6 +67,17 @@ static bool abrir_voz(const Mezcla *z, Voz *v, int canal, uint32_t n) {
     if (v->bucle >= ov_pcm_total(&v->vf, -1)) v->bucle = 0;
     if (v->canales < 1 || v->canales > 2) { soltar(v); return false; }
     return true;
+}
+
+static bool abrir_voz(const Mezcla *z, Voz *v, int canal, uint32_t n) {
+    char ruta[560]; uint32_t k = n - 1;
+    switch (canal) {                                             /* 0x47f320, 0x47f490, 0x47f620, 0x47f770 */
+    case 0: snprintf(ruta, sizeof ruta, "%s/bm0000.bin", z->hd); break;
+    case 1: snprintf(ruta, sizeof ruta, "%s/k%04u.bin", z->hd, k >> 8); k &= 255; break;
+    case 2: snprintf(ruta, sizeof ruta, "%s/bv%04u.xsa", z->cd, k >> 8); k &= 255; break;
+    default: snprintf(ruta, sizeof ruta, "%s/cgv.bin", z->hd); break;
+    }
+    return abrir_archivo_bin(ruta, k, v);
 }
 
 static void fundir(Voz *v, int32_t hasta, uint32_t ms) { v->fun.activo = true; v->fun.corta = !hasta; v->fun.desde = v->nivel; v->fun.hasta = hasta; v->fun.ms = ms; v->fun.t = 0; }  /* 0x47fce0: siempre desde el nivel que tiene */
@@ -96,6 +101,23 @@ bool mezcla_sonar(Mezcla *z, int canal, uint32_t n, uint32_t ms, bool repetir) {
     l->canal = (uint8_t)canal; l->n = n; l->repite = repetir; l->suena = true;
     if (ms) fundir(l, NIVEL_LLENO, ms); else l->nivel = NIVEL_LLENO;
     int vc = canal == 3 ? 2 : canal;                             /* 0x47f8b0: voz de CG usa el volumen de Voz */
+    l->gan = z->mudo[vc] ? 0 : mezcla_ganancia(z->volumen[vc], l->nivel);
+    traba(z, false); return true;
+}
+
+bool mezcla_archivo(Mezcla *z, int canal, const char *ruta, uint32_t idx0, uint32_t ms) {
+    if (!z || !ruta || canal < 0 || canal >= N_CANALES) return false;
+    Voz nueva = { 0 }, *l = NULL;
+    if (!abrir_archivo_bin(ruta, idx0, &nueva)) return false;
+    traba(z, true);
+    for (int i = 0; i < MEZCLA_VOCES && !l; i++) if (!z->voz[i].usada) l = &z->voz[i];
+    for (int i = 0; i < MEZCLA_VOCES && !l; i++) if (!z->voz[i].suena) { soltar(&z->voz[i]); l = &z->voz[i]; }
+    if (!l) { traba(z, false); soltar(&nueva); return false; }
+    ov_clear(&nueva.vf); *l = nueva; l->pos = 0;
+    if (ov_open_callbacks(l, &l->vf, NULL, 0, (ov_callbacks){ leer, buscar, NULL, donde }) < 0) { l->usada = false; soltar(l); traba(z, false); return false; }
+    l->canal = (uint8_t)canal; l->n = idx0 + 1u; l->repite = false; l->suena = true;
+    if (ms) fundir(l, NIVEL_LLENO, ms); else l->nivel = NIVEL_LLENO;
+    int vc = canal == 3 ? 2 : canal;
     l->gan = z->mudo[vc] ? 0 : mezcla_ganancia(z->volumen[vc], l->nivel);
     traba(z, false); return true;
 }

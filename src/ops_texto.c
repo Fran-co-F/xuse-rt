@@ -143,7 +143,11 @@ static int mostrar(Motor *m, Tarea *t) {                 /* 0x477140 -> 0x475f40
     int res = R_CUADRO;
     if (espera_sola(m)) { t->accion = esperar_escritura; t->accion_sig = cuadro_p; }
     else { bit_poner(&m->leido, leido_num(m->est.escena, r.indice)); siguiente_op(m, t); res = R_SEGUIR; }
-    if (r.voz) motor_sonar(m, CANAL_VOZ, (r.voz - 1) % 100000 + 1, 0, false);   /* 0x41f080; (voz-1)/100000 = personaje */
+    if (r.voz) {
+        uint32_t ch = (r.voz - 1u) / 100000u;
+        if (ch < 16u) m->voz_vista |= 1u << ch;           /* 0x45ffe0 */
+        motor_sonar(m, CANAL_VOZ, (r.voz - 1u) % 100000u + 1u, 0, false); /* 0x41f080 */
+    }
     return res;
 }
 int op40_texto(Motor *m, Tarea *t) { /* 0x4771c0 */
@@ -196,6 +200,7 @@ static int esperar_brn(Motor *m, Tarea *t) {             /* 0x476780: no limpia 
     int enl = esperar_enlace_clic(m, t);
     if (enl != 0) return enl;
     if (!esperar_clic(m)) return R_CUADRO;
+    if (m->est.texto.n_enlaces > 0 && m->auto_cb) m->auto_cb(m->hooks_u, 4); /* 0x476780:61 */
     /* 0x476780: fija el buffer (0x487bc0); si es 0x52 agrega linea vacia (0x4b9640) y actualiza cursor (0x487b50) */
     if (op_actual(m) && op_actual(m)->op == 0x52) {
         m->texto_espera = 0;
@@ -208,6 +213,7 @@ static int esperar_p(Motor *m, Tarea *t) {               /* 0x476d20: pagina nue
     int enl = esperar_enlace_clic(m, t);
     if (enl != 0) return enl;
     if (!esperar_clic(m)) return R_CUADRO;
+    if (m->est.texto.n_enlaces > 0 && m->auto_cb) m->auto_cb(m->hooks_u, 4); /* 0x476d20:49 */
     m->texto_espera = 0;
     m->est.texto.banderas = 0; texto_cursor_limpiar(m);
     if (m->sal.texto_evento) m->sal.texto_evento(m->sal.u, TX_EV_FIN_PAGINA);
