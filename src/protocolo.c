@@ -139,8 +139,8 @@ bool js_texto(const char *json, const char *clave, char *o, size_t cap) {
     if (!leer_cadena(p, o, cap)) { o[0] = 0; return false; }
     return true;
 }
-long js_numero(const char *json, const char *clave, long def) {
+long long js_numero(const char *json, const char *clave, long long def) {
     const char *p = valor(json, clave); char *f; if (!p) return def;
     if (!strncmp(p, "true", 4)) return 1;
-    long v = strtol(p, &f, 10); return f == p ? def : v;
+    long long v = strtoll(p, &f, 10); return f == p ? def : v;
 }

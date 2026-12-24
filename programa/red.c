@@ -83,4 +83,9 @@ void red_esperar(const Red *s, const bool *escribir, int n, int ms) {
     (void)poll(p, (unsigned)n, ms);
 }
 void red_cerrar(Red s) { if (s >= 0) CERRAR((Sock)s); }
+/* closesocket de Windows deja la conexion abierta mientras quede algo por entregar: con el que no lee nunca, para siempre */
+void red_cortar(Red s) {
+    struct linger l = { 1, 0 }; if (s < 0) return;
+    setsockopt((Sock)s, SOL_SOCKET, SO_LINGER, (const char *)&l, sizeof l); CERRAR((Sock)s);
+}
 const char *red_error(void) { return err; }
