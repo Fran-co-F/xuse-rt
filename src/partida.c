@@ -60,16 +60,19 @@ bool partida_tomar(const Motor *m, Mezcla *z, Bloque *b) {
     if (z) { Bucle v[MEZCLA_VOCES]; size_t n = mezcla_bucles(z, v, MEZCLA_VOCES); bloque(b, "mBUC", 0, v, sizeof *v, n); }
     return cerrar(b);
 }
-bool partida_poner(Motor *m, Mezcla *z, const Bloque *b) {
+typedef struct { int32_t cap[4], var[N_VAR_LOCAL]; char nom[sizeof ((Motor *)0)->cap_nombre]; uint32_t az, n_buc; Bucle buc[MEZCLA_VOCES]; Estado *e, *pila; } Leida;
+static void leida_soltar(Leida *l) { free(l->e); free(l->pila); }
+static bool leer_partida(const Bloque *b, Leida *l) {            /* no toca el motor; si da false no queda nada por soltar */
+    memset(l, 0, sizeof *l); l->cap[0] = l->cap[1] = l->cap[2] = -1; l->az = 1;
     if (!sano(b)) { aviso("la partida esta danada"); return false; }
-    uint32_t c[4]; const uint8_t *p; size_t o = 0; int32_t cap[4] = { -1, -1, -1, 0 }, var[N_VAR_LOCAL] = { 0 }; char nom[sizeof m->cap_nombre] = { 0 }; uint32_t az = 1, n_buc = 0; Bucle buc[MEZCLA_VOCES];
+    uint32_t c[4]; const uint8_t *p; size_t o = 0;
     while (siguiente(b, &o, c, &p)) {
         size_t t = (size_t)c[2] * c[3];
-        if (es(c, "mCAP", 4) && c[3] == 4) memcpy(cap, p, t); else if (es(c, "mCNO", 1) && t <= sizeof nom) memcpy(nom, p, t); else if (es(c, "mVAR", 4) && t <= sizeof var) memcpy(var, p, t); else if (es(c, "mAZA", 4) && c[3] == 1) memcpy(&az, p, 4);
-        else if (es(c, "mBUC", sizeof *buc) && t <= sizeof buc) { memcpy(buc, p, t); n_buc = c[3]; }
+        if (es(c, "mCAP", 4) && c[3] == 4) memcpy(l->cap, p, t); else if (es(c, "mCNO", 1) && t <= sizeof l->nom) memcpy(l->nom, p, t); else if (es(c, "mVAR", 4) && t <= sizeof l->var) memcpy(l->var, p, t); else if (es(c, "mAZA", 4) && c[3] == 1) memcpy(&l->az, p, 4);
+        else if (es(c, "mBUC", sizeof *l->buc) && t <= sizeof l->buc) { memcpy(l->buc, p, t); l->n_buc = c[3]; }
     }
-    if (cap[3] < 0 || cap[3] > MAX_SUBESCENAS) { aviso("la partida tiene %d subescenas", cap[3]); return false; }
-    uint32_t prof = (uint32_t)cap[3]; Estado *e = calloc(prof + 1, sizeof *e), *pila = calloc(MAX_SUBESCENAS + 1, sizeof *pila); bool ok = e && pila; uint32_t vistos = 0;
+    if (l->cap[3] < 0 || l->cap[3] > MAX_SUBESCENAS) { aviso("la partida tiene %d subescenas", l->cap[3]); return false; }
+    uint32_t prof = (uint32_t)l->cap[3]; Estado *e = l->e = calloc(prof + 1, sizeof *e); l->pila = calloc(MAX_SUBESCENAS + 1, sizeof *l->pila); bool ok = e && l->pila; uint32_t vistos = 0;
     for (uint32_t i = 0; ok && i <= prof; i++) { e[i].escena = -1; for (int k = 0; k < N_CAPAS; k++) e[i].capas[k].preset = -1; }
     for (o = 0; ok && siguiente(b, &o, c, &p);) for (size_t i = 0; i < N_CAMPOS; i++) {
         const Campo *q = &CAMPOS[i]; if (memcmp(c, q->marca, 4) || c[1] > prof) continue;
@@ -78,18 +81,35 @@ bool partida_poner(Motor *m, Mezcla *z, const Bloque *b) {
     }
     for (uint32_t i = 0; ok && i <= prof; i++) ok = e[i].n_pila >= 0 && e[i].n_pila <= MAX_PILA && e[i].texto.n_enlaces <= MAX_ENLACES && e[i].texto.n_pag <= MAX_PAG && !e[i].titulo[sizeof e[i].titulo - 1] && e[i].n_sonidos <= MAX_SONIDOS;
     if (ok && vistos != prof + 1) { aviso("a la partida le faltan estados"); ok = false; }
+    if (!ok) leida_soltar(l);
+    l->nom[sizeof l->nom - 1] = 0; return ok;
+}
+/* la escena y el lugar de la partida; si no se puede, vuelve a donde estaba */
+static bool ir_a(Motor *m, const Estado *e) {
+    int esc = m->esc.id; uint32_t pc = m->pc; int32_t era = m->est.escena;
+    if (saltar(m, (uint32_t)e->escena, e->offset)) return true;
+    if (esc >= 0 && escena_cargar(m, esc)) { m->pc = pc; m->est.escena = era; }
+    return false;
+}
+bool partida_sirve(Motor *m, const Bloque *b) {
+    Leida l; int esc = m->esc.id; uint32_t pc = m->pc; int32_t era = m->est.escena; if (!leer_partida(b, &l)) return false;
+    bool ok = ir_a(m, &l.e[l.cap[3]]); leida_soltar(&l);
+    if (ok && esc >= 0 && escena_cargar(m, esc)) { m->pc = pc; m->est.escena = era; }
+    return ok;
+}
+bool partida_poner(Motor *m, Mezcla *z, const Bloque *b) {
+    Leida l; if (!leer_partida(b, &l)) return false;
+    uint32_t prof = (uint32_t)l.cap[3];
     /* primero la escena: si no carga, se vuelve a la que estaba y no se toco nada */
-    int esc = m->esc.id; uint32_t pc = m->pc;
-    if (ok && !saltar(m, (uint32_t)e[prof].escena, e[prof].offset)) { ok = false; if (esc >= 0 && escena_cargar(m, esc)) m->pc = pc; }
-    if (!ok) { free(e); free(pila); return false; }
+    if (!ir_a(m, &l.e[prof])) { leida_soltar(&l); return false; }
     for (Tarea *t = m->tareas; t; t = t->sig) if (t != m->guion && t != m->t_capas) tarea_matar(t);
     for (Tarea **t = &m->tareas; *t;) { Tarea *q = *t; if (q->banderas & T_VIVA) { t = &q->sig; continue; } *t = q->sig; free(q->datos); free(q); }
-    m->est = e[prof]; memcpy(pila, e, prof * sizeof *e); free(m->sub_pila); m->sub_pila = pila; free(e);
-    m->sub_prof = prof; m->sub_tot = prof; m->sub_espera_ms = 0; m->espera_ms = 0; m->auto_ms = 0; m->texto_ya = false; m->texto_espera = 0; nom[sizeof nom - 1] = 0; memcpy(m->cap_nombre, nom, sizeof nom); m->cap_id = cap[0]; m->cap_etiq = (uint32_t)cap[1]; m->cap_offset = (uint32_t)cap[2]; m->azar = az;
-    memcpy(m->vars_local, var, sizeof var); m->skip = m->autom = m->trans_saltada = m->cierre_blanco = false; m->modo_juego = 0;       /* 0x46e6f0 */
+    m->est = l.e[prof]; memcpy(l.pila, l.e, prof * sizeof *l.e); free(m->sub_pila); m->sub_pila = l.pila; free(l.e);
+    m->sub_prof = prof; m->sub_tot = prof; m->sub_espera_ms = 0; m->espera_ms = 0; m->auto_ms = 0; m->texto_ya = false; m->texto_espera = 0; memcpy(m->cap_nombre, l.nom, sizeof l.nom); m->cap_id = l.cap[0]; m->cap_etiq = (uint32_t)l.cap[1]; m->cap_offset = (uint32_t)l.cap[2]; m->azar = l.az;
+    memcpy(m->vars_local, l.var, sizeof l.var); m->skip = m->autom = m->trans_saltada = m->cierre_blanco = false; m->modo_juego = 0;       /* 0x46e6f0 */
     if (z) {
-        for (int k = 0; k < N_CANALES; k++) mezcla_callar(z, k, 0, 0);
-        for (uint32_t i = 0; i < n_buc; i++) if (!mezcla_sonar(z, (int)buc[i].canal, buc[i].n, 0, true)) aviso("no se pudo reanudar un sonido (canal %u)", buc[i].canal);
+        for (int k = 0; k < N_CANALES; k++) if (mezcla_suena(z, k)) mezcla_callar(z, k, 0, 0);
+        for (uint32_t i = 0; i < l.n_buc; i++) if (!mezcla_sonar(z, (int)l.buc[i].canal, l.buc[i].n, 0, true)) aviso("no se pudo reanudar un sonido (canal %u)", l.buc[i].canal);
     }
     poner_op(m, m->guion); return true;
 }
@@ -117,18 +137,32 @@ bool sistema_poner(Motor *m, Mezcla *z, const Bloque *b) {
     return true;
 }
 
+static FILE *abrir_guardado(const char *ruta) {                  /* si se corto justo entre los dos renombrados de bloque_escribir, la buena es la corrida */
+    char vieja[1100]; FILE *f = fopen(ruta, "rb"); if (f) return f;
+    return (size_t)snprintf(vieja, sizeof vieja, "%s.vieja", ruta) < sizeof vieja ? fopen(vieja, "rb") : NULL;
+}
 bool bloque_escribir(const Bloque *b, const char *ruta) {
     char paso[1100]; if (!b->n || (size_t)snprintf(paso, sizeof paso, "%s.nuevo", ruta) >= sizeof paso) return false;
     FILE *f = fopen(paso, "wb"); if (!f) { aviso("no se pudo escribir %s", paso); return false; }
     bool ok = fwrite(b->b, 1, b->n, f) == b->n; ok &= !fclose(f);
-#ifdef _WIN32
-    if (ok) remove(ruta);                                        /* en Windows rename no pisa */
-#endif
-    if (!ok || rename(paso, ruta)) { aviso("no se pudo escribir %s", ruta); remove(paso); return false; }
-    return true;
+    if (!ok) { aviso("no se pudo escribir %s", paso); remove(paso); return false; }       /* disco lleno: la de antes sigue ahi */
+    if (!rename(paso, ruta)) return true;
+    /* donde rename no pisa (Windows): la de antes se corre a un lado y solo se borra cuando la nueva ya esta en su lugar */
+    char vieja[1100]; if ((size_t)snprintf(vieja, sizeof vieja, "%s.vieja", ruta) >= sizeof vieja) { remove(paso); return false; }
+    remove(vieja);
+    if (!rename(ruta, vieja)) {
+        if (!rename(paso, ruta)) { remove(vieja); return true; }
+        rename(vieja, ruta);
+    }
+    aviso("no se pudo escribir %s", ruta); remove(paso); return false;
+}
+bool bloque_borrar(const char *ruta) {
+    char vieja[1100]; if ((size_t)snprintf(vieja, sizeof vieja, "%s.vieja", ruta) < sizeof vieja) remove(vieja);
+    remove(ruta); FILE *f = fopen(ruta, "rb"); if (f) fclose(f);
+    return !f;
 }
 bool bloque_leer(Bloque *b, const char *ruta) {
-    FILE *f = fopen(ruta, "rb"); if (!f) return false;
+    FILE *f = abrir_guardado(ruta); if (!f) return false;
     b->n = 0; b->mal = false; uint8_t t[65536]; size_t r; while ((r = fread(t, 1, sizeof t, f)) > 0 && b->n < (size_t)64 << 20) meter(b, t, r);
     fclose(f); if (!b->mal && sano(b)) return true;
     aviso("%s esta danado", ruta); return false;
@@ -205,7 +239,7 @@ bool partida_agregar_meta(Bloque *b, const PartidaMeta *meta) {
 }
 
 int partida_inspeccionar(const char *ruta, PartidaMeta *meta) {
-    FILE *f = fopen(ruta, "rb");
+    FILE *f = abrir_guardado(ruta);
     if (!f) return PARTIDA_VACIA;
     Bloque b = { 0 };
     uint8_t t[65536]; size_t r;
@@ -217,7 +251,7 @@ int partida_inspeccionar(const char *ruta, PartidaMeta *meta) {
     uint32_t vistos_esc = 0;
     uint8_t fec[8] = { 0 };
     char tit[129] = { 0 }, cno[129] = { 0 }, etit[129] = { 0 }, com[65] = { 0 };
-    const uint8_t *min_p = NULL, *prv_p = NULL;
+    const uint8_t *min_p = NULL, *prv_p = NULL; bool con_tit = false;
     size_t min_n = 0, prv_n = 0;
     while (siguiente(&b, &o, c, &p)) {
         size_t tot = (size_t)c[2] * c[3];
@@ -229,7 +263,7 @@ int partida_inspeccionar(const char *ruta, PartidaMeta *meta) {
         else if (es(c, "mCNO", 1) && tot <= sizeof cno) memcpy(cno, p, tot);
         else if (es(c, "eTIT", 1) && tot <= sizeof etit) memcpy(etit, p, tot);
         else if (es(c, "mFEC", 1) && tot == 8) memcpy(fec, p, 8);
-        else if (es(c, "mTIT", 1) && tot <= sizeof tit) memcpy(tit, p, tot);
+        else if (es(c, "mTIT", 1) && tot <= sizeof tit) { memcpy(tit, p, tot); con_tit = true; }
         else if (es(c, "mCOM", 1) && tot <= sizeof com) memcpy(com, p, tot);
         else if (es(c, "mMIN", 1) && tot > 0) { min_p = p; min_n = tot; }
         else if (es(c, "mPRV", 1) && tot > 0) { prv_p = p; prv_n = tot; }
@@ -242,7 +276,7 @@ int partida_inspeccionar(const char *ruta, PartidaMeta *meta) {
         meta->mes = fec[2]; meta->dia = fec[3]; meta->hora = fec[4]; meta->min = fec[5]; meta->seg = fec[6];
         meta->escena = esc;
         tit[sizeof tit - 1] = cno[sizeof cno - 1] = etit[sizeof etit - 1] = com[sizeof com - 1] = 0;
-        const char *elegido = tit[0] ? tit : cno[0] ? cno : etit;
+        const char *elegido = con_tit ? tit : cno[0] ? cno : etit;                      /* sin mTIT: F5, --seguir y las de antes */
         snprintf(meta->titulo, sizeof meta->titulo, "%s", elegido);
         snprintf(meta->comentario, sizeof meta->comentario, "%s", com);
         meta->con_min = min_p && meta->min_px && leer_img_rgb(min_p, min_n, meta->min_px, PARTIDA_MIN_W, PARTIDA_MIN_H);
@@ -297,6 +331,20 @@ bool sistema_agregar_opciones(Bloque *b, const OpcionesJuego *o) {
     return cerrar(b);
 }
 
+bool sistema_agregar_ultimas(Bloque *b, int cargada, int guardada) {
+    if (!b || !sano(b)) return false;
+    b->n -= 4; int32_t d[2] = { cargada, guardada };
+    bloque(b, "sULT", 0, d, 4, 2);
+    return cerrar(b);
+}
+bool sistema_leer_ultimas(const Bloque *b, int *cargada, int *guardada) {
+    if (!b || !sano(b)) return false;
+    uint32_t c[4]; int32_t d[2]; const uint8_t *p; size_t off = 0;
+    while (siguiente(b, &off, c, &p)) if (es(c, "sULT", 4) && c[3] >= 2) {
+        memcpy(d, p, sizeof d); *cargada = d[0] >= 0 && d[0] < 50 ? d[0] : 0; *guardada = d[1] >= 0 && d[1] < 50 ? d[1] : -1; return true;       /* 0x469850 */
+    }
+    return false;
+}
 bool sistema_agregar_visitas(Bloque *b, uint64_t n) {
     if (!b || !sano(b)) return false;
     b->n -= 4; uint32_t d[2] = { (uint32_t)n, (uint32_t)(n >> 32) };

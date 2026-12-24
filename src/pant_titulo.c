@@ -17,6 +17,7 @@ enum {
     T_CAMBIO_EXTRA = 15, T_EXTRA_VA = 16, T_EXTRA_CREA = 17, T_EXTRA_APARECEN = 18, T_EXTRA_LISTO = 19, T_EXTRA_MENU = 20,
     T_EXTRA_SALE = 21, T_EXTRA_FUNDE = 22,
     T_SALIR = 23, T_SALIR_NEGRO, T_SALIR_ESPERA,
+    T_VOLVIO = 26, T_VOLVIO_FUNDE, T_VOLVIO_ESPERA,
     T_EMPEZAR = 29, T_EMPEZAR_TAPA, T_EMPEZAR_FUNDE, T_EMPEZAR_NEGRO, T_EMPEZAR_ESPERA,
 };
 
@@ -152,11 +153,14 @@ static bool aparecer(PantTitulo *pt, int n, uint32_t dt) {       /* 0x4598e0: fa
     return listos != n;
 }
 
+void pant_titulo_volver(PantTitulo *pt, bool cargado) { pt->cargado = cargado; pt->saltar = false; pt->estado = T_VOLVIO; }
+
 int pant_titulo_paso(PantTitulo *pt, uint32_t dt, uint32_t input, uint32_t flanco, int rueda, int mx, int my) {
     if (!pt || !pt->activo) return PT_SIGUE;
     if (pt->espera) { pt->espera--; return PT_SIGUE; }
     ui_fundido_paso(&pt->fun, dt, 0, 0, 0, false);
     bool corta = rueda || (flanco & SALTA) || (input & E_CTRL);
+    if (corta && pt->estado >= T_VOLVIO && pt->estado <= T_VOLVIO_ESPERA) pt->saltar = true;
     if (corta && pt->estado != T_MENU && pt->estado < T_EXTRA_MENU && (pt->estado < T_CAMBIO_EXTRA || pt->estado > T_EXTRA_CREA))
         pt->saltar = true;
     switch (pt->estado) {
@@ -193,11 +197,14 @@ int pant_titulo_paso(PantTitulo *pt, uint32_t dt, uint32_t input, uint32_t flanc
     case T_LISTO:                                                /* 0x45a530 */
         if (pt->saltar) pt->fun.activo = false;
         if (pt->fun.activo) break;
-        pt->saltar = false; for (int i = 0; i < TITULO_N_BTNS; i++) pt->peso_btn[i] = 256;
-        pt->estado = T_MENU; break;
-    case T_MENU:                                                 /* 0x45a660, 0x45b5d0 */
+        pt->saltar = false; for (int i = 0; i < TITULO_N_BTNS; i++) { pt->peso_btn[i] = 256; if (pt->btn[i].st == 1) pt->btn[i].st = 0; }
+        pt->apagado = pt->foco + 1; pt->estado = T_MENU; break;
+    case T_MENU: {                                               /* 0x45a660, 0x45b5d0 */
         if (flanco & (E_CLIC_DER | 0x102000u)) return PT_OPCIONES;
-        switch (ui_botones_paso_se(pt->btn, TITULO_N_BTNS, &pt->foco, &pt->ult_mx, &pt->ult_my, input, flanco, mx, my, false, pt->se_sys, pt->se_u)) {
+        int b = ui_botones_paso_se(pt->btn, TITULO_N_BTNS, &pt->foco, &pt->ult_mx, &pt->ult_my, input, flanco, mx, my, false, pt->se_sys, pt->se_u);
+        if (pt->apagado && (b >= 0 || pt->foco + 1 != pt->apagado || pt->btn[pt->foco].st == 2)) pt->apagado = 0;
+        if (pt->apagado) pt->btn[pt->foco].st = 0;
+        switch (b) {
         case 0: pt->estado = T_EMPEZAR; break;
         case 1: return PT_CARGAR;
         case 2: pt->estado = T_CAMBIO_EXTRA; break;              /* 0x4597c0 -> estado 0xf */
@@ -205,6 +212,7 @@ int pant_titulo_paso(PantTitulo *pt, uint32_t dt, uint32_t input, uint32_t flanc
         default: break;
         }
         break;
+    }
     case T_CAMBIO_EXTRA: pt->estado = T_EXTRA_VA; break;         /* 0x45a6b0 */
     case T_EXTRA_VA: fundir(pt, 500); pt->estado = T_EXTRA_CREA; break; /* 0x45a6c0 */
     case T_EXTRA_CREA:                                           /* 0x45a710 */
@@ -240,6 +248,13 @@ int pant_titulo_paso(PantTitulo *pt, uint32_t dt, uint32_t input, uint32_t flanc
     case T_SALIR: pt->callar_ms = 2000; fundir(pt, 2000); pt->estado = T_SALIR_NEGRO; break;    /* 0x45abe0 */
     case T_SALIR_NEGRO: pt->cubre = 2; pt->estado = T_SALIR_ESPERA; break;                      /* 0x45ac60 */
     case T_SALIR_ESPERA: if (!pt->fun.activo) return PT_SALIR; break;                                /* 0x45acd0 */
+    case T_VOLVIO: case T_VOLVIO_FUNDE: case T_VOLVIO_ESPERA:     /* 0x45ad00, 0x45ad90, 0x45ae00 */
+        if (pt->estado == T_VOLVIO_ESPERA) {
+            if (pt->saltar) pt->fun.activo = pt->fun.capturar = false;
+            if (!pt->fun.activo) pt->estado = pt->cargado ? T_EMPEZAR : T_LISTO;
+        } else if (pt->saltar) pt->estado = T_VOLVIO_ESPERA;
+        else { if (pt->estado == T_VOLVIO) fundir(pt, pt->cargado ? 1000 : 300); pt->estado++; }
+        break;
     case T_EMPEZAR: case T_EMPEZAR_TAPA: case T_EMPEZAR_FUNDE: case T_EMPEZAR_NEGRO: case T_EMPEZAR_ESPERA:
         if (corta) { pt->cubre = 2; pt->fun.activo = pt->fun.capturar = false; pt->callar_ms = 1; return PT_EMPEZAR; }
         if (pt->estado == T_EMPEZAR) { fundir(pt, 1000); pt->estado++; }                        /* 0x45aed0 */

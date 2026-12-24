@@ -449,6 +449,7 @@ int ui_sino_paso(UiSiNo *d, uint32_t input, uint32_t flanco, int mx, int my) {
         return SINO_NO;
     }
     int act = ui_botones_paso_se(d->btn, 2, &d->foco, &d->ult_mx, &d->ult_my, input, flanco, mx, my, true, d->se_sys, d->se_u);
+    if (act >= 0) d->btn[act].st = 2;                            /* 0x4a6860: el elegido queda apretado mientras el cuadro se va */
     if (act == 0) {
         d->resultado = SINO_SI;
         d->activo = false;

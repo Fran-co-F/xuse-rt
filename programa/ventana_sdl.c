@@ -33,12 +33,12 @@ bool eventos(Programa *p) {
         case SDL_EVENT_WINDOW_MOUSE_LEAVE: p->mx = p->my = -1; break;
         case SDL_EVENT_MOUSE_MOTION: p->mx = e.motion.x; p->my = e.motion.y; break;
         case SDL_EVENT_MOUSE_WHEEL: p->rueda += e.wheel.y > 0 ? 1 : e.wheel.y < 0 ? -1 : 0; break;
-        case SDL_EVENT_MOUSE_BUTTON_DOWN: b = boton(e.button.button); p->mx = e.button.x; p->my = e.button.y; p->input |= b; p->flanco |= b; break;
+        case SDL_EVENT_MOUSE_BUTTON_DOWN: b = boton(e.button.button); p->mx = e.button.x; p->my = e.button.y; p->input |= b; p->flanco |= b; if (b == E_CLIC && e.button.clicks % 2 == 0) p->flanco |= E_DOBLE; break;
         case SDL_EVENT_MOUSE_BUTTON_UP: p->input &= ~boton(e.button.button); break;
         case SDL_EVENT_KEY_UP: p->input &= ~tecla(e.key.key); break;
         case SDL_EVENT_TEXT_INPUT:
             if (p->p_guardar.activo && p->p_guardar.com_activo)
-                pant_guardar_texto(&p->p_guardar, e.text.text, false);
+                { char s[256]; letra_cp932_de_utf8(s, sizeof s, e.text.text); pant_guardar_texto(&p->p_guardar, s, false); }
             break;
         case SDL_EVENT_KEY_DOWN:
             if (p->p_guardar.activo && p->p_guardar.com_activo && e.key.key == SDLK_BACKSPACE) {

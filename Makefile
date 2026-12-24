@@ -22,7 +22,7 @@ ASAN_MOTOR_OBJ = $(MOTOR_SRC:src/%.c=build/asan/%.o) build/asan/cd.o build/asan/
 LIB_OBJ = $(LIB_SRC:src/%.c=build/%.o)
 ASAN_LIB_OBJ = $(LIB_SRC:src/%.c=build/asan/%.o)
 
-all: manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui comparar_traza comparar_fotos
+all: manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui prueba_guardar comparar_traza comparar_fotos
 
 build:
 	mkdir -p build
@@ -123,6 +123,11 @@ prueba_ui: $(MOTOR_OBJ) tools/prueba_ui.c $(PANT_HDR) $(PANT) $(PANTALLAS_HDR) $
 build/asan/prueba_ui: $(ASAN_MOTOR_OBJ) tools/prueba_ui.c $(PANT_HDR) $(PANT) $(PANTALLAS_HDR) $(PANTALLAS) src/partida.c src/partida.h $(DIBUJO_HDR) $(MOTOR_HDR) | build/asan
 	$(CC) $(ASAN_FLAGS) $(FT_CFLAGS) -o $@ tools/prueba_ui.c $(PANT) $(PANTALLAS) src/partida.c $(ASAN_MOTOR_OBJ) $(FT_LIBS) -lz -lm
 
+prueba_guardar: $(MOTOR_OBJ) tools/prueba_guardar.c $(PANT_HDR) $(PANT) src/pant_guardar.h src/pant_guardar.c src/partida.c src/partida.h $(DIBUJO_HDR) $(MOTOR_HDR)
+	$(CC) $(CFLAGS) $(FT_CFLAGS) -o $@ tools/prueba_guardar.c $(PANT) src/pant_guardar.c src/partida.c $(MOTOR_OBJ) $(FT_LIBS) -lz -lm
+build/asan/prueba_guardar: $(ASAN_MOTOR_OBJ) tools/prueba_guardar.c $(PANT_HDR) $(PANT) src/pant_guardar.h src/pant_guardar.c src/partida.c src/partida.h $(DIBUJO_HDR) $(MOTOR_HDR) | build/asan
+	$(CC) $(ASAN_FLAGS) $(FT_CFLAGS) -o $@ tools/prueba_guardar.c $(PANT) src/pant_guardar.c src/partida.c $(ASAN_MOTOR_OBJ) $(FT_LIBS) -lz -lm
+
 # El programa con ventana: necesita SDL3 y vorbisfile. Aparte de `all` para que el resto compile sin ellos.
 PROG = $(addprefix programa/,main.c conexion.c cuadro.c inicio.c lectura.c menu.c modales.c partidas.c pruebas.c ventana_sdl.c video.c) src/mezcla.c src/partida.c $(PANTALLAS)
 PROG_HDR = programa/programa.h programa/video.h src/mezcla.h src/partida.h src/pantalla.h $(PANTALLAS_HDR) terceros/pl_mpeg.h
@@ -158,31 +163,35 @@ fotos: comparar_fotos
 comparar: comparar_traza
 	./comparar_traza "$(JUEGO)/HD/CDFiles" $(TRAZAS)/*.trz
 
-test: manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui
+test: manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui prueba_guardar
 	./corromper $(JUEGO)
 	./prueba_ops
 	./prueba_texto
 	./prueba_ui
+	./prueba_guardar
 ifdef JUEGO
 	./prueba_ui "$(JUEGO)/HD"
+	./prueba_guardar "$(JUEGO)/HD"
 	./manifiesto "$(JUEGO)" > /dev/null
 	./prueba_guion "$(JUEGO)/HD/CDFiles" registros
 	./prueba_guion "$(JUEGO)/HD/CDFiles"
 endif
 
-asan: build/asan/manifiesto build/asan/corromper build/asan/prueba_guion build/asan/prueba_ops build/asan/prueba_texto build/asan/prueba_ui
+asan: build/asan/manifiesto build/asan/corromper build/asan/prueba_guion build/asan/prueba_ops build/asan/prueba_texto build/asan/prueba_ui build/asan/prueba_guardar
 	./build/asan/corromper $(JUEGO)
 	./build/asan/prueba_ops
 	./build/asan/prueba_texto
 	./build/asan/prueba_ui
+	./build/asan/prueba_guardar
 ifdef JUEGO
 	./build/asan/prueba_ui "$(JUEGO)/HD"
+	./build/asan/prueba_guardar "$(JUEGO)/HD"
 	./build/asan/manifiesto "$(JUEGO)" > /dev/null
 	./build/asan/prueba_guion "$(JUEGO)/HD/CDFiles" registros
 	./build/asan/prueba_guion "$(JUEGO)/HD/CDFiles"
 endif
 
 clean:
-	rm -rf build manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui comparar_traza comparar_fotos xuse-rt prueba_mezcla prueba_partida prueba_video
+	rm -rf build manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui prueba_guardar comparar_traza comparar_fotos xuse-rt prueba_mezcla prueba_partida prueba_video
 
 .PHONY: all programa probar_programa comparar fotos test asan clean

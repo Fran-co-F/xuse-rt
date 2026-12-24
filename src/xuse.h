@@ -121,6 +121,7 @@ typedef struct {
 enum {
     E_CLIC = 0x1, E_CLIC_DER = 0x2, E_CLIC_MED = 0x4, E_ARRIBA = 0x8, E_ABAJO = 0x10, E_IZQ = 0x20, E_DER = 0x40,
     E_ENTER = 0x4000, E_ESC = 0x8000, E_CTRL = 0x10000,
+    E_DOBLE = 0x40000000,              /* 0x52057c bit 0: el segundo clic de un doble clic; solo en flanco */
     E_AVANZA = E_CLIC | E_ENTER,        /* 0x4704f0 */
     E_CORTA = 0x20ee007                 /* 0x470450: corta transiciones, skip y auto */
 };

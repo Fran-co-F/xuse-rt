@@ -39,6 +39,8 @@ int op36_cap_inicio(Motor *m, Tarea *t) {                /* 0x475460 */
     m->cap_etiq = e1->id;
     m->cap_offset = e1->offset;
     if (m->etiquetas.nombres) nombre_de(m->cap_nombre, sizeof m->cap_nombre, m->etiquetas.nombres + e1->nom_off, true);
+    size_t n = 0; for (size_t k; m->cap_nombre[n]; n += k) { k = es_doble((uint8_t)m->cap_nombre[n]) ? 2 : 1; if (n + k > 0x22u) break; }
+    memcpy(m->est.etiqueta_texto, m->cap_nombre, n); m->est.etiqueta_texto[n] = '\0';         /* 0x4672d0: hasta 0x22 bytes; es lo que titula la ranura */
     if (!bit_poner(&m->etiqueta_vista, leido_num(m->est.escena, (uint32_t)e1->visitada))) return R_ERROR;
     siguiente_op(m, t);                                  /* 0x472a40: avanza el PC y guarda el handler siguiente */
     t->accion_sig = t->accion;
@@ -96,7 +98,6 @@ static int op62_esperar(Motor *m, Tarea *t) {            /* 0x472bd0 */
         aviso("transicion activa durante seleccion: se corta");
         tarea_matar(m->trans);
     }
-    /* PENDIENTE: 0x477d90 atiende menu/historial/guardar/cargar durante la seleccion */
     int elegida = m->sal.seleccion_elegida(m->sal.u);    /* 0x4793b0 */
     if (elegida != 0) {
         if (m->cfg.sel_corta_skip) m->skip = false;      /* 0x51ed42 */
@@ -157,7 +158,6 @@ int op66_esperar_ms(Motor *m, Tarea *t) {                /* 0x475cd0: b = {u16 m
 }
 
 static int op68_esperar(Motor *m, Tarea *t) {            /* 0x4783a0 */
-    /* PENDIENTE: 0x477d90 atiende menu/historial/guardar/cargar antes que el avance */
     m->texto_espera = 0;
     if (m->sal.texto_evento) m->sal.texto_evento(m->sal.u, TX_EV_ESPERA_SOLO); /* 0x4a5850(0, 800+dx, 600+dy) */
     int32_t b = op_actual(m)->b;
@@ -183,7 +183,6 @@ int op68_esperar_clic(Motor *m, Tarea *t) {              /* 0x4784b0 */
 }
 
 static int op69_esperar(Motor *m, Tarea *t) {            /* 0x473810 */
-    /* PENDIENTE: 0x477d90 atiende menu/historial/guardar/cargar */
     m->texto_espera = 0;
     if (m->sal.texto_evento) m->sal.texto_evento(m->sal.u, TX_EV_ESPERA_SOLO);
     bool c = corta(m);
@@ -201,6 +200,9 @@ int op69_esperar_se(Motor *m, Tarea *t) {                /* 0x473940 */
     t->accion = op69_esperar; t->accion_sig = NULL;
     return R_SEGUIR;                                     /* 0x473ac4: 2 */
 }
+
+/* las otras tres esperas que llaman a 0x477d90 (menu, historial, guardar, cargar) antes de mirar el avance */
+bool espera_atiende(const Motor *m) { Accion a = m->guion ? m->guion->accion : NULL; return a && (a == op62_esperar || a == op68_esperar || a == op69_esperar); }
 
 /* ---- pantallas externas: creditos (0x91), modo extra (0x94), titulo (0x96), video (0x97) ---- */
 

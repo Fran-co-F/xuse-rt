@@ -5,13 +5,26 @@ uint32_t suma(const Superficie *s) { uint32_t h = 2166136261u; for (int i = 0; i
 static int por_bucle(const void *a, const void *b) { return memcmp(a, b, sizeof(Bucle)); }
 void espejar(Programa *p, Espejo *e) {
     Motor *m = &p->m; memset(e, 0, sizeof *e); memcpy(&e->est, &m->est, sizeof e->est); if (m->sub_prof) memcpy(e->pila, m->sub_pila, m->sub_prof * sizeof(Estado));
+    for (int i = -1; i < (int)m->sub_prof; i++) { Hipervinculo *h = (i < 0 ? &e->est : &e->pila[i])->texto.enlaces; for (int k = 0; k < MAX_ENLACES; k++) memset((uint8_t *)&h[k] + 6, 0, 2); }      /* relleno */
     memcpy(e->nom, m->cap_nombre, sizeof e->nom); e->prof = m->sub_prof; e->azar = m->azar; memcpy(e->vars, m->vars_local, sizeof e->vars); e->cap[0] = m->cap_id; e->cap[1] = (int32_t)m->cap_etiq; e->cap[2] = (int32_t)m->cap_offset;
     e->n_buc = (uint32_t)mezcla_bucles(&p->z, e->buc, MEZCLA_VOCES); qsort(e->buc, e->n_buc, sizeof *e->buc, por_bucle);
 }
 Espejo espejo[2];
+/* lo que se ve, sin el icono de espera: gira solo, tambien mientras una pantalla se va */
+static uint32_t suma_sin_icono(Programa *p) {
+    Ventana *v = &p->pant.ven; bool era = v->wait_visible; v->wait_visible = false; p->m.dt = 0; pantalla_componer(&p->pant, &p->m);
+    uint32_t h = suma(&p->pant.cuadro); v->wait_visible = era; pantalla_componer(&p->pant, &p->m); return h;
+}
+static void correr(Programa *p, uint32_t entrada, int tope, bool (*fin)(const Programa *)) {
+    p->flanco = p->input = entrada; cuadro(p, MS_CUADRO); p->flanco = p->input = 0;
+    for (int f = 0; f < tope && !fin(p); f++) cuadro(p, MS_CUADRO);
+}
+static bool pantalla_lista(const Programa *p) { return p->gc == GC_ABIERTA && p->p_guardar.estado == PGE_NORMAL; }
+static bool en_juego(const Programa *p) { return !p->gc && !p->pausa.pausado; }
+static bool espera_jugador(const Programa *p) { return en_espera_guion(&p->m) && !p->m.trans; }
 static uint32_t dado(uint32_t *s, uint32_t n) { *s = *s * 1103515245u + 12345u; return n ? (*s >> 16 & 0x7fff) % n : 0; }
 int probar(Programa *p, long n, uint32_t semilla) {
-    long enlaces = 0, vueltas = 0, prof = 0, vistos = 0, cuadros_vid = 0; long distintos = 0, leidos = 0, cargas = 0, mal_carga = 0, con_pantalla = 0, mudos = 0, bloques = 0; long pausas = 0, mal_pausa = 0; int r = R_CUADRO; float a[MS_CUADRO * 45 * 2], pico = 0; uint64_t t0 = SDL_GetPerformanceCounter(); long i = 0;
+    long otro_momento = 0, vistas = 0, momentos = 0, mal_momento = 0, enlaces = 0, vueltas = 0, prof = 0, vistos = 0, cuadros_vid = 0; long distintos = 0, leidos = 0, cargas = 0, mal_carga = 0, con_pantalla = 0, mudos = 0, bloques = 0; long pausas = 0, mal_pausa = 0; int r = R_CUADRO; float a[MS_CUADRO * 45 * 2], pico = 0; uint64_t t0 = SDL_GetPerformanceCounter(); long i = 0;
     for (; i < n && r == R_CUADRO; i++) {
         eventos(p); Motor *m = &p->m; Ventana *v = &p->pant.ven; p->flanco = i % 8 == 4 && !p->en_video ? E_CLIC : 0; p->mx = p->my = -1; bool en_enlace = false;
         if (v->sel.activa && v->sel.capturado >= 0) {
@@ -37,9 +50,8 @@ int probar(Programa *p, long n, uint32_t semilla) {
         bloques++; mudos += callado;
         /* Abrir y cerrar pantallas modales al azar: al volver tienen que coincidir Estado, bucles e imagen */
         if (i % 75 == 40 && !p->en_video && !p->pausa.pausado && !m->trans && !m->golpe && !m->sacudida && !m->destello && !v->sel.activa) {
-            Espejo e0, e1; espejar(p, &e0);
-            uint32_t h0 = suma(&p->pant.cuadro);
-            uint32_t modo = dado(&semilla, 7);
+            static Espejo e0, e1; uint32_t modo = dado(&semilla, 7); bool guardando = modo == 3 || modo == 4; if (guardando && !espera_jugador(p)) continue;       /* 0x477d90: solo mientras espera */
+            espejar(p, &e0); uint32_t h0 = guardando ? suma_sin_icono(p) : suma(&p->pant.cuadro);
             pausas++;
             if (modo == 0) {
                 pausar(p, PANT_OCULTAR);
@@ -60,9 +72,7 @@ int probar(Programa *p, long n, uint32_t semilla) {
                 p->flanco = p->input = E_CLIC; cuadro(p, MS_CUADRO);
                 p->flanco = p->input = 0; cuadro(p, MS_CUADRO);
             } else if (modo == 3 || modo == 4) {
-                abrir_guardar(p, modo == 3);
-                for (int f = 0; f < 25 && p->fundido.activo; f++) { p->flanco = p->input = 0; cuadro(p, MS_CUADRO); }
-                p->flanco = p->input = E_ESC; cuadro(p, MS_CUADRO);
+                abrir_guardar(p, modo == 3); correr(p, 0, 12, pantalla_lista); mal_pausa += !pantalla_lista(p); correr(p, E_ESC, 40, en_juego);
             } else if (modo == 5) {
                 abrir_opciones(p);
                 for (int f = 0; f < 25 && p->fundido.activo; f++) { p->flanco = p->input = 0; cuadro(p, MS_CUADRO); }
@@ -75,10 +85,20 @@ int probar(Programa *p, long n, uint32_t semilla) {
             for (int f = 0; f < 25 && p->fundido.activo; f++) { p->flanco = p->input = 0; cuadro(p, MS_CUADRO); }
             p->flanco = p->input = 0;
             espejar(p, &e1);
-            uint32_t h1 = suma(&p->pant.cuadro);
+            uint32_t h1 = guardando ? suma_sin_icono(p) : suma(&p->pant.cuadro);
+            if (getenv("XUSE_DIF") && (memcmp(&e0, &e1, sizeof e0) || h0 != h1 || p->pausa.pausado)) fprintf(stderr, "pausa modo %u en %d:%u: estado %d imagen %d pausado %d espera %d\n", modo, m->esc.id, m->pc, !memcmp(&e0, &e1, sizeof e0), h0 == h1, p->pausa.pausado, m->texto_espera);
             mal_pausa += p->pausa.pausado || p->fundido.activo || memcmp(&e0, &e1, sizeof e0) != 0 || h0 != h1;
         }
-        if (i % (v->sel.activa ? 400 : 100) == 99 && p->foto.n && !p->en_video) {       /* guardar, cargar y volver a guardar tiene que dar lo mismo, y la pantalla tambien */
+        Bloque mom = { 0 };
+        if (i >= otro_momento && !p->en_video && !p->pausa.pausado && !p->gc && p->foto.n && tomar_momento(p, &mom)) {                    /* mientras espera al jugador se guarda ese momento: al cargar se reescribe la pagina y queda todo igual */
+            static Espejo e0, e1, e2; otro_momento = i + 40; bloque_soltar(&mom); espejar(p, &e0); uint32_t h0 = suma_sin_icono(p); bool ok = guardar(p, "prueba.xrt"); momentos++;
+            ok = ok && cargar(p, "prueba.xrt"); espejar(p, &e1); if (ok) correr(p, 0, 1500, espera_jugador);
+            /* el texto, cuando termina de escribirse; lo demas, apenas se cargo (los efectos en bucle siguen andando), y la imagen si nada se movio */
+            espejar(p, &e2); e1.est.texto = e2.est.texto; e0.azar = e1.azar = 0; bool igual = !memcmp(&e0, &e1, sizeof e0), quieta = !memcmp(&e0.est, &e2.est, sizeof e0.est), ve = !quieta || h0 == suma_sin_icono(p); vistas += quieta;
+            if (getenv("XUSE_DIF") && (!ok || !igual || !ve)) { fprintf(stderr, "momento %ld en %d:%u: ok %d estado %d imagen %d;", i, m->esc.id, m->pc, ok, igual, ve); for (size_t k = 0, d = 0; k < sizeof e0 && d < 8; k++) if (((uint8_t *)&e0)[k] != ((uint8_t *)&e1)[k]) { d++; fprintf(stderr, " %zu(%d->%d)", k, ((uint8_t *)&e0)[k], ((uint8_t *)&e1)[k]); } fputc('\n', stderr); }
+            mal_momento += !ok || !igual || !ve;
+        }
+        if (i % (v->sel.activa ? 400 : 100) == 99 && p->foto.n && p->foto_esc >= 0 && !p->en_video && !espera_jugador(p)) {       /* guardar, cargar y volver a guardar tiene que dar lo mismo, y la pantalla tambien */
             Bloque uno = { 0 }, dos = { 0 }; cargas++; bool ok = guardar(p, "prueba.xrt"); uno = p->foto; p->foto = (Bloque){ 0 };
             uint32_t h[2] = { 0 }, era = p->foto_suma; bool con = p->con_suma; con_pantalla += con;
             for (int v = 0; ok && v < 2; v++) {
@@ -86,14 +106,15 @@ int probar(Programa *p, long n, uint32_t semilla) {
                 if (ok && !v) { espejar(p, &espejo[1]); ok = !memcmp(&espejo[0], &espejo[1], sizeof *espejo); }
                 p->m.dt = 0; pantalla_componer(&p->pant, &p->m); h[v] = suma(&p->pant.cuadro);
             }
-            mal_carga += !ok || h[0] != h[1] || (con && h[0] != era); bloque_soltar(&uno); bloque_soltar(&dos);
+            bool mal = !ok || h[0] != h[1] || (con && h[0] != era); if (mal && getenv("XUSE_DIF")) fprintf(stderr, "foto %ld en %d:%u: ok %d repite %d imagen %d; espera %d, foto de %d:%u\n", i, m->esc.id, m->pc, ok, h[0] == h[1], !con || h[0] == era, m->texto_espera, p->foto_esc, p->foto_pc);
+            mal_carga += mal; bloque_soltar(&uno); bloque_soltar(&dos);
         }
     }
     double s = (double)(SDL_GetPerformanceCounter() - t0) / (double)SDL_GetPerformanceFrequency();
     printf("cuadros %ld en %.1f s (%.2f ms cada uno), termino con %d en %d:%u; textos %ld, pasos %llu\n", i, s, i ? s * 1000 / (double)i : 0, r, p->m.esc.id, p->m.pc, p->textos, (unsigned long long)p->m.pasos);
-    printf("ventana: %ld leidas, %ld distintas; partidas: %ld (%ld con pantalla), %ld mal; sonido: %ld de %ld bloques mudos, pico %.2f, %ld sin abrir\n", leidos, distintos, cargas, con_pantalla, mal_carga, mudos, bloques, pico, p->voces_mal);
+    printf("ventana: %ld leidas, %ld distintas; partidas: %ld (%ld con pantalla), %ld mal, y %ld en un momento (%ld con pantalla), %ld mal; sonido: %ld de %ld bloques mudos, pico %.2f, %ld sin abrir\n", leidos, distintos, cargas, con_pantalla, mal_carga, momentos, vistas, mal_momento, mudos, bloques, pico, p->voces_mal);
     printf("enlaces seguidos %ld, vueltas %ld, paginas mal rehechas %u, subescenas hasta %ld; elecciones %ld; videos enteros %ld (%ld cuadros); pausas %ld (%ld mal)\n", enlaces, vueltas, p->m.paginas_mal, prof, p->elegidas, vistos, cuadros_vid, pausas, mal_pausa);
-    return r == R_ERROR || p->m.paginas_mal || distintos || mal_carga || mal_pausa || p->voces_mal;
+    return r == R_ERROR || p->m.paginas_mal || distintos || mal_carga || mal_momento || mal_pausa || p->voces_mal;
 }
 
 /* el mismo guion de entrada que guion.py le da al original: CUADROS ENTRADA X Y RUEDA [FOTO]; la primera linea dice donde arranca */
@@ -118,6 +139,12 @@ int guion_entrada(Programa *p, const char *ruta) {
         long n; unsigned e; int x, y, rueda, esc; char nom[60] = "", c[700]; char *q = strchr(l, '#'); if (q) *q = 0;
         if (primera) { if (sscanf(l, " escena %d", &esc) == 1) { if (!motor_empezar(&p->m, esc)) { r = R_ERROR; break; } primera = false; } else if (strstr(l, "titulo")) { entrar_titulo(p); primera = false; } else if (strstr(l, "logo")) { entrar_inicio_logo(p); primera = false; } else if (strstr(l, "entrada")) { entrar_inicio(p); primera = false; } continue; }
         if (strstr(l, "desbloquear")) { desbloquear(p); continue; }
+        unsigned vi; int vv; if (sscanf(l, "var %x %d", &vi, &vv) == 2) { if ((vi & 0x7fffu) < (vi & 0x8000u ? N_VAR_LOCAL : N_VAR_GLOBAL)) (vi & 0x8000u ? p->m.vars_local : p->m.vars_global)[vi & 0x7fffu] = vv; continue; }
+        if (strstr(l, "al_titulo")) {                            /* como el menu, 0x9c49: 600 cuadros y los sonidos de la vuelta no se anotan */
+            FILE *s = espia.f; espia.f = NULL; entrar_titulo(p); p->input = p->flanco = antes = 0; p->rueda = 0;
+            for (int i = 0; i < 600 && r == R_CUADRO; i++) { static float a[MS_CUADRO * 45 * 2]; r = cuadro(p, MS_CUADRO); mezcla_sacar(&p->z, a, sizeof a / 8); }
+            espia.f = s; espia.cuadro += 600; continue;
+        }
         if (sscanf(l, "%ld %x %d %d %d %59s", &n, &e, &x, &y, &rueda, nom) < 5) continue;
         for (long i = 0; i < n && r == R_CUADRO; i++) {
             static float a[MS_CUADRO * 45 * 2]; p->input = e; p->flanco = e & ~antes; antes = e; p->mx = (float)x; p->my = (float)y; p->rueda = i ? 0 : rueda;
@@ -208,6 +235,26 @@ int probar_fase4(Programa *p) {
     F4_VER(guardar_ranura(p, 0));
     entrar_titulo(p);
     F4_VER(cargar_ranura(p, 0) && !p->en_titulo && p->m.esc.id == ref_esc && p->m.pc == ref_pc);
+    /* Estado 20: danada o cortada no cambia nada, ni con F9 ni desde una ranura, este donde este */
+    for (int k = 0; k < 4; k++) {
+        Bloque mala = { 0 }; char r_mala[600]; ruta_de(p, r_mala, "mala.xrt"); F4_VER(bloque_leer(&mala, r_rap));
+        if (k & 1) mala.n /= 2; else mala.b[mala.n / 2] ^= 1;
+        FILE *f = fopen(r_mala, "wb"); F4_VER(f && fwrite(mala.b, 1, mala.n, f) == mala.n); if (f) fclose(f);
+        if (k == 2) { entrar_titulo(p); for (int i = 0; i < 40; i++) cuadro(p, MS_CUADRO); }
+        static Espejo e0, e1; espejar(p, &e0); uint32_t h = suma(&p->pant.cuadro); bool tit = p->en_titulo;
+        F4_VER(!cargar(p, "mala.xrt")); espejar(p, &e1); F4_VER(!memcmp(&e0, &e1, sizeof e0) && h == suma(&p->pant.cuadro) && tit == p->en_titulo && !p->pausa.pausado);
+        bloque_soltar(&mala); remove(r_mala); casos++;
+    }
+    /* Estado 21: la carga con fundidos, cortada por F9 en cualquier momento, llega a la partida de F9 y no queda nada a medias */
+    for (int k = 1; k < 400; k += 13) {
+        F4_VER(cargar(p, "rapida.xrt")); correr(p, 0, 1500, espera_jugador); F4_VER(guardar_ranura(p, 0));
+        abrir_guardar(p, false); correr(p, 0, 12, pantalla_lista); F4_VER(pantalla_lista(p)); p->p_guardar.confirmar_cargar = false;
+        p->mx = 100; p->my = 80; correr(p, 0, 0, en_juego); correr(p, E_CLIC, 1, en_juego); p->mx = 653; p->my = 546; correr(p, 0, 0, en_juego); correr(p, E_CLIC, 1, en_juego); p->mx = p->my = -1;
+        for (int i = 0; i < k; i++) cuadro(p, MS_CUADRO);
+        F4_VER(cargar(p, "rapida.xrt") && !p->gc && !p->gc_carga && !p->carga.n && !p->pausa.pausado && !p->fundido.activo && p->m.esc.id == ref_esc && suma(&p->pant.cuadro) == ref_hash); casos++;
+        if (k > 1) continue;
+        abrir_guardar(p, false); correr(p, 0, 12, pantalla_lista); F4_VER(!en_juego_guardable(p) && !guardar_rapida(p)); correr(p, E_ESC, 60, en_juego); F4_VER(en_juego(p) && en_juego_guardable(p));
+    }
     #undef CHECK_ESTADO
     #undef F4_VER
     bloque_soltar(&ref_rap);

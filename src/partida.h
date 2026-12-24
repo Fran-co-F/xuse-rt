@@ -10,9 +10,11 @@ void bloque_soltar(Bloque *b);
 bool partida_toca(const Motor *m);                               /* este momento sirve: pagina vacia y la op actual sin empezar. Llamar antes de tareas_cuadro */
 bool partida_tomar(const Motor *m, Mezcla *z, Bloque *b);        /* pisa lo que tenia b */
 bool partida_poner(Motor *m, Mezcla *z, const Bloque *b);        /* false con aviso: el motor queda como estaba, salvo que falle por memoria */
+bool partida_sirve(Motor *m, const Bloque *b);                   /* se podria poner: la lee entera y prueba su escena, sin cambiar nada */
 bool sistema_tomar(const Motor *m, const Mezcla *z, Bloque *b);  /* leido, CG vistas, variables globales, volumenes */
 bool sistema_poner(Motor *m, Mezcla *z, const Bloque *b);
 bool bloque_escribir(const Bloque *b, const char *ruta);         /* a un archivo de paso y despues lo renombra */
+bool bloque_borrar(const char *ruta);                            /* true si ya no esta */
 bool bloque_leer(Bloque *b, const char *ruta);                   /* false sin aviso si no existe; con aviso si esta danado */
 
 /* Metadatos opcionales por ranura (fecha, titulo y miniaturas 100x75 / 400x300 de 0x4603e0) */
@@ -64,6 +66,8 @@ typedef struct {
 void opciones_defecto(OpcionesJuego *o);
 bool sistema_agregar_opciones(Bloque *b, const OpcionesJuego *o);
 bool sistema_leer_opciones(const Bloque *b, OpcionesJuego *o);
+bool sistema_agregar_ultimas(Bloque *b, int cargada, int guardada);       /* 0x51ed48, 0x51ed4c: ranura con la que abre la pantalla, y la de la insignia NEW (-1 ninguna) */
+bool sistema_leer_ultimas(const Bloque *b, int *cargada, int *guardada);
 bool sistema_agregar_visitas(Bloque *b, uint64_t n);             /* contador de la entrada, 0x51eb50 */
 bool sistema_leer_visitas(const Bloque *b, uint64_t *n);
 

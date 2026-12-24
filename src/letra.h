@@ -5,6 +5,7 @@
 
 #include "lienzo.h"
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /* Banderas de LetraEstilo (+0x04 del bloque de 0x20 bytes en 0x4897d0 / 0x489990) */
@@ -61,6 +62,7 @@ static inline uint32_t colorref_a_xrgb(uint32_t c) {
 
 /* Convierte un codigo CP932 (1 byte < 0x100 o 2 bytes hi<<8|lo) a codepoint Unicode. */
 uint32_t letra_cp932_unicode(uint16_t cp932);
+size_t letra_cp932_de_utf8(char *dst, size_t tam, const char *utf8);   /* lo que se teclea; lo que CP932 no tiene se saltea. Devuelve los bytes, sin el 0 */
 
 /* True si b es primer byte de un caracter CP932 de 2 bytes (IsDBCSLeadByte en CP932). */
 static inline bool letra_es_doble(uint8_t b) {

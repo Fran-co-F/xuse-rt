@@ -15,11 +15,11 @@ void reiniciar_motor(Motor *m) {
     m->cierre = m->trans = m->golpe = m->sacudida = m->destello = NULL; m->modo_juego = 0;
 }
 void entrar_titulo(Programa *p) {
-    p->fundido.activo = false;
+    p->fundido.activo = false; p->gc = GC_NADA;
     cerrar_modales(p);
     video_cerrar(&p->vid); p->en_video = false;
     historial_limpiar(&p->hist);
-    p->foto_esc = -1; p->volver_titulo = false; p->en_titulo = true;
+    foto_olvidar(p); p->volver_titulo = false; p->en_titulo = true;
     for (int k = 0; k < N_CANALES; k++) if (mezcla_suena(&p->z, k)) mezcla_callar(&p->z, k, 0, 0);
     mezcla_sonar(&p->z, CANAL_BGM, TITULO_BGM, 0, true); p->extra_bgm = TITULO_BGM; /* 0x459320 */
     p->inicio = INI_NADA; pant_logo_cerrar(&p->p_logo); pant_entrada_cerrar(&p->p_entrada); pant_extra_cerrar(&p->p_extra); pant_creditos_cerrar(&p->p_creditos);
@@ -64,10 +64,10 @@ void paso_inicio(Programa *p, uint32_t dt) {
 }
 bool empezar_desde_titulo(Programa *p) {
     p->fundido.activo = false;
-    mezcla_callar(&p->z, CANAL_BGM, 0, 300);
+    if (p->en_titulo) mezcla_callar(&p->z, CANAL_BGM, 0, 300);  /* cargando una ranura vacia desde el juego ya se apago */
     pant_titulo_cerrar(&p->p_titulo);
     pant_extra_cerrar(&p->p_extra);
-    p->en_titulo = false; p->volver_titulo = false; p->foto_esc = -1;
+    p->en_titulo = false; p->volver_titulo = false; foto_olvidar(p);
     historial_limpiar(&p->hist);
     caphist_limpiar(&p->caphist);
     autopila_limpiar(&p->autopila);
@@ -113,7 +113,7 @@ int paso_extra(Programa *p, uint32_t dt) {
         if (!p->prueba) guardar_sistema(p);
         pant_extra_cerrar(&p->p_extra);
         pant_titulo_cerrar(&p->p_titulo);
-        p->en_titulo = false; p->volver_titulo = false; p->foto_esc = -1;
+        p->en_titulo = false; p->volver_titulo = false; foto_olvidar(p);
         historial_limpiar(&p->hist);
         reiniciar_motor(&p->m);
         p->m.modo_juego = 1;                                 /* 0x46f050: repeticion */
@@ -137,6 +137,7 @@ int paso_titulo(Programa *p, uint32_t dt) {
         p->p_titulo.bgm_volver = false;
         if (p->extra_bgm != TITULO_BGM) { mezcla_sonar(&p->z, CANAL_BGM, TITULO_BGM, 500, true); mezcla_callar(&p->z, CANAL_BGM, p->extra_bgm, 1000); p->extra_bgm = TITULO_BGM; }
     }
+    if (act == PT_EMPEZAR && entrar_cargada(p)) { mezcla_paso(&p->z, dt); return R_CUADRO; }
     if (act == PT_EMPEZAR) {
         if (!empezar_desde_titulo(p)) return R_ERROR;
         mezcla_paso(&p->z, dt); pantalla_componer(&p->pant, m);
@@ -144,8 +145,8 @@ int paso_titulo(Programa *p, uint32_t dt) {
     }
     if (act == PT_CARGAR) {
         pant_titulo_dibujar(&p->p_titulo, &p->ui, &p->pant.cuadro);
-        abrir_guardar(p, false);
-        return fin_modal(p, dt);
+        abrir_guardar(p, false); mezcla_paso(&p->z, dt);
+        return R_CUADRO;
     }
     if (act == PT_OPCIONES) {
         pant_titulo_dibujar(&p->p_titulo, &p->ui, &p->pant.cuadro);

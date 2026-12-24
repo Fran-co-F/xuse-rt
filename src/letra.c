@@ -14,6 +14,29 @@
 uint32_t letra_cp932_unicode(uint16_t cp932) {
     return cp932_a_unicode(cp932);
 }
+static uint16_t cp932_de_unicode(uint32_t u) {
+    if (u < 0x80u) return (uint16_t)u;
+    if (u >= 0xff61u && u <= 0xff9fu) return (uint16_t)(u - 0xff61u + 0xa1u);
+    if (u > 0xffffu) return 0;
+    static const uint16_t OTROS[][2] = { { 0x301c, 0x8160 }, { 0x2016, 0x8161 }, { 0x2212, 0x817c }, { 0xa2, 0x8191 }, { 0xa3, 0x8192 }, { 0xac, 0x81ca }, { 0xa5, 0x5c }, { 0x2014, 0x815c } };
+    for (size_t i = 0; i < sizeof OTROS / sizeof *OTROS; i++) if (u == OTROS[i][0]) return OTROS[i][1];
+    for (uint32_t h = 0; h < 60; h++) for (uint32_t l = 0; l < 189; l++) if (CP932_TABLA[h][l] == u) return (uint16_t)((h < 31 ? 0x81 + h : 0xe0 + h - 31) << 8 | (0x40 + l));
+    return 0;
+}
+size_t letra_cp932_de_utf8(char *dst, size_t tam, const char *utf8) {
+    size_t n = 0; const uint8_t *p = (const uint8_t *)utf8; if (!tam) return 0;
+    while (*p) {
+        int k = *p < 0x80 ? 0 : *p >= 0xc2 && *p < 0xe0 ? 1 : *p >= 0xe0 && *p < 0xf0 ? 2 : *p >= 0xf0 && *p < 0xf5 ? 3 : -1;
+        if (k < 0) { p++; continue; }
+        uint32_t u = k ? *p & (0x3fu >> k) : *p; int i = 1; for (; i <= k && (p[i] & 0xc0) == 0x80; i++) u = u << 6 | (p[i] & 0x3fu);
+        p += i; if (i <= k) continue;                            /* cortado */
+        uint16_t c = cp932_de_unicode(u); size_t b = c > 0xff ? 2 : 1; if (!c) continue;
+        if (n + b >= tam) break;
+        if (b == 2) dst[n++] = (char)(c >> 8);
+        dst[n++] = (char)(c & 0xff);
+    }
+    dst[n] = 0; return n;
+}
 
 enum { GLIFO_CACHE = 4096 };
 

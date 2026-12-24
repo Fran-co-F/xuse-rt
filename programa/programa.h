@@ -43,8 +43,15 @@ typedef struct {
     int ultima_ranura, ultima_guardada;
     char cartel[64]; uint32_t cartel_ms;
     bool prueba, sin_titulo; long textos, voces_mal;
+    int gc, gc_falta, gc_carga; bool gc_guardar; Bloque carga;    /* partidas.c: por donde va la pantalla de guardar y cargar, y lo leido */
 } Programa;
 extern Programa P;
+enum {                                                           /* Programa.gc: lo que hace la tarea del guion en el original */
+    GC_NADA, GC_PIDE, GC_ABRE, GC_ABIERTA, GC_CIERRA,
+    GC_FUNDE, GC_JUEGO, GC_VUELVE, GC_SIGUE,                     /* 300 ms hasta el juego de antes, y las ventanas */
+    GC_LIMPIA, GC_NEGRO, GC_ENTRA, GC_INSTALA, GC_MUESTRA, GC_RETOMA,        /* si se cargo: 1000 ms a negro y 1500 a la partida */
+};
+enum { CARGA_NADA, CARGA_PARTIDA, CARGA_NUEVA };
 /* solo para la prueba: copia de todo lo que una partida tiene que devolver, sin pasar por la tabla de campos de partida.c */
 typedef struct { char nom[129]; Estado est, pila[MAX_SUBESCENAS]; uint32_t prof, azar, n_buc; int32_t vars[N_VAR_LOCAL], cap[3]; Bucle buc[MEZCLA_VOCES]; } Espejo;
 extern Espejo espejo[2];
@@ -68,6 +75,9 @@ bool s_activa(void *u);
 void ruta_de(const Programa *p, char r[600], const char *nombre);
 bool guardar_sistema(Programa *p);
 bool guardar(Programa *p, const char *nombre);
+bool en_espera_guion(const Motor *m);
+bool tomar_momento(Programa *p, Bloque *b);
+void foto_olvidar(Programa *p);
 bool en_juego_guardable(const Programa *p);
 bool poner(Programa *p, const Bloque *b);
 bool guardar_rapida(Programa *p);
@@ -80,7 +90,9 @@ int cb_cap_inicio(void *u);
 void cb_cap_borrar(void *u);
 void cb_auto(void *u, uint8_t tipo);
 void abrir_guardar(Programa *p, bool modo_guardar);
-int paso_guardar(Programa *p, uint32_t dt);
+int paso_gc(Programa *p, uint32_t dt);
+int paso_sin_guion(Programa *p, uint32_t dt);             /* un cuadro del juego sin la tarea del guion */
+bool entrar_cargada(Programa *p);
 /* ---------- lectura.c ---------- */
 void abrir_historial(Programa *p);
 int paso_historial(Programa *p, uint32_t dt);

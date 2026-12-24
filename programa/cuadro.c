@@ -1,9 +1,6 @@
 /* cuadro.c - un cuadro del programa: quien tiene el control y las teclas del juego. */
 #include "programa.h"
 
-static bool en_espera_guion(const Motor *m) {
-    return m->texto_espera == 2 || m->texto_espera == 3;
-}
 /* un cuadro: R_CUADRO, R_SALIR o R_ERROR */
 int cuadro(Programa *p, uint32_t dt) {
     Motor *m = &p->m; m->dt = dt; m->input = p->input; m->flanco = p->flanco; m->rueda = p->rueda; m->mx = (int)p->mx; m->my = (int)p->my; p->cartel_ms -= dt < p->cartel_ms ? dt : p->cartel_ms;
@@ -34,6 +31,7 @@ int cuadro(Programa *p, uint32_t dt) {
             if (quiere_txt) SDL_StartTextInput(p->ven); else SDL_StopTextInput(p->ven);
         }
     }
+    if (p->gc) return paso_gc(p, dt);                            /* guardar y cargar: abrir, la pantalla, cerrar y lo que sigue */
     /* Fundido entre pantallas (0x449c40): consume el cuadro mientras dura o al cortarse */
     if (p->fundido.activo) {
         ui_fundido_paso(&p->fundido, dt, p->input, p->flanco, p->rueda, p->m.cfg.rueda_avanza);
@@ -74,7 +72,6 @@ int cuadro(Programa *p, uint32_t dt) {
         case PANT_CAPITULOS: return paso_capitulos(p, dt);
         case PANT_HISTORIAL: return paso_historial(p, dt);
         case PANT_OPCIONES: return paso_opciones(p, dt);
-        case PANT_GUARDAR: case PANT_CARGAR: return paso_guardar(p, dt);
         case PANT_MENU: return paso_menu(p, dt);
         default: break;
         }
@@ -89,7 +86,7 @@ int cuadro(Programa *p, uint32_t dt) {
         }
         if ((acc == BARRA_GUARDAR || acc == BARRA_CARGAR) && m->modo_juego != 1) {
             abrir_guardar(p, acc == BARRA_GUARDAR);
-            return fin_modal(p, dt);
+            return paso_sin_guion(p, dt);
         }
         if (acc == BARRA_HISTORIAL) {
             abrir_historial(p);
@@ -124,18 +121,14 @@ int cuadro(Programa *p, uint32_t dt) {
             m->input &= ~E_CLIC;
         }
     }
+    if (p->flanco & 0x600000u && !m->trans && m->modo_juego != 1 && en_espera_guion(m)) {    /* X guardar, C cargar (0x477d90): tambien con skip o auto y en una seleccion */
+        abrir_guardar(p, (p->flanco & 0x200000u) != 0);
+        return paso_sin_guion(p, dt);
+    }
     /* Disparadores de 0x477d90 cuando no hay skip ni auto ni transicion/seleccion */
     if (!m->skip && !m->autom && !m->trans && !p->pant.ven.sel.activa && en_espera_guion(m)) {
         if (p->flanco & 0x100000u) { /* tecla O: opciones (0x4a3fd0) */
             abrir_opciones(p);
-            return fin_modal(p, dt);
-        }
-        if (p->flanco & 0x200000u && m->modo_juego != 1) { /* tecla X: guardar (0x4088e0) */
-            abrir_guardar(p, true);
-            return fin_modal(p, dt);
-        }
-        if (p->flanco & 0x400000u && m->modo_juego != 1) { /* tecla C: cargar (0x408950) */
-            abrir_guardar(p, false);
             return fin_modal(p, dt);
         }
         if ((p->flanco & 0x80000u) || p->rueda > 0) { /* D / Backspace / rueda arriba: historial (0x476550) */

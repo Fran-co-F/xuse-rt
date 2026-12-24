@@ -32,12 +32,10 @@ int paso_menu(Programa *p, uint32_t dt) {
         ui_pausa_salir(&p->pausa, &p->pant.ven);
     } else if (acc == MENU_GUARDAR) {
         ui_pausa_salir(&p->pausa, &p->pant.ven);
-        m->dt = 0; pantalla_componer(&p->pant, m);
-        abrir_guardar(p, true);
+        abrir_guardar(p, true); return paso_sin_guion(p, dt);
     } else if (acc == MENU_CARGAR) {
         ui_pausa_salir(&p->pausa, &p->pant.ven);
-        m->dt = 0; pantalla_componer(&p->pant, m);
-        abrir_guardar(p, false);
+        abrir_guardar(p, false); return paso_sin_guion(p, dt);
     } else if (acc == MENU_OPCIONES) {
         ui_pausa_salir(&p->pausa, &p->pant.ven);
         m->dt = 0; pantalla_componer(&p->pant, m);

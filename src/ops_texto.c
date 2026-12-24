@@ -382,6 +382,10 @@ static bool pagina_rehacer(Motor *m) {
     if (!bien || enl != m->est.texto.n_enlaces || (!repite && (fila != m->est.texto.cursor_fila || col != m->est.texto.cursor_col))) { aviso("escena %d, instr %u: la pagina no se pudo rehacer igual", m->est.escena, pc); m->paginas_mal++; return false; }
     return true;
 }
+void motor_retomar(Motor *m) {                           /* 0x46e6f0 al cargar una partida: la escena y el Estado ya estan puestos */
+    m->dt = 0; pagina_rehacer(m); poner_op(m, m->guion);
+    m->texto_ya = false;                                 /* la partida no trae el texto (estado +0x48 vacio): el ultimo se vuelve a escribir, con su voz */
+}
 static int op47_restaurar(Motor *m, Tarea *t) {          /* 0x46eda0 / 0x46f010 -> 0x46e6f0 + 0x47d2b0 */
     if (!saltar(m, (uint32_t)m->est.escena, m->est.offset)) return R_ERROR;
     m->dt = 0; m->skip = m->autom = m->trans_saltada = false;
