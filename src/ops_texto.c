@@ -66,29 +66,6 @@ static uint16_t contar_chars_xor53(const uint8_t *p, uint32_t len) {
     }
     return n;
 }
-/* 0x492bb0 case 0xb + 0x48e5b9: comprueba si el hipervinculo esta activo (variable != 0 y destino no en sub_pila) */
-bool enlace_activo(const Motor *m, const Hipervinculo *h) {
-    if (!m || !h) return true;
-    int32_t val = 0;
-    if (h->var_id & 0x8000u) {
-        uint32_t idx = h->var_id & 0x7fffu;
-        if (idx < N_VAR_LOCAL) val = m->vars_local[idx];
-    } else {
-        uint32_t idx = h->var_id & 0x7fffu;
-        if (idx < N_VAR_GLOBAL) val = m->vars_global[idx];
-    }
-    if (val == 0) return false;
-    /* 0x464870: a la pagina que ya esta abierta, o a una de las que llevaron a ella, no se entra otra vez */
-    for (uint32_t i = 0; i < m->sub_prof && m->sub_pila; i++)
-        if (m->sub_pila[i].sub_escena == (int32_t)h->escena && m->sub_pila[i].sub_etiqueta == h->etiqueta) return false;
-    return true;
-}
-/* 0x4a2180 -> 0x48f7e0: el ultimo texto trae un enlace activo. Los de textos anteriores de la pagina ya no cuentan (medido en 8:3014) */
-static void enlaces_del_texto(Motor *m) {
-    m->enl_vivo = false;
-    for (uint32_t i = m->enl_texto; i < m->est.texto.n_enlaces; i++) m->enl_vivo |= enlace_activo(m, &m->est.texto.enlaces[i]);
-    m->enl_texto = m->est.texto.n_enlaces;
-}
 void texto_cursor_limpiar(Motor *m) {                    /* 0x4870c0 */
     m->est.texto.cursor_fila = m->est.texto.cursor_col = 0;
     m->est.texto.lineas_fijas = m->est.texto.col_fija = 0;
@@ -148,6 +125,29 @@ static int esperar_escritura(Motor *m, Tarea *t) { /* 0x476f50 */
   t->accion = t->accion_sig;
   t->accion_sig = NULL;
   return R_CUADRO;
+}
+/* 0x492bb0 case 0xb + 0x48e5b9: comprueba si el hipervinculo esta activo (variable != 0 y destino no en sub_pila) */
+bool enlace_activo(const Motor *m, const Hipervinculo *h) {
+    if (!m || !h) return true;
+    int32_t val = 0;
+    if (h->var_id & 0x8000u) {
+        uint32_t idx = h->var_id & 0x7fffu;
+        if (idx < N_VAR_LOCAL) val = m->vars_local[idx];
+    } else {
+        uint32_t idx = h->var_id & 0x7fffu;
+        if (idx < N_VAR_GLOBAL) val = m->vars_global[idx];
+    }
+    if (val == 0) return false;
+    /* 0x464870: a la pagina que ya esta abierta, o a una de las que llevaron a ella, no se entra otra vez */
+    for (uint32_t i = 0; i < m->sub_prof && m->sub_pila; i++)
+        if (m->sub_pila[i].sub_escena == (int32_t)h->escena && m->sub_pila[i].sub_etiqueta == h->etiqueta) return false;
+    return true;
+}
+/* 0x4a2180 -> 0x48f7e0: el ultimo texto trae un enlace activo. Los de textos anteriores de la pagina ya no cuentan (medido en 8:3014) */
+static void enlaces_del_texto(Motor *m) {
+    m->enl_vivo = false;
+    for (uint32_t i = m->enl_texto; i < m->est.texto.n_enlaces; i++) m->enl_vivo |= enlace_activo(m, &m->est.texto.enlaces[i]);
+    m->enl_texto = m->est.texto.n_enlaces;
 }
 static int mostrar(Motor *m, Tarea *t) {                 /* 0x477140 -> 0x475f40 */
     RegTexto r; if (!leer_texto(m, &r)) return R_ERROR;
