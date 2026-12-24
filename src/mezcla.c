@@ -1,5 +1,6 @@
 /* mezcla.c - ver mezcla.h. Cada sonido es un Ogg entero en memoria que se decodifica a medida que suena. */
 #include "mezcla.h"
+#include "wav.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -121,6 +122,18 @@ bool mezcla_archivo(Mezcla *z, int canal, const char *ruta, uint32_t idx0, uint3
     int vc = canal == 3 ? 2 : canal;
     l->gan = z->mudo[vc] ? 0 : mezcla_ganancia(z->volumen[vc], l->nivel);
     traba(z, false); return true;
+}
+
+bool mezcla_wav(const char *ruta, uint32_t idx0, uint8_t **d, size_t *n) {
+    static const union { uint16_t v; uint8_t b[2]; } ORDEN = { 1 };
+    Voz v = { 0 }; *d = NULL; *n = 0; if (!abrir_archivo_bin(ruta, idx0, &v)) return false;
+    size_t cap = WAV_CABECERA + (size_t)ov_pcm_total(&v.vf, -1) * v.canales * 2 + 4096, k = WAV_CABECERA; uint8_t *b = malloc(cap); long r = 0; int sec;
+    while (b && (r = ov_read(&v.vf, (char *)b + k, 4096, !ORDEN.b[0], 2, 1, &sec)) > 0) {
+        k += (size_t)r; if (k + 4096 > cap) { uint8_t *q = realloc(b, cap *= 2); if (!q) { r = -1; break; } b = q; }
+    }
+    if (b) wav_cabecera(b, v.canales, (uint32_t)(k - WAV_CABECERA));
+    soltar(&v); if (!b || r < 0) { free(b); return false; }
+    *d = b; *n = k; return true;
 }
 
 /* 0x4806f0 / 0x480a60: precarga perezosa de k0000.bin entradas 0..4 a PCM estereo, hasta 3 voces por sonido */

@@ -10,7 +10,7 @@ enum {
     VA_CG_PERS = 0x500110, VA_RM_PERS = 0x4fe200, VA_CREDITOS = 0x517f30,
     VA_BGM_BTN = 0x5001d0, VA_BGM_PISTA = 0x500540,
     VA_PERS_BTN = 0x4fbcc0, VA_PERS_FONDO = 0x4fbc60, VA_VISOR_CARTEL = 0x517f80,
-    VA_VOZ_BIT = 0x4fbc00, VA_VOZ_BANCO = 0x4fb7a8, VA_VOZ_LINEA = 0x4fb620,
+    VA_VOZ_BIT = 0x4fbc00, VA_VOZ_BANCO = 0x4fb7a8, VA_VOZ_LINEA = 0x4fb620, VA_VOZ_PERS = 0x4fb534, VA_VOZ_NOMBRE = 0x4fb568, VA_VOZ_SIS = 0x517e78,
 };
 
 typedef struct { const uint8_t *d; size_t n; uint32_t base, secs; uint16_t n_sec; bool mal; } Pe;
@@ -123,6 +123,12 @@ bool exe_leer(ExeDatos *x, const uint8_t *d, size_t n) {
         enteros(&p, VA_BGM_BTN, &x->bgm_btn[0][0], 220); enteros(&p, VA_BGM_PISTA, x->bgm_pista, 22);
         enteros(&p, VA_PERS_BTN, &x->pers_btn[0][0], EXE_PERS * 5); enteros(&p, VA_PERS_FONDO, x->pers_fondo, EXE_PERS); enteros(&p, VA_VISOR_CARTEL, x->visor_cartel, EXE_PERS);
         enteros(&p, VA_VOZ_BIT, x->voz_bit, EXE_PERS); enteros(&p, VA_VOZ_BANCO, x->voz_banco, EXE_PERS); enteros(&p, VA_VOZ_LINEA, &x->voz_linea[0][0], 98);
+        for (uint32_t i = 0; i < 13; i++) x->voz_pers[i] = cadena(&p, u32(&p, VA_VOZ_PERS + 4 * i), 40);
+        for (uint32_t i = 0; i < 14; i++) x->voz_nombre[i] = cadena(&p, u32(&p, VA_VOZ_NOMBRE + 4 * i), 40);
+        for (uint32_t i = 0; i < EXE_SIS && !p.mal; i++) {       /* {se usa, cuantos, ptr a los nombres} */
+            uint32_t c = u32(&p, VA_VOZ_SIS + 8 * i), q = u32(&p, VA_VOZ_SIS + 8 * i + 4), n = c & 0xff ? c >> 8 & 0xff : 0;
+            for (uint32_t k = 0; k < n && k < 2; k++) x->voz_sis[i][k] = cadena(&p, u32(&p, q + 4 * k), 80);
+        }
         for (int i = 0; i < 22; i++) if (x->bgm_pista[i] < 1 || x->bgm_pista[i] > 99) p.mal = true;
     }
     x->ok = pe && !p.mal && x->n_grupos && x->n_escenas;

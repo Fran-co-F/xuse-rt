@@ -1,5 +1,4 @@
 logo
-tapar 440 464 506 494
 tapar 600 156 800 494
 desbloquear
 20 0 400 120 0

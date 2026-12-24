@@ -43,6 +43,7 @@ typedef struct {
     OpcionesJuego opc;
     int ultima_ranura, ultima_guardada;
     char cartel[64]; uint32_t cartel_ms;
+    CapCartel voz_cartel; uint32_t voz_idx; bool voz_simula; const char *voz_respuesta;     /* voces.c; las dos ultimas, para las pruebas */
     bool sin_repetir; int lineas_rueda;  /* sin repeticion de teclas (--entrada); 0x518a08: renglones por paso de la rueda */
     bool prueba, sin_titulo; long textos, voces_mal;
 } Programa;
@@ -117,6 +118,14 @@ void cartel(Programa *p, const char *s);
 bool poner_fuente(Programa *p, const char *f);
 bool eventos(Programa *p);
 void mostrar(Programa *p);
+/* ---------- voces.c ---------- */
+bool voz_nombre(const Programa *p, uint32_t idx0, char *s, size_t n);       /* en UTF-8 */
+bool voz_escribir(Programa *p, uint32_t idx0, const char *ruta);
+void voz_guardar(Programa *p, uint32_t idx0);                    /* pide donde y vuelve enseguida */
+void voces_paso(Programa *p);                                    /* una vez por cuadro: escribe cuando ya contesto */
+void voces_abrir(Programa *p);
+void voz_sistema(Programa *p, uint32_t idx0);
+bool voz_sistema_paso(Programa *p, uint32_t dt);                 /* true mientras esta el cartel */
 /* ---------- pruebas.c ---------- */
 uint32_t suma(const Superficie *s);
 void espejar(Programa *p, Espejo *e);

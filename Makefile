@@ -130,8 +130,8 @@ build/asan/prueba_lectura: $(ASAN_MOTOR_OBJ) tools/prueba_lectura.c $(PANT_HDR) 
 	$(CC) $(ASAN_FLAGS) $(FT_CFLAGS) -o $@ tools/prueba_lectura.c $(PANT) $(PANTALLAS) src/partida.c $(ASAN_MOTOR_OBJ) $(FT_LIBS) -lz -lm
 
 # El programa con ventana: necesita SDL3 y vorbisfile. Aparte de `all` para que el resto compile sin ellos.
-PROG = $(addprefix programa/,main.c conexion.c cuadro.c inicio.c lectura.c menu.c modales.c partidas.c pruebas.c ventana_sdl.c video.c) src/mezcla.c src/partida.c $(PANTALLAS)
-PROG_HDR = programa/programa.h programa/video.h src/mezcla.h src/partida.h src/pantalla.h $(PANTALLAS_HDR) terceros/pl_mpeg.h
+PROG = $(addprefix programa/,main.c conexion.c cuadro.c inicio.c lectura.c menu.c modales.c partidas.c pruebas.c ventana_sdl.c video.c voces.c) src/mezcla.c src/partida.c $(PANTALLAS)
+PROG_HDR = programa/programa.h programa/video.h src/mezcla.h src/wav.h src/partida.h src/pantalla.h $(PANTALLAS_HDR) terceros/pl_mpeg.h
 PROG_LIBS = $(FT_CFLAGS) $(shell pkg-config --cflags --libs sdl3 vorbisfile) $(FT_LIBS) -lz -lm
 programa: xuse-rt
 xuse-rt: $(PROG) $(PROG_HDR) $(MOTOR_OBJ) $(PANT) $(PANT_HDR) $(DIBUJO_HDR) $(MOTOR_HDR)
@@ -155,6 +155,7 @@ probar_programa: xuse-rt prueba_mezcla prueba_partida prueba_video
 	./prueba_partida "$(JUEGO)/HD/CDFiles" build/datos/paso.xrt
 	for i in 0 1 2; do ./prueba_video "$(JUEGO)/HD/mv000$$i.bin" || exit 1; done
 	for i in 1 2 3; do $(SIN_NADA) ./xuse-rt --datos build/datos --semilla $$i --prueba 4000 "$(JUEGO)" || exit 1; done
+	$(SIN_NADA) ./xuse-rt --datos build/datos --probar-f4 "$(JUEGO)"
 
 # make fotos JUEGO=... FOTOS=carpeta: nuestro dibujo contra cuadros del original
 fotos: comparar_fotos

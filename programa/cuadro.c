@@ -6,7 +6,7 @@ static bool en_espera_guion(const Motor *m) {
 }
 /* un cuadro: R_CUADRO, R_SALIR o R_ERROR */
 int cuadro(Programa *p, uint32_t dt) {
-    Motor *m = &p->m; m->dt = dt; m->input = p->input; m->flanco = p->flanco; m->rueda = p->rueda; m->mx = (int)p->mx; m->my = (int)p->my; p->cartel_ms -= dt < p->cartel_ms ? dt : p->cartel_ms;
+    Motor *m = &p->m; m->dt = dt; m->input = p->input; m->flanco = p->flanco; m->rueda = p->rueda; m->mx = (int)p->mx; m->my = (int)p->my; p->cartel_ms -= dt < p->cartel_ms ? dt : p->cartel_ms; voces_paso(p);
     if (p->en_video) {
         bool corta = p->video_cortable && (p->flanco & E_CORTA || p->input & E_CTRL || (m->cfg.rueda_avanza && p->rueda)); /* 0x408e30 */
         if (video_paso(&p->vid, dt) && !corta) return R_CUADRO;

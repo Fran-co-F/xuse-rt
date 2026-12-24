@@ -4,6 +4,7 @@
 #include "../src/pant_extra.h"
 #include "../src/pant_historial.h"
 #include "../src/pantalla.h"
+#include "../src/wav.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -135,6 +136,64 @@ static void probar_capitulos(void) {
     caphist_limpiar(&h);
 }
 
+/* ---------- creditos ---------- */
+/* cuadros hasta que terminan, tocando `input` (con flanco) o la rueda en el cuadro `en`; *apaga: en que cuadro piden callar la musica */
+static int correr_creditos(const ExeCreditos *d, int en, uint32_t input, uint32_t flanco, int rueda, int *apaga) {
+    PantCreditos cr = { .activo = true, .def = d }; uint32_t ms; int n = 0; *apaga = -1;
+    for (;; n++) {
+        VER(n < 20000);
+        bool toca = n == en; if (!pant_creditos_paso(&cr, 16, toca ? input : 0, toca ? flanco : 0, toca ? rueda : 0, true, &ms)) break;
+        if (ms) { VER(*apaga < 0 && ms == (uint32_t)d->t_funde); *apaga = n; }
+    }
+    VER(!cr.activo && !pant_creditos_paso(&cr, 16, 0, 0, 0, true, &ms));
+    return n;
+}
+static void probar_creditos(const char *hd) {
+    static ExeCreditos d[2] = { { .n_cuadros = 1, .fondo = -1, .t_entra = 5000, .t_sale = 63000, .t_total = 63000, .t_funde = 500, .cortable = true },
+                                { .n_cuadros = 1, .fondo = -1, .t_entra = 14000, .t_sale = 222000, .t_total = 223000, .t_funde = 2000 } };
+    static const uint32_t CORTAN[] = { E_CLIC, E_ENTER, E_ESC, E_CTRL }; int a;
+    for (int i = 0; i < 2; i++) {
+        int corre = (d[i].t_total + 15) / 16, funde = (d[i].t_funde + 15) / 16;      /* el primero es en t = 0; despues apagar, oscurecer y soltar */
+        VER(correr_creditos(&d[i], -1, 0, 0, 0, &a) == 1 + corre + 1 + funde && a == 1 + corre);
+        VER(correr_creditos(&d[i], 100, E_CLIC_DER, 0, 0, &a) == 102 + funde && a == 101);       /* el derecho, en los dos y sin flanco */
+        for (size_t k = 0; k < sizeof CORTAN / sizeof *CORTAN; k++) {
+            correr_creditos(&d[i], 100, CORTAN[k], CORTAN[k], 0, &a); VER(a == (i ? 1 + corre : 101));
+            if (CORTAN[k] != E_CLIC_DER) { correr_creditos(&d[i], 100, CORTAN[k], 0, 0, &a); VER(a == 1 + corre); }     /* mantenido de antes no vale */
+        }
+        correr_creditos(&d[i], 100, 0, 0, 1, &a); VER(a == (i ? 1 + corre : 101));
+        correr_creditos(&d[i], 0, E_CLIC, E_CLIC, 0, &a); VER(a == 1 + corre);       /* 0x4546e0 no mira la entrada */
+    }
+    ExeDatos x; char r[600]; if (!hd) return;
+    snprintf(r, sizeof r, "%s/..", hd); BaseEtiquetas b; char g[600]; snprintf(g, sizeof g, "%s/CDFiles", hd); VER(etiquetas_cargar(&b, g) && exe_cargar(&x, r, &b));
+    for (int i = 0; i < 2; i++) {                                /* 0x454570: la columna asoma por abajo en t_entra y termina de salir en t_sale */
+        const ExeCreditos *e = &x.creditos[i]; PantCreditos cr = { 0 };
+        VER(e->t_total == d[i].t_total && e->t_entra == d[i].t_entra && e->t_sale == d[i].t_sale && e->t_funde == d[i].t_funde && e->cortable == d[i].cortable);
+        VER(pant_creditos_abrir(&cr, hd, &x, i) && cr.n_cels > 1);
+        int alto = 0; for (int k = e->cel_ini; k < cr.n_cels; k++) alto += cr.cel[k].h;
+        for (int k = 0; k < e->n_saltos; k++) alto += e->saltos[k];
+        int y0 = cr.y0 - (int)((double)e->t_entra / e->t_sale * cr.alto), y1 = cr.y0 - (int)cr.alto + alto;
+        VER(abs(y0 - PANT_H) <= 1 && abs(y1) <= 1);
+        cr.t = cr.t_dib = (uint32_t)(e->t_entra + e->t_sale) / 2; pant_creditos_dibujar(&cr, &dst); size_t claros = 0;
+        for (int k = 0; k < PANT_W * PANT_H; k++) claros += (dst.px[k] & 0xffffff) != 0;
+        VER(claros); pant_creditos_cerrar(&cr);
+    }
+    int malas = 0;                                               /* lo de los botones de la pantalla de voces */
+    for (int i = 0; i < 13; i++) { size_t n = x.voz_pers[i] ? strlen(x.voz_pers[i]) : 0; malas += n < 2 || n > 20; }
+    for (int i = 0; i < 14; i++) {
+        size_t n = x.voz_nombre[i] ? strlen(x.voz_nombre[i]) : 0; int s = x.voz_linea[i][2];
+        malas += n < 2 || n > 40 || (i < 12 ? s < 0 || s >= EXE_SIS || !x.voz_sis[s][0] : s != -1);
+    }
+    VER(!malas); VER(!strcmp(x.voz_sis[x.voz_linea[0][2]][0], ".Default\\SystemStart"));
+    exe_soltar(&x); free(b.e); free(b.nombres);
+}
+
+/* ---------- guardar una voz ---------- */
+static void probar_wav(void) {                                   /* contra el que escribe el original: 208028 bytes de sonido */
+    static const uint8_t OG[WAV_CABECERA] = { 'R','I','F','F', 0xc2,0x2c,3,0, 'W','A','V','E','f','m','t',' ', 18,0,0,0, 1,0, 1,0, 0x44,0xac,0,0, 0x88,0x58,1,0, 2,0, 16,0, 0,0, 'd','a','t','a', 0x9c,0x2c,3,0 };
+    uint8_t h[WAV_CABECERA]; memset(h, 0xee, sizeof h); wav_cabecera(h, 1, 208028); VER(!memcmp(h, OG, sizeof h));
+    wav_cabecera(h, 2, 8); VER(h[4] == 46 && h[22] == 2 && h[32] == 4 && h[28] == 0x10 && h[29] == 0xb1 && h[30] == 2 && h[42] == 8);
+}
+
 int main(int argc, char **argv) {
     const char *hd = argc > 1 && argv[1][0] ? argv[1] : NULL;
     Fuente *f = fuente_abrir(NULL);
@@ -142,6 +201,8 @@ int main(int argc, char **argv) {
     ui.se_sys = contar_se;
     probar_historial();
     probar_capitulos();
+    probar_creditos(hd);
+    probar_wav();
     ui_comun_cerrar(&ui); sup_soltar(&dst); if (f) fuente_cerrar(f);
     printf("prueba_lectura OK (hd=%s)\n", hd ? "real" : "memoria");
     return 0;

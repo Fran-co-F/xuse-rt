@@ -12,13 +12,14 @@ void cap_cartel_pedir(CapCartel *c, const char *msg, const char *si, const char 
     snprintf(c->msg, sizeof c->msg, "%s", msg); snprintf(c->txt_si, sizeof c->txt_si, "%s", si); snprintf(c->txt_no, sizeof c->txt_no, "%s", no);
     c->cancelable = cancelable; c->est = CC_CAPTURA;
 }
+void cap_cartel_aviso(CapCartel *c, const char *msg) { cap_cartel_pedir(c, msg, "", "", false); c->aviso = true; }
 bool cap_cartel_paso(CapCartel *c, UiComun *u, uint32_t dt, uint32_t input, uint32_t flanco, int rueda, bool rueda_avanza, int mx, int my) {
-    bool contesto = c->sino.resultado != SINO_ESPERANDO, atiende = c->est >= CC_ESPERA && !contesto, corta = c->est == CC_ESPERA || c->est == CC_ESPERA_FIN;
+    bool contesto = c->sino.resultado != SINO_ESPERANDO, atiende = c->est >= (c->aviso ? CC_FUNDE : CC_ESPERA) && !contesto, corta = c->est == CC_ESPERA || c->est == CC_ESPERA_FIN;
     if (c->est == CC_NADA) return false;
     ui_fundido_paso(&c->fun, dt, corta ? input : 0, corta ? flanco : 0, corta ? rueda : 0, rueda_avanza);
     switch (c->est) {
     case CC_CAPTURA: ui_fundido_iniciar(&c->fun, 200); c->est++; break;
-    case CC_ARMA: ui_sino_abrir(&c->sino, u, c->msg, c->txt_si, c->txt_no, c->cancelable); c->est++; break;
+    case CC_ARMA: if (c->aviso) ui_aviso_abrir(&c->sino, u, c->msg); else ui_sino_abrir(&c->sino, u, c->msg, c->txt_si, c->txt_no, c->cancelable); c->est++; break;
     case CC_FUNDE: if (contesto) { ui_fundido_iniciar(&c->fun, 200); c->est++; } break;
     case CC_ESPERA: case CC_ESPERA_FIN: if (!c->fun.activo) c->est++; break;
     case CC_SACA: case CC_MUERE: c->est++; break;
@@ -26,7 +27,8 @@ bool cap_cartel_paso(CapCartel *c, UiComun *u, uint32_t dt, uint32_t input, uint
     }
     if (atiende && ui_sino_paso(&c->sino, input, flanco, mx, my) != SINO_ESPERANDO) {     /* 0x4a6c70: atiende aunque siga el fundido */
         c->sino.activo = true;                           /* a la vista hasta CC_SACA */
-        c->sino.btn[c->sino.resultado == SINO_SI ? 0 : 1].st = 2;                         /* 0x4a6860 */
+        if (c->aviso) { ui_fundido_iniciar(&c->fun, 200); c->est = CC_SACA; }              /* 0x49f590: lo pide ella misma, sin esperar un cuadro */
+        else c->sino.btn[c->sino.resultado == SINO_SI ? 0 : 1].st = 2;                         /* 0x4a6860 */
     }
     return true;
 }

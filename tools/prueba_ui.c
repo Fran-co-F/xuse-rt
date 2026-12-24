@@ -1083,7 +1083,7 @@ static void probar_fase2_extras(const char *hd, const char *fuente) {
     pant_extra_abrir(&pe, &ui, m, EXTRA_VOZ, 1, false);
     extra_esperar(&pe, &ui, m, &dst, NULL);
     pant_extra_paso(&pe, &ui, m, 16, 0, 0, 0, -1, -1, &p1, &p2);
-    VER(pe.n_chars == 4 && pe.vm_ctrl[0].habilitado && !pe.vm_ctrl[1].habilitado && !pe.vm_ctrl[2].habilitado && !pe.vm_ctrl[3].habilitado);
+    VER(pe.n_chars == 4 && pe.vm_ctrl[0].habilitado && !pe.vm_ctrl[1].habilitado && pe.vm_ctrl[2].habilitado && !pe.vm_ctrl[3].habilitado);
     VER(extra_clic(&pe, &ui, m, pe.vm_lbtn[2].x + 20, pe.vm_lbtn[2].y + 8, &p1, &p2) == PE_VOZ_WSS && pe.vm_linea == 2 && p1 == 2u && pe.vm_ctrl[1].habilitado);
     pe.vm_suena = true;
     VER(extra_clic(&pe, &ui, m, pe.vm_ctrl[0].x + 10, pe.vm_ctrl[0].y + 10, &p1, &p2) == PE_VOZ_WSS && p1 == 2u);

@@ -122,6 +122,7 @@ int guion_entrada(Programa *p, const char *ruta) {
     while (r == R_CUADRO && fgets(l, sizeof l, f)) {
         long n; unsigned e; int x, y, rueda, esc; char nom[60] = "", c[700]; char *q = strchr(l, '#'); if (q) *q = 0;
         if (primera) { int ins = 0; if (sscanf(l, " escena %d %d", &esc, &ins) >= 1) { if (!motor_empezar(&p->m, esc)) { r = R_ERROR; break; } if (ins) { saltar(&p->m, (uint32_t)esc, (uint32_t)ins * 12u); poner_op(&p->m, p->m.guion); } primera = false; } else if (strstr(l, "titulo")) { entrar_titulo(p); primera = false; } else if (strstr(l, "logo")) { entrar_inicio_logo(p); primera = false; } else if (strstr(l, "entrada")) { entrar_inicio(p); primera = false; } continue; }
+        if (strstr(l, "voz_sistema")) { p->voz_simula = true; continue; }
         if (strstr(l, "desbloquear")) { desbloquear(p); continue; }
         if (sscanf(l, "%ld %x %d %d %d %59s", &n, &e, &x, &y, &rueda, nom) < 5) continue;
         for (long i = 0; i < n && r == R_CUADRO; i++) {
@@ -213,6 +214,42 @@ int probar_fase4(Programa *p) {
     F4_VER(guardar_ranura(p, 0));
     entrar_titulo(p);
     F4_VER(cargar_ranura(p, 0) && !p->en_titulo && p->m.esc.id == ref_esc && p->m.pc == ref_pc);
+    /* Estado 20: los botones de la pantalla de voces: guardar el WAV con una respuesta simulada del dialogo, y ponerlo en Windows sin tocar nada */
+    if (p->exe.ok) {
+        #define PASO(e, x, y) do { p->flanco = (e) & ~p->input; p->input = (e); p->mx = (x); p->my = (y); cuadro(p, MS_CUADRO); } while (0)
+        #define ELEGIR(x, y) do { PASO(0, x, y); PASO(E_CLIC, x, y); PASO(0, x, y); } while (0)
+        char wav[720], sin[700]; SDL_PathInfo inf; snprintf(sin, sizeof sin, "%svoz_prueba", p->datos); snprintf(wav, sizeof wav, "%s.wav", sin); SDL_RemovePath(wav);
+        entrar_titulo(p); pant_titulo_cerrar(&p->p_titulo); desbloquear(p); p->voz_simula = true;
+        pant_extra_abrir(&p->p_extra, &p->ui, &p->m, EXTRA_VOZ, 1, false); voces_abrir(p);
+        for (int f = 0; f < 200; f++) PASO(0, 400, 590);
+        char nom[300]; F4_VER(voz_nombre(p, 0, nom, sizeof nom) && strlen(nom) > 8 && !strcmp(nom + strlen(nom) - 4, ".wav") && !voz_nombre(p, 13 * 14, nom, sizeof nom));
+        p->voz_respuesta = NULL; p->cartel_ms = 0; ELEGIR(473, 478); PASO(0, 473, 478);              /* cancelar: nada */
+        F4_VER(!SDL_GetPathInfo(wav, NULL) && !p->cartel_ms);
+        p->voz_respuesta = sin; ELEGIR(473, 478); F4_VER(!SDL_GetPathInfo(wav, NULL));               /* contesto, y recien se escribe en el cuadro que sigue */
+        PASO(0, 473, 478); F4_VER(SDL_GetPathInfo(wav, &inf) && inf.size > 46 && p->cartel_ms);
+        size_t n = 0; uint8_t *d = SDL_LoadFile(wav, &n); int16_t pico = 0;
+        for (size_t k = 46; d && k + 1 < n; k += 2) { int16_t v = (int16_t)(d[k] | d[k + 1] << 8); if (v > pico) pico = v; }
+        F4_VER(d && !memcmp(d, "RIFF", 4) && (d[4] | d[5] << 8 | d[6] << 16) == (int)n - 8 && (d[42] | d[43] << 8 | d[44] << 16) == (int)n - 46 && pico > 1000);
+        SDL_free(d); SDL_RemovePath(wav);
+        char mal[700]; snprintf(mal, sizeof mal, "%sno_existe/x.wav", p->datos); p->voz_respuesta = mal; p->cartel_ms = 0; ELEGIR(473, 478); PASO(0, 473, 478);
+        F4_VER(p->cartel_ms && !SDL_GetPathInfo(mal, NULL)); p->voz_respuesta = NULL;                /* no se pudo: avisa y sigue */
+        ELEGIR(536, 478); PASO(0, 536, 478); F4_VER(p->voz_cartel.est && !p->voz_cartel.aviso);       /* pregunta; Esc es que no */
+        for (int f = 0; f < 30; f++) PASO(0, 536, 478);
+        PASO(E_ESC, 536, 478); for (int f = 0; f < 30; f++) PASO(0, 536, 478);
+        F4_VER(!p->voz_cartel.est && !p->voz_cartel.si && p->p_extra.activo);
+        ELEGIR(536, 478); for (int f = 0; f < 30; f++) PASO(0, 536, 478);
+        ELEGIR(360, 322); for (int f = 0; f < 40; f++) PASO(0, 360, 322);
+        F4_VER(p->voz_cartel.est && p->voz_cartel.aviso);                                            /* listo */
+        CHECK_ESTADO("voces_aviso");                                                                 /* cargar con el aviso puesto */
+        pant_titulo_cerrar(&p->p_titulo); p->en_titulo = true; p->voz_simula = false;
+        pant_extra_abrir(&p->p_extra, &p->ui, &p->m, EXTRA_VOZ, 1, false); voces_abrir(p);
+        for (int f = 0; f < 200; f++) PASO(0, 400, 590);
+        F4_VER(!p->voz_cartel.est && p->p_extra.vm_ctrl[2].st == 0 && p->p_extra.vm_ctrl[3].st == 3);  /* sin Windows: guardar si, ponerlo no */
+        ELEGIR(536, 478); PASO(0, 536, 478); F4_VER(!p->voz_cartel.est);
+        #undef ELEGIR
+        #undef PASO
+        entrar_titulo(p);
+    }
     #undef CHECK_ESTADO
     #undef F4_VER
     bloque_soltar(&ref_rap);

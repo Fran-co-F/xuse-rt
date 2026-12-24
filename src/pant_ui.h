@@ -96,15 +96,19 @@ typedef struct {
     void (*se_sys)(void *u, int id);     /* 0x480a60 */
     void *se_u;
 
+    bool aviso_cargado;
+    Superficie aviso_cel[2];             /* MessageDialog.004 celdas 0..1 (wnd.arc, 0x49f270) */
     bool sino_cargado;
     Superficie sino_cel[4];              /* YesNoDialog.004 celdas 0..3 (wnd.arc, 0x4a7060) */
     bool sub_cargado[UI_SUBMODE_MAX];
     Superficie sub_cel[UI_SUBMODE_MAX];  /* SubModeCommon.004 celdas 0..54 (gd.arc, 0x456440) */
 } UiComun;
 
-/* Cartel de si/no (YesNoDialog.cpp: 0x4a6410, 0x4a6120, 0x4a6270, 0x4a6770, 0x4a6920, 0x4a6b40) */
+/* Cartel de si/no (YesNoDialog.cpp: 0x4a6410, 0x4a6120, 0x4a6270, 0x4a6770, 0x4a6920, 0x4a6b40)
+ * y aviso sin botones (MessageDialog.cpp: 0x49f770, 0x49eb40, 0x49eeb0, 0x49f590) */
 typedef struct {
     bool activo;
+    bool aviso, apretado;                /* sin botones: se cierra al soltar el clic, o con Enter o Esc */
     bool cancelable;                     /* bit 0 de param_5: Esc / clic der = No (0x4a6770) */
     int box_x, box_y, box_w, box_h;
     int dos_lineas;                      /* +0x200 */
@@ -175,6 +179,7 @@ int ui_botones_paso_se(UiBoton *btns, int n, int *foco, int *ult_mx, int *ult_my
 
 /* ---- UiSiNo ---- */
 void ui_sino_abrir(UiSiNo *d, UiComun *u, const char *msg, const char *txt_si, const char *txt_no, bool cancelable);
+void ui_aviso_abrir(UiSiNo *d, UiComun *u, const char *msg);  /* ui_sino_paso da SINO_SI al cerrarlo */
 void ui_sino_cerrar(UiSiNo *d);
 int ui_sino_paso(UiSiNo *d, uint32_t input, uint32_t flanco, int mx, int my);
 void ui_sino_dibujar(UiSiNo *d, UiComun *u, Superficie *dst);

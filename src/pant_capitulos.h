@@ -21,12 +21,13 @@ enum {
 };
 typedef struct {
     int est;                                             /* CC_* */
-    bool si, cancelable;                                 /* lo que se contesto */
+    bool aviso, si, cancelable;                                 /* lo que se contesto */
     char msg[256], txt_si[24], txt_no[24];
     UiSiNo sino;
     UiFundido fun;
 } CapCartel;
 void cap_cartel_pedir(CapCartel *c, const char *msg, const char *si, const char *no, bool cancelable);
+void cap_cartel_aviso(CapCartel *c, const char *msg);                     /* 0x49f770: los mismos estados, sin botones */
 /* true mientras sigue; fondo: lo que habia en la pantalla */
 bool cap_cartel_paso(CapCartel *c, UiComun *u, uint32_t dt, uint32_t input, uint32_t flanco, int rueda, bool rueda_avanza, int mx, int my);
 bool cap_cartel_dibujar(CapCartel *c, UiComun *u, Superficie *dst);       /* sobre lo de abajo. false: no hay cartel */

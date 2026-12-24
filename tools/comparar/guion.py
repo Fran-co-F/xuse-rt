@@ -20,6 +20,7 @@ with o as g:
     try:
         for k, l in enumerate(ls[1:]):
             if l[0] == 'desbloquear': g.wr(0x51ea18, b'\xff' * 0x88); g.wr(0x51eaa0, b'\xff' * 0x4c); g.wr(0x51eb38, b'\xff' * 8); continue   # imagenes, escenas, voces y banderas
+            if l[0] == 'voz_sistema': continue                                 # solo para xuse-rt: aca hace falta la clave de AppEvents en el prefijo
             if l[0] == 'tapar': continue                                       # rectangulo que par.py no compara: X0 Y0 X1 Y1
             g.paso(int(l[0]), int(l[1], 16), int(l[2]), int(l[3]), int(l[4]))
             if len(l) > 5: open(f'{d}/{l[5]}.xrgb', 'wb').write(g.foto())

@@ -4,7 +4,7 @@
 #define XUSE_EXE_H
 #include "xuse.h"
 
-enum { EXE_PERS = 24, EXE_GRUPOS = 256, EXE_PAGINAS = 64, EXE_ESCENAS = 600, EXE_LISTA = 69, EXE_SALTOS = 48, EXE_CUADROS = 64 };
+enum { EXE_PERS = 24, EXE_SIS = 13, EXE_GRUPOS = 256, EXE_PAGINAS = 64, EXE_ESCENAS = 600, EXE_LISTA = 69, EXE_SALTOS = 48, EXE_CUADROS = 64 };
 
 typedef struct { uint16_t inicio, cuenta; } ExeRango;
 typedef struct { int32_t voz; uint8_t n; uint32_t ids[15]; } ExeCgGrupo;     /* 64 bytes: voz, imagenes hasta un 0 (0x44cce0) */
@@ -36,6 +36,8 @@ typedef struct ExeDatos {
     int32_t bgm_btn[22][10], bgm_pista[22];
     int32_t pers_btn[EXE_PERS][5], pers_fondo[EXE_PERS], visor_cartel[EXE_PERS];
     int32_t voz_bit[EXE_PERS], voz_banco[EXE_PERS], voz_linea[14][7];
+    const char *voz_pers[13], *voz_nombre[14];   /* CP932: con eso se arma el nombre del WAV */
+    const char *voz_sis[EXE_SIS][2];             /* que sonido de Windows es: bajo AppEvents\\Schemes\\Apps; voz_linea[i][2] o -1 */
     uint8_t *crudo; size_t tam;                  /* los titulos apuntan aca */
 } ExeDatos;
 

@@ -57,6 +57,7 @@ bool ui_comun_abrir(UiComun *u, const char *hd, Fuente *fuente) {
 
 void ui_comun_cerrar(UiComun *u) {
     for (int i = 0; i < 4; i++) sup_soltar(&u->sino_cel[i]);
+    for (int i = 0; i < 2; i++) sup_soltar(&u->aviso_cel[i]);
     for (int i = 0; i < UI_SUBMODE_MAX; i++) sup_soltar(&u->sub_cel[i]);
     memset(u, 0, sizeof *u);
 }
@@ -384,7 +385,6 @@ void ui_sino_abrir(UiSiNo *d, UiComun *u, const char *msg, const char *txt_si, c
     int bw_si = w_si + 0x0e;
     int bw_no = w_no + 0x0e;
     int bw = bw_si > bw_no ? bw_si : bw_no;
-    if (bw < 64) bw = 64;
     if (bw > 0x8e) bw = 0x8e;
     int bh = 0x1d; /* 29 */
 
@@ -418,6 +418,34 @@ void ui_sino_abrir(UiSiNo *d, UiComun *u, const char *msg, const char *txt_si, c
     ui_sonar(u, UI_SE_ABRIR); /* 0x4a6d60 */
 }
 
+/* 0x49f770 -> 0x49f060: un cartel sin botones, centrado; hasta dos lineas (0x49e910) */
+void ui_aviso_abrir(UiSiNo *d, UiComun *u, const char *msg) {
+    ui_sino_cerrar(d);
+    Fuente *f = u ? u->fuente : NULL;
+    uint8_t cal = u ? u->calidad : 6;
+    char l[2][256] = { "", "" }; int k = 0; size_t n = 0;
+    for (const uint8_t *p = (const uint8_t *)(msg ? msg : ""); *p; p++) {
+        if (*p == '\n') { if (k) break; k = 1; n = 0; continue; }
+        if (n + 2 >= sizeof l[0]) continue;
+        l[k][n++] = (char)*p; if (letra_es_doble(*p) && p[1]) l[k][n++] = (char)*++p;
+        l[k][n] = 0;
+    }
+    d->dos_lineas = k;
+    int w = 0, h;
+    for (int i = 0; i <= k; i++) {
+        ui_texto_crear(&d->msg[i], f, 1, l[i], 16, 600, 0xffffffu, u ? u->sombra : true, cal, 600, 20);
+        int wi = medir_texto(f, l[i], 16, 600, cal, &h); if (wi > w) w = wi;
+        d->lbl_w[i] = h;                                         /* alto de cada linea */
+    }
+    d->msg_h = k ? d->lbl_w[0] + d->lbl_w[1] + 2 : d->lbl_w[0] + 2;       /* 0x49ee05: con una sola linea quedan los 2 de mas */
+    d->box_w = w + 0x94; if (d->box_w > 0x208) d->box_w = 0x208;
+    d->box_h = 0x5b;                                             /* 0x49eb40 */
+    d->box_x = 400 - (d->box_w >> 1); d->box_y = 300 - (d->box_h >> 1);
+    d->activo = d->aviso = true;
+    d->se_sys = u ? u->se_sys : NULL; d->se_u = u ? u->se_u : NULL;
+    ui_sonar(u, UI_SE_ABRIR);                                    /* 0x49f25b */
+}
+
 /* 0x43e670(2, 1) + 0x436510(-20) */
 void ui_velar(Superficie *dst, const Superficie *src) {
     ui_fondo_capturar(dst, src, 0);
@@ -439,6 +467,13 @@ void ui_sino_cerrar(UiSiNo *d) {
 
 int ui_sino_paso(UiSiNo *d, uint32_t input, uint32_t flanco, int mx, int my) {
     if (!d || !d->activo) return SINO_ESPERANDO;
+    if (d->aviso) {                                              /* 0x49f590 */
+        bool cierra = (flanco & (E_ENTER | E_ESC)) != 0;
+        if (!d->apretado) d->apretado = (flanco & E_CLIC) != 0; else if (!(input & E_CLIC)) cierra = true;
+        if (!cierra) return SINO_ESPERANDO;
+        d->activo = false; d->resultado = SINO_SI;
+        return SINO_SI;
+    }
     /* 0x4a6770: Esc o clic derecho cancelan como No si cancelable */
     if (d->cancelable && (flanco & (E_ESC | E_CLIC_DER))) {
         d->btn[0].st = 0;
@@ -473,6 +508,18 @@ void ui_sino_dibujar(UiSiNo *d, UiComun *u, Superficie *dst) {
     if (!d->fondo.px) ui_velar(&d->fondo, dst);
     if (d->fondo.px && d->fondo.w == dst->w && d->fondo.h == dst->h)
         memcpy(dst->px, d->fondo.px, (size_t)dst->w * (size_t)dst->h * 4);
+
+    if (d->aviso) {                                              /* 0x49eeb0 */
+        static const int SL_AV[4] = { 0x40, 0x5b, 0x40, 0 };
+        if (u && !u->aviso_cargado) { u->aviso_cargado = true; cargar_celdas_arc(u->hd, "wnd.arc", "MessageDialog.004", u->aviso_cel, 2); }
+        if (u && u->aviso_cel[0].px && u->aviso_cel[1].px) {
+            ui_dibujar_4slice(dst, &u->aviso_cel[0], d->box_x, d->box_y, d->box_w, d->box_h, 0, 0x208, 0x5b, SL_AV, alfa);
+            ui_dibujar_4slice(dst, &u->aviso_cel[1], d->box_x, d->box_y, d->box_w, d->box_h, 0, 0x208, 0x5b, SL_AV, 0x100);
+        } else sup_solido_alfa(dst, d->box_x, d->box_y, d->box_w, d->box_h, 0x182230u, NULL, 0, 0xe0, NULL);
+        int y = d->box_y + ((d->box_h - d->msg_h) >> 1);
+        for (int i = 0; i <= d->dos_lineas; i++) { texto_dibujar(&d->msg[i], dst, d->box_x + 0x4a, y, 0x100, NULL); y += d->lbl_w[i] + 2; }
+        return;
+    }
 
     /* Marco (0x4a6b40) */
     if (tiene_gaf) {
