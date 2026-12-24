@@ -152,6 +152,7 @@ struct Motor {
     } cfg;
     int32_t vars_local[N_VAR_LOCAL], vars_global[N_VAR_GLOBAL];   /* 0x51955c, 0x51954c */
     Bits leido, etiqueta_vista, cg_vista, memoria;  /* 0x519490, 0x5194a8, 0x51ea18, 0x51eaa0 */
+    uint32_t banderas_extra;             /* 0x51eb3c: bits de progreso/desbloqueo, op 0x99 */
     Partes *partes; uint32_t n_partes;   /* los .ap ya leidos */
     uint32_t azar;                       /* estado de rand(); ver azar() */
     Salida sal;
@@ -190,6 +191,7 @@ void siguiente_op(Motor *m, Tarea *t);                   /* 0x4729c0 */
 void poner_op(Motor *m, Tarea *t);                       /* 0x472ab0 */
 bool bit_poner(Bits *b, uint32_t n);
 bool bit_ver(const Bits *b, uint32_t n);
+int32_t *variable_puntero(Motor *m, uint32_t id);        /* 0x473cb0: bit 0x8000 = local */
 uint32_t leido_num(int escena, uint32_t n);
 bool corta(const Motor *m);                              /* 0x470450 */
 void cancelar_skip_auto(Motor *m);                       /* 0x470490 */
