@@ -361,8 +361,9 @@ Durante las esperas del jugador (`0x476780` `esperar_brn`, `0x476d20` `esperar_p
 ## 11. El programa (`programa/`)
 
 `programa/` pone la ventana, la entrada, el sonido y las partidas alrededor del intérprete, con SDL3; `programa.h` dice qué hay en cada archivo. `make programa`; `./xuse-rt CARPETA`, la que tiene `HD/` y `CD/`.
-- Clic, Enter o rueda abajo avanzan; Ctrl salta mientras se lo aprieta; S skip, A auto; F5 guarda y F9 carga la partida rápida; F11 o Alt+Enter, pantalla completa.
-  Al salir guarda `al_salir.xrt`; `--seguir` arranca desde ahí.
+- Clic, Enter o rueda abajo avanzan; Ctrl salta mientras se lo aprieta; S skip, A auto; F5 guarda y F9 carga la partida rápida (preguntan, según las opciones); F11 o Alt+Enter, pantalla completa.
+  Como el original, de fábrica va a 30 cuadros por segundo y se detiene al perder el foco: las dos cosas se cambian en las opciones. S y A solo se atienden
+  mientras hay texto, una elección o una espera (`0x4a5230`). Al salir guarda `al_salir.xrt`; `--seguir` arranca desde ahí.
 - **Partidas** (`src/partida.c`): formato propio. Se toma una foto al empezar cada página, con `texto.banderas == 0`, y al cargar esa página se ejecuta de nuevo. El original guarda
   también el texto a medio mostrar. Las variables globales, lo leído y las CG van aparte, en `sistema.xrt`. Si se agrega un campo a `Estado`, la compilación falla hasta sumarlo a `CAMPOS`.
 - **Video**: MPEG-1 + MP2 con `terceros/pl_mpeg.h` (MIT). Pierde el último cuadro.
@@ -373,7 +374,7 @@ Durante las esperas del jugador (`0x476780` `esperar_brn`, `0x476d20` `esperar_p
   - Contra el original: entrada igual salvo el número del contador, y la animación del logo igual píxel por píxel buscando el ángulo que le tocó. El título del original empieza unos 5 cuadros después de cortar el video.
   - **Barras**: `SysTray` (`0x4a5230`), `BlogStackBar` (`0x498160` + `subescena_ir` `0x467560`/`0x4675e0` atrás/adelante/raíz/desplegable) y `ChapterBar` (`0x49bab0`); un clic en una barra nunca avanza el texto.
   - **Guardar y cargar** (`0x469850`, `wnd.arc/Save.004`): 10 páginas × 5 ranuras (`ranura_01.xrt`..`ranura_50.xrt`) con fecha y miniaturas `100×75` + `400×300` (`0x4603e0`), confirmación sí/no (`YesNoDialog.004`) al sobrescribir/cargar/borrar, y detección segura de archivos dañados. F5/F9 (`rapida.xrt`) y `--seguir` (`al_salir.xrt`) siguen intactos.
-  - **Opciones** (`0x4840f0` / `0x4822d0`, valores por defecto `0x46d000`): reemplazo sin Win32 con efecto inmediato sobre volúmenes/silencio de 4 canales, opacidad, velocidad de texto, auto base/letra, sombra, suavizado, skip no leído, cortes por clic/elección, rueda, voz continua, efectos, barras fijas, vista previa y confirmaciones; persistidas en `sistema.xrt` (bloque `sOPT`).
+  - **Opciones y menú contextual** (`0x4840f0`, `0x408130`): los cuadros y el menú se leen del exe y se dibujan acá; cada control, qué cambia y cómo se prueba, en [OPCIONES.md](OPCIONES.md).
   - **Historial** (`0x41f0f0`..`0x4213d0`, `wnd.arc/LogWnd.004`): tope exacto de `500` líneas (`0x4213d0`) partidas a `72` bytes CP932 (`0x41f0f0`), `15` visibles, barra con arrastre, rueda/teclas, reproducción de voz al hacer clic (`0x41f080`), y se limpia al cargar partida (`0x46bb40`/`0x46ea80` → `0x420ec0`).
   - **Guardar**, detalles: se abre sin ranura elegida; el primer clic elige y el segundo (o el botón) ejecuta; Esc/clic derecho sueltan la elegida o cierran (`0x46a060`); guardar o borrar suelta la elegida; cargar una vacía ofrece empezar de cero (`0x46a6c0`). El texto de la ficha va sin suavizar. El historial pone un renglón vacío antes de cada texto (`0x421250`).
   - **Comparado con el original** (`tools/comparar/guion.py` y `xuse-rt --entrada`, mismo archivo de entrada): Guardar, Cargar (vacías, llenas, carteles y volver al juego), historial, barras, subescenas y título. Iguales salvo el recorte del nombre de capítulo que hace Wine (114 píxeles), la fase del icono de espera, las miniaturas (hasta 19 de diferencia por el reductor) y ±1 en el título.
@@ -392,5 +393,5 @@ Durante las esperas del jugador (`0x476780` `esperar_brn`, `0x476d20` `esperar_p
 - **Logo e inicio** (`0x450a70` → `0x450a40` → `0x421b70` → `0x450a10` → `0x4509b0` → `0x450970` → `0x4508d0` → `0x450870`, `src/pant_entrada.c`):
   - **Logo**: fundido de `1000 ms` a la imagen `10000002` (`bg0000.004` celda 2), `3000 ms` quieta (`0x450a10`, en `Farthest2015.exe` no reproduce ninguna voz en canal 2; `0x4508d0` igualmente detiene canal 2 en `1000 ms` si estuviera sonando) y fundido de `1000 ms` a negro. Cada fase se corta independientemente con clic (`flanco & 0x20ee007`), rueda o Ctrl (`0x449c40`). Con Ctrl apretado al terminar el logo salta directo al título (`0x450870`).
   - **Entrada** (`0x44f7b0` → `0x44f770` → `0x44f720` → `0x44f6e0` → `0x44f6b0`): durante el fundido de entrada (`1000 ms`) el botón no responde y un clic corta solo el fundido; al soltar el botón arranca `1000 ms` a negro donde un clic corta solo ese fundido y pasa al video (`mv0000.bin`) sin cortarlo.
-- **Falta**: camino único de carga desde el título, menú contextual completo en japonés y las 6 páginas de opciones en japonés, y mando (opcional).
+- **Falta**: elegir dónde se guarda la voz de sistema (`0x41b` en [OPCIONES.md](OPCIONES.md)).
 - `make probar_programa JUEGO=...` lo corre sin ventana ni placa de sonido, con clics, enlaces y elecciones al azar.
