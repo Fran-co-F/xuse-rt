@@ -100,6 +100,8 @@ build/asan/comparar_fotos: tools/comparar/comparar_fotos.c tools/comparar/fotos.
 
 PANT = src/pantalla.c src/ventana.c src/pant_ui.c src/letra.c src/texto.c $(filter-out src/xarc.c src/bin.c,$(DIBUJO))
 PANT_HDR = src/pantalla.h src/ventana.h src/pant_ui.h src/letra.h src/texto.h src/cp932.h
+PANTALLAS = src/pant_guardar.c
+PANTALLAS_HDR = src/pant_guardar.h
 comparar_traza: $(MOTOR_OBJ) tools/comparar/comparar_traza.c tools/comparar/fotos.h $(PANT_HDR) $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR)
 	$(CC) $(CFLAGS) $(FT_CFLAGS) -o $@ tools/comparar/comparar_traza.c $(PANT) $(MOTOR_OBJ) $(FT_LIBS) -lz -lm
 
@@ -115,15 +117,15 @@ prueba_texto: tools/prueba_texto.c $(TEXTO_SRC) $(TEXTO_HDR)
 build/asan/prueba_texto: tools/prueba_texto.c $(TEXTO_SRC) $(TEXTO_HDR) | build/asan
 	$(CC) $(ASAN_FLAGS) $(FT_CFLAGS) -o $@ tools/prueba_texto.c $(TEXTO_SRC) $(FT_LIBS)
 
-prueba_ui: $(MOTOR_OBJ) tools/prueba_ui.c $(PANT_HDR) $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR)
-	$(CC) $(CFLAGS) $(FT_CFLAGS) -o $@ tools/prueba_ui.c $(PANT) $(MOTOR_OBJ) $(FT_LIBS) -lz -lm
+prueba_ui: $(MOTOR_OBJ) tools/prueba_ui.c $(PANT_HDR) $(PANT) $(PANTALLAS_HDR) $(PANTALLAS) src/partida.c src/partida.h $(DIBUJO_HDR) $(MOTOR_HDR)
+	$(CC) $(CFLAGS) $(FT_CFLAGS) -o $@ tools/prueba_ui.c $(PANT) $(PANTALLAS) src/partida.c $(MOTOR_OBJ) $(FT_LIBS) -lz -lm
 
-build/asan/prueba_ui: $(ASAN_MOTOR_OBJ) tools/prueba_ui.c $(PANT_HDR) $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR) | build/asan
-	$(CC) $(ASAN_FLAGS) $(FT_CFLAGS) -o $@ tools/prueba_ui.c $(PANT) $(ASAN_MOTOR_OBJ) $(FT_LIBS) -lz -lm
+build/asan/prueba_ui: $(ASAN_MOTOR_OBJ) tools/prueba_ui.c $(PANT_HDR) $(PANT) $(PANTALLAS_HDR) $(PANTALLAS) src/partida.c src/partida.h $(DIBUJO_HDR) $(MOTOR_HDR) | build/asan
+	$(CC) $(ASAN_FLAGS) $(FT_CFLAGS) -o $@ tools/prueba_ui.c $(PANT) $(PANTALLAS) src/partida.c $(ASAN_MOTOR_OBJ) $(FT_LIBS) -lz -lm
 
 # El programa con ventana: necesita SDL3 y vorbisfile. Aparte de `all` para que el resto compile sin ellos.
-PROG = programa/main.c programa/video.c src/mezcla.c src/partida.c
-PROG_HDR = programa/video.h src/mezcla.h src/partida.h src/pantalla.h terceros/pl_mpeg.h
+PROG = programa/main.c programa/video.c src/mezcla.c src/partida.c $(PANTALLAS)
+PROG_HDR = programa/video.h src/mezcla.h src/partida.h src/pantalla.h $(PANTALLAS_HDR) terceros/pl_mpeg.h
 PROG_LIBS = $(FT_CFLAGS) $(shell pkg-config --cflags --libs sdl3 vorbisfile) $(FT_LIBS) -lz -lm
 programa: xuse-rt
 xuse-rt: $(PROG) $(PROG_HDR) $(MOTOR_OBJ) $(PANT) $(PANT_HDR) $(DIBUJO_HDR) $(MOTOR_HDR)

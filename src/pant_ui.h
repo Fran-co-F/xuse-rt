@@ -108,6 +108,7 @@ void ui_comun_cerrar(UiComun *u);
 void ui_comun_sincronizar(UiComun *u, const Ventana *v);
 const Superficie *ui_submode_celda(UiComun *u, uint32_t idx);
 bool ui_asegurar_sino(UiComun *u);
+bool ui_cargar_celdas(const char *hd, const char *arc, const char *nom, Superficie *dst, int n);
 
 /* Utilidades graficas y de botones compartidas */
 void ui_dibujar_4slice(Superficie *dst, const Superficie *src, int x, int y, int req_w, int req_h,

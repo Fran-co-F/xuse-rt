@@ -1,10 +1,17 @@
 /* prueba_ui.c - pruebas de Fase 3: seleccion 0x62 (Dest2: dibujo, teclado, raton) y clic en hipervinculos 0x46 -> subescena -> 0x47. */
 #include "../src/ops.h"
+#include "../src/pant_guardar.h"
 #include "../src/pant_ui.h"
 #include "../src/pantalla.h"
+#include "../src/partida.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* prueba_ui compila sin vorbisfile; partida.c solo usa mezcla cuando z != NULL */
+bool mezcla_sonar(Mezcla *z, int canal, uint32_t n, uint32_t ms, bool rep) { (void)z; (void)canal; (void)n; (void)ms; (void)rep; return true; }
+void mezcla_callar(Mezcla *z, int canal, uint32_t n, uint32_t ms) { (void)z; (void)canal; (void)n; (void)ms; }
+size_t mezcla_bucles(Mezcla *z, Bucle *b, size_t max) { (void)z; (void)b; (void)max; return 0; }
 
 static void fallar(const char *msg, int linea) {
     fprintf(stderr, "FALLO prueba_ui:%d: %s\n", linea, msg);
@@ -481,6 +488,123 @@ static void probar_barras(const char *hd, const char *fuente) {
     soltar_motor_ui(m, &pant);
 }
 
+/* ---- Fase 3: pantalla de guardar y cargar, ranuras con metadatos, confirmacion y archivos danados ---- */
+static void probar_guardar(const char *hd, const char *fuente) {
+    Instr ins[2] = { { 0x05, 0, 10, 1 }, { 0x9f, 0, 0, 2 } };
+    Pantalla pant = { 0 };
+    Motor *m = armar_motor_ui(&pant, hd, fuente, ins, 2, NULL, 0, NULL, 0, NULL, 0);
+    m->vars_local[0] = 42;
+    snprintf(m->cap_nombre, sizeof m->cap_nombre, "Capitulo prueba");
+
+    UiComun ui = { 0 };
+    VER(ui_comun_abrir(&ui, hd, pant.ven.fuente));
+    ui_comun_sincronizar(&ui, &pant.ven);
+
+    const char *dir = "build/prueba_guardar_";
+    char r0[600], r1[600], r5[600];
+    pant_guardar_ruta(dir, 0, r0, sizeof r0);
+    pant_guardar_ruta(dir, 1, r1, sizeof r1);
+    pant_guardar_ruta(dir, 5, r5, sizeof r5);
+    remove(r0); remove(r1); remove(r5);
+
+    for (int y = 0; y < PANT_H; y++)
+        for (int x = 0; x < PANT_W; x++)
+            pant.cuadro.px[y * PANT_W + x] = 0xff204080u;
+
+    /* 1) Abrir pantalla de Guardar en pagina 0 */
+    PantGuardar pg = { 0 };
+    pant_guardar_abrir(&pg, &ui, dir, true, 0, -1);
+    VER(pg.activo && pg.modo_guardar && pg.pagina == 0 && pg.sel == 0);
+    VER(pg.vis[0].estado == PARTIDA_VACIA);
+    if (hd) VER(pg.graf_ok);
+
+    Superficie s1 = { 0 }, s2 = { 0 };
+    VER(sup_crear(&s1, PANT_W, PANT_H, false) && sup_crear(&s2, PANT_W, PANT_H, false));
+    pant_guardar_dibujar(&pg, &ui, &s1);
+
+    /* Clic en ranura 0 ya seleccionada -> vacia -> devuelve PG_GUARDAR directo (sin si/no, 0x46a430) */
+    int ran = -1;
+    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 100, 80, &ran) == PG_GUARDAR && ran == 0);
+    Bloque b = { 0 };
+    VER(partida_tomar(m, NULL, &b));
+    PartidaMeta meta = { .anio = 2026, .mes = 12, .dia = 24, .hora = 15, .min = 30, .seg = 5, .escena = 0 };
+    snprintf(meta.titulo, sizeof meta.titulo, "Capitulo prueba");
+    uint32_t *min_px = malloc(PARTIDA_MIN_W * PARTIDA_MIN_H * 4);
+    uint32_t *prev_px = malloc(PARTIDA_PREV_W * PARTIDA_PREV_H * 4);
+    VER(min_px && prev_px);
+    partida_miniatura_escalar(&pant.cuadro, min_px, PARTIDA_MIN_W, PARTIDA_MIN_H);
+    partida_miniatura_escalar(&pant.cuadro, prev_px, PARTIDA_PREV_W, PARTIDA_PREV_H);
+    meta.con_min = true; meta.min_px = min_px;
+    meta.con_prev = true; meta.prev_px = prev_px;
+    VER(partida_agregar_meta(&b, &meta));
+    VER(bloque_escribir(&b, r0));
+    bloque_soltar(&b);
+    free(min_px); free(prev_px);
+
+    pant_guardar_refrescar(&pg, &ui, 0, true);
+    VER(pg.vis[0].estado == PARTIDA_OK && pg.vis[0].meta.anio == 2026 && pg.vis[0].meta.con_min);
+    VER(pg.prev_ok && pg.prev_ranura == 0 && (pg.prev_px[0] & 0xffffffu) == 0x204080u);
+    pant_guardar_dibujar(&pg, &ui, &s2);
+    VER(memcmp(s1.px, s2.px, (size_t)PANT_W * PANT_H * 4) != 0);
+
+    /* 2) Intentar sobrescribir ranura 0 ocupada -> abre cartel de si/no; primero cancelar, luego confirmar */
+    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 100, 80, &ran) == PG_SIGUE && pg.sino.activo);
+    int no_x = pg.sino.btn[1].x + pg.sino.btn[1].w / 2, no_y = pg.sino.btn[1].y + pg.sino.btn[1].h / 2;
+    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, no_x, no_y, &ran) == PG_SIGUE && !pg.sino.activo);
+    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 640, 545, &ran) == PG_SIGUE && pg.sino.activo);
+    int si_x = pg.sino.btn[0].x + pg.sino.btn[0].w / 2, si_y = pg.sino.btn[0].y + pg.sino.btn[0].h / 2;
+    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, si_x, si_y, &ran) == PG_GUARDAR && ran == 0);
+
+    /* 3) Cambiar a pagina 1 haciendo clic en pestana 1 (x=501, y=490) y volver con rueda */
+    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 501, 490, &ran) == PG_SIGUE && pg.pagina == 1);
+    VER(pant_guardar_paso(&pg, &ui, 0, 0, 1, -1, -1, &ran) == PG_SIGUE && pg.pagina == 0);
+
+    /* 4) Crear un archivo danado en ranura 1: debe mostrarse como danado y no romper nada */
+    FILE *fc = fopen(r1, "wb");
+    VER(fc != NULL);
+    fwrite("basura_rota_1234", 1, 16, fc);
+    fclose(fc);
+    pant_guardar_refrescar(&pg, &ui, 1, false);
+    VER(pg.vis[1].estado == PARTIDA_DANADA);
+    pant_guardar_dibujar(&pg, &ui, &s1);
+
+    /* 5) Abrir en modo Cargar: clic en ranura danada (fila 1, y=169) no permite cargar */
+    pant_guardar_abrir(&pg, &ui, dir, false, 0, 0);
+    VER(!pg.modo_guardar && pg.vis[0].estado == PARTIDA_OK && pg.vis[1].estado == PARTIDA_DANADA);
+    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 100, 169, &ran) == PG_SIGUE && pg.sel == 1);
+    VER(!pg.btn_accion.habilitado && pg.btn_borrar.habilitado);
+    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 100, 169, &ran) == PG_SIGUE && !pg.sino.activo);
+    /* Borrar ranura danada con btn Borrar (550, 545) + Si */
+    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 550, 545, &ran) == PG_SIGUE && pg.sino.activo);
+    si_x = pg.sino.btn[0].x + pg.sino.btn[0].w / 2; si_y = pg.sino.btn[0].y + pg.sino.btn[0].h / 2;
+    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, si_x, si_y, &ran) == PG_BORRAR && ran == 1);
+    remove(r1);
+    pant_guardar_refrescar(&pg, &ui, 1, false);
+    VER(pg.vis[1].estado == PARTIDA_VACIA);
+
+    /* 6) Cargar ranura 0 -> pide confirmacion, al confirmar devuelve PG_CARGAR y restaura vars_local[0]=42 */
+    m->vars_local[0] = 999;
+    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 100, 80, &ran) == PG_SIGUE && pg.sel == 0);
+    VER(pg.btn_accion.habilitado);
+    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 100, 80, &ran) == PG_SIGUE && pg.sino.activo);
+    si_x = pg.sino.btn[0].x + pg.sino.btn[0].w / 2; si_y = pg.sino.btn[0].y + pg.sino.btn[0].h / 2;
+    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, si_x, si_y, &ran) == PG_CARGAR && ran == 0);
+    Bloque b2 = { 0 };
+    VER(bloque_leer(&b2, r0));
+    VER(partida_poner(m, NULL, &b2));
+    VER(m->vars_local[0] == 42);
+    bloque_soltar(&b2);
+
+    /* 7) Boton Volver (740, 545) cierra la pantalla */
+    VER(pant_guardar_paso(&pg, &ui, E_CLIC, E_CLIC, 0, 740, 545, &ran) == PG_CERRAR);
+
+    remove(r0); remove(r1); remove(r5);
+    sup_soltar(&s1); sup_soltar(&s2);
+    pant_guardar_cerrar(&pg);
+    ui_comun_cerrar(&ui);
+    soltar_motor_ui(m, &pant);
+}
+
 int main(int argc, char **argv) {
     const char *hd = (argc > 1 && argv[1][0]) ? argv[1] : NULL;
     const char *fuente = (argc > 2 && argv[2][0]) ? argv[2] : NULL;
@@ -489,7 +613,8 @@ int main(int argc, char **argv) {
     probar_hipervinculo(hd, fuente);
     probar_sino_y_pausa(hd, fuente);
     probar_barras(hd, fuente);
-    printf("prueba_ui OK (seleccion 0x62, hipervinculo 0x46->0x47, si/no, pausa y barras; hd=%s)\n",
+    probar_guardar(hd, fuente);
+    printf("prueba_ui OK (seleccion 0x62, hipervinculo 0x46->0x47, si/no, pausa, barras y guardar/cargar; hd=%s)\n",
            hd ? "real" : "memoria");
     return 0;
 }

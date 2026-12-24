@@ -35,6 +35,10 @@ static bool cargar_celdas_arc(const char *hd, const char *arc, const char *nom, 
     return ok;
 }
 
+bool ui_cargar_celdas(const char *hd, const char *arc, const char *nom, Superficie *dst, int n) {
+    return cargar_celdas_arc(hd, arc, nom, dst, n);
+}
+
 /* ---- UiComun ---- */
 
 bool ui_comun_abrir(UiComun *u, const char *hd, Fuente *fuente) {

@@ -130,3 +130,118 @@ bool bloque_leer(Bloque *b, const char *ruta) {
     fclose(f); if (!b->mal && sano(b)) return true;
     aviso("%s esta danado", ruta); return false;
 }
+
+/* ---------- metadatos y miniaturas de ranura (0x4603e0 / 0x46b4d0) ---------- */
+void partida_miniatura_escalar(const Superficie *src, uint32_t *dst, int dw, int dh) {
+    if (!dst || dw <= 0 || dh <= 0) return;
+    if (!src || !src->px || src->w <= 0 || src->h <= 0) { memset(dst, 0, (size_t)dw * (size_t)dh * 4); return; }
+    for (int y = 0; y < dh; y++) {
+        int sy0 = y * src->h / dh, sy1 = (y + 1) * src->h / dh;
+        if (sy1 <= sy0) sy1 = sy0 + 1;
+        if (sy1 > src->h) sy1 = src->h;
+        for (int x = 0; x < dw; x++) {
+            int sx0 = x * src->w / dw, sx1 = (x + 1) * src->w / dw;
+            if (sx1 <= sx0) sx1 = sx0 + 1;
+            if (sx1 > src->w) sx1 = src->w;
+            uint32_t sr = 0, sg = 0, sb = 0, cnt = 0;
+            for (int sy = sy0; sy < sy1; sy++) {
+                const uint32_t *row = src->px + (size_t)sy * (size_t)src->w;
+                for (int sx = sx0; sx < sx1; sx++) {
+                    uint32_t p = row[sx];
+                    sr += (p >> 16) & 0xffu; sg += (p >> 8) & 0xffu; sb += p & 0xffu; cnt++;
+                }
+            }
+            dst[(size_t)y * (size_t)dw + (size_t)x] = 0xff000000u | ((sr / cnt) << 16) | ((sg / cnt) << 8) | (sb / cnt);
+        }
+    }
+}
+
+static bool meter_img_rgb(Bloque *b, const char *marca, const uint32_t *px, int w, int h) {
+    size_t npix = (size_t)w * (size_t)h, raw_n = npix * 3;
+    uint8_t *raw = malloc(raw_n);
+    if (!raw) return false;
+    for (size_t i = 0; i < npix; i++) {
+        uint32_t p = px[i];
+        raw[i * 3] = (uint8_t)(p >> 16); raw[i * 3 + 1] = (uint8_t)(p >> 8); raw[i * 3 + 2] = (uint8_t)p;
+    }
+    uLongf comp_n = compressBound((uLong)raw_n);
+    uint8_t *comp = malloc(comp_n);
+    bool ok = comp && compress2(comp, &comp_n, raw, (uLong)raw_n, Z_DEFAULT_COMPRESSION) == Z_OK;
+    if (ok) bloque(b, marca, 0, comp, 1, (size_t)comp_n);
+    free(comp); free(raw);
+    return ok && !b->mal;
+}
+
+static bool leer_img_rgb(const uint8_t *comp, size_t comp_n, uint32_t *px, int w, int h) {
+    size_t npix = (size_t)w * (size_t)h, raw_n = npix * 3;
+    uint8_t *raw = malloc(raw_n);
+    if (!raw) return false;
+    uLongf dst_n = (uLongf)raw_n;
+    bool ok = uncompress(raw, &dst_n, comp, (uLong)comp_n) == Z_OK && dst_n == raw_n;
+    if (ok) {
+        for (size_t i = 0; i < npix; i++)
+            px[i] = 0xff000000u | ((uint32_t)raw[i * 3] << 16) | ((uint32_t)raw[i * 3 + 1] << 8) | raw[i * 3 + 2];
+    }
+    free(raw);
+    return ok;
+}
+
+bool partida_agregar_meta(Bloque *b, const PartidaMeta *meta) {
+    if (!b || !meta || !sano(b)) return false;
+    b->n -= 4; /* quita CRC anterior para sumar bloques de metadatos */
+    uint8_t fec[8] = {
+        (uint8_t)(meta->anio & 0xffu), (uint8_t)(meta->anio >> 8),
+        meta->mes, meta->dia, meta->hora, meta->min, meta->seg, 0
+    };
+    bloque(b, "mFEC", 0, fec, 1, sizeof fec);
+    bloque(b, "mTIT", 0, meta->titulo, 1, sizeof meta->titulo);
+    if (meta->con_min && meta->min_px) meter_img_rgb(b, "mMIN", meta->min_px, PARTIDA_MIN_W, PARTIDA_MIN_H);
+    if (meta->con_prev && meta->prev_px) meter_img_rgb(b, "mPRV", meta->prev_px, PARTIDA_PREV_W, PARTIDA_PREV_H);
+    return cerrar(b);
+}
+
+int partida_inspeccionar(const char *ruta, PartidaMeta *meta) {
+    FILE *f = fopen(ruta, "rb");
+    if (!f) return PARTIDA_VACIA;
+    Bloque b = { 0 };
+    uint8_t t[65536]; size_t r;
+    while ((r = fread(t, 1, sizeof t, f)) > 0 && b.n < (size_t)64 << 20) meter(&b, t, r);
+    fclose(f);
+    if (b.mal || !sano(&b)) { bloque_soltar(&b); return PARTIDA_DANADA; }
+    uint32_t c[4]; const uint8_t *p; size_t o = 0;
+    int32_t prof = -1, esc = -1;
+    uint32_t vistos_esc = 0;
+    uint8_t fec[8] = { 0 };
+    char tit[129] = { 0 }, cno[129] = { 0 }, etit[129] = { 0 };
+    const uint8_t *min_p = NULL, *prv_p = NULL;
+    size_t min_n = 0, prv_n = 0;
+    while (siguiente(&b, &o, c, &p)) {
+        size_t tot = (size_t)c[2] * c[3];
+        if (es(c, "mCAP", 4) && c[3] == 4) { int32_t cap[4]; memcpy(cap, p, 16); prof = cap[3]; }
+        else if (es(c, "eESC", 4) && c[3] == 1) {
+            vistos_esc++;
+            if (prof < 0 || (int32_t)c[1] == prof) memcpy(&esc, p, 4);
+        }
+        else if (es(c, "mCNO", 1) && tot <= sizeof cno) memcpy(cno, p, tot);
+        else if (es(c, "eTIT", 1) && tot <= sizeof etit) memcpy(etit, p, tot);
+        else if (es(c, "mFEC", 1) && tot == 8) memcpy(fec, p, 8);
+        else if (es(c, "mTIT", 1) && tot <= sizeof tit) memcpy(tit, p, tot);
+        else if (es(c, "mMIN", 1) && tot > 0) { min_p = p; min_n = tot; }
+        else if (es(c, "mPRV", 1) && tot > 0) { prv_p = p; prv_n = tot; }
+    }
+    if (prof < 0 || prof > MAX_SUBESCENAS || vistos_esc != (uint32_t)prof + 1u || esc < 0) {
+        bloque_soltar(&b); return PARTIDA_DANADA;
+    }
+    if (meta) {
+        meta->anio = (uint16_t)(fec[0] | ((uint16_t)fec[1] << 8));
+        meta->mes = fec[2]; meta->dia = fec[3]; meta->hora = fec[4]; meta->min = fec[5]; meta->seg = fec[6];
+        meta->escena = esc;
+        tit[sizeof tit - 1] = cno[sizeof cno - 1] = etit[sizeof etit - 1] = 0;
+        const char *elegido = tit[0] ? tit : cno[0] ? cno : etit;
+        snprintf(meta->titulo, sizeof meta->titulo, "%s", elegido);
+        meta->con_min = min_p && meta->min_px && leer_img_rgb(min_p, min_n, meta->min_px, PARTIDA_MIN_W, PARTIDA_MIN_H);
+        meta->con_prev = prv_p && meta->prev_px && leer_img_rgb(prv_p, prv_n, meta->prev_px, PARTIDA_PREV_W, PARTIDA_PREV_H);
+    }
+    bloque_soltar(&b);
+    return PARTIDA_OK;
+}
