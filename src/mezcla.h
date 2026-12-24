@@ -26,5 +26,7 @@ bool mezcla_sistema(Mezcla *z, int id);                          /* 0x480a60: id
 void mezcla_paso(Mezcla *z, uint32_t dt);                        /* una vez por cuadro: fundidos (0x480f50) y voces terminadas */
 void mezcla_sacar(Mezcla *z, float *lr, size_t cuadros);         /* estereo intercalado a MEZCLA_HZ */
 size_t mezcla_bucles(Mezcla *z, Bucle *v, size_t tope);
+/* un sonido entero, sin volumen ni fundidos, para grabarlo; *pcm se libera con free. No toca lo que suena: se puede llamar desde otro hilo */
+bool mezcla_extraer(const Mezcla *z, int canal, uint32_t n, int16_t **pcm, size_t *cuadros, int *canales, int *hz);
 float mezcla_ganancia(int32_t volumen, int32_t nivel);           /* 0x47e300 */
 #endif
