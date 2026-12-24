@@ -16,7 +16,8 @@ int cuadro(Programa *p, uint32_t dt) {
         video_cerrar(&p->vid); p->en_video = false; m->flanco = p->flanco = 0;
     }
     if (p->p_creditos.activo) {
-        uint32_t cms = 0;
+        uint32_t cms = 0; PantCreditos *cr = &p->p_creditos;
+        if (!cr->fase && cr->bgm_id) mezcla_sonar(&p->z, CANAL_BGM, cr->bgm_id, 0, false);      /* 0x4546e0: en el primer cuadro, sin repetir */
         if (!pant_creditos_paso(&p->p_creditos, dt, p->input, p->flanco, p->rueda, p->m.cfg.rueda_avanza, &cms)) {
             mezcla_callar(&p->z, CANAL_BGM, 0, 0);
         } else {

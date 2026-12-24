@@ -32,9 +32,8 @@ bool s_listo(void *u) {
 /* ---------- pantallas externas ---------- */
 void s_creditos(void *u, int32_t t) {                     /* op 0x91 -> 0x454a60 */
     Programa *p = u;
-    if (p->prueba) return;
-    if (pant_creditos_abrir(&p->p_creditos, p->hd, &p->exe, t) && p->p_creditos.bgm_id)
-        mezcla_sonar(&p->z, CANAL_BGM, p->p_creditos.bgm_id, 0, false);
+    if (p->prueba && !p->sin_repetir) return;           /* la prueba al azar no los espera; --entrada si */
+    pant_creditos_abrir(&p->p_creditos, p->hd, &p->exe, t);
 }
 void s_extra(void *u, uint8_t modo) {                     /* op 0x94 -> 0x46f150 -> 0x4524c0 */
     Programa *p = u;
