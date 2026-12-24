@@ -7,6 +7,7 @@
 #include "../src/mezcla.h"
 #include "../src/ops.h"
 #include "../src/pant_guardar.h"
+#include "../src/pant_opciones.h"
 #include "../src/pant_ui.h"
 #include "../src/pantalla.h"
 #include "../src/partida.h"
@@ -29,7 +30,8 @@ typedef struct {
     uint32_t auto_falta, texto_bytes; bool auto_armado;
     long elegidas;
     Bloque foto, paso; int foto_esc; uint32_t foto_pc, foto_suma; bool con_suma;           /* la ultima pagina que empezo */
-    UiComun ui; UiPausa pausa; PantGuardar p_guardar;
+    UiComun ui; UiPausa pausa; PantGuardar p_guardar; PantOpciones p_opciones;
+    OpcionesJuego opc;
     int ultima_ranura, ultima_guardada;
     char cartel[64]; uint32_t cartel_ms;
     bool prueba; long textos, voces_mal;
@@ -53,7 +55,7 @@ static void s_completar(void *u) { Programa *p = u; ventana_cb_texto_completar(&
 static bool s_listo(void *u) {
     Programa *p = u; if (!ventana_cb_texto_listo(&p->pant.ven)) return false;
     if (!p->m.autom || p->m.skip) { p->texto_bytes = 0; return true; }
-    if (!p->auto_armado) { p->auto_armado = true; p->auto_falta = AUTO_BASE + p->texto_bytes / 2 * AUTO_LETRA; }
+    if (!p->auto_armado) { p->auto_armado = true; p->auto_falta = p->opc.auto_base + p->texto_bytes / 2 * p->opc.auto_letra; }
     if (p->auto_falta || mezcla_suena(&p->z, CANAL_VOZ)) { p->auto_falta -= p->m.dt < p->auto_falta ? p->m.dt : p->auto_falta; return false; }
     p->auto_armado = false; p->texto_bytes = 0; return true;
 }
@@ -85,9 +87,16 @@ static void cartel(Programa *p, const char *s) { snprintf(p->cartel, sizeof p->c
 
 /* ---------- partidas ---------- */
 static void ruta_de(const Programa *p, char r[600], const char *nombre) { snprintf(r, 600, "%.499s%.90s", p->datos, nombre); }
+static bool guardar_sistema(Programa *p) {
+    char r[600];
+    if (!sistema_tomar(&p->m, &p->z, &p->paso)) return false;
+    if (!sistema_agregar_opciones(&p->paso, &p->opc)) return false;
+    ruta_de(p, r, "sistema.xrt");
+    return bloque_escribir(&p->paso, r);
+}
 static bool guardar(Programa *p, const char *nombre) {
     char r[600]; ruta_de(p, r, nombre); bool ok = p->foto.n && bloque_escribir(&p->foto, r);
-    if (sistema_tomar(&p->m, &p->z, &p->paso)) { ruta_de(p, r, "sistema.xrt"); ok &= bloque_escribir(&p->paso, r); }
+    ok &= guardar_sistema(p);
     return ok;
 }
 static bool poner(Programa *p, const Bloque *b) {
@@ -140,10 +149,7 @@ static bool guardar_ranura(Programa *p, int ranura) {
     bloque_soltar(&b);
     if (ok) {
         p->ultima_ranura = p->ultima_guardada = ranura;
-        if (sistema_tomar(&p->m, &p->z, &p->paso)) {
-            ruta_de(p, r, "sistema.xrt");
-            bloque_escribir(&p->paso, r);
-        }
+        guardar_sistema(p);
     }
     return ok;
 }
@@ -158,9 +164,18 @@ static void abrir_guardar(Programa *p, bool modo_guardar) {
     if (p->m.modo_juego == 1) return; /* 0x4088e0 / 0x408950 */
     ui_pausa_entrar(&p->pausa, modo_guardar ? PANT_GUARDAR : PANT_CARGAR, &p->pant.ven, &p->pant.cuadro, false);
     pant_guardar_abrir(&p->p_guardar, &p->ui, p->datos, modo_guardar, p->ultima_ranura, p->ultima_guardada);
+    p->p_guardar.confirmar_sobrescribir = p->opc.confirmar_sobrescribir != 0;
+    p->p_guardar.confirmar_cargar = p->opc.confirmar_cargar != 0;
+    p->p_guardar.confirmar_borrar = p->opc.confirmar_borrar != 0;
+    p->p_guardar.mostrar_prev = p->opc.mostrar_prev != 0;
+}
+static void abrir_opciones(Programa *p) {
+    ui_pausa_entrar(&p->pausa, PANT_OPCIONES, &p->pant.ven, &p->pant.cuadro, true);
+    pant_opciones_abrir(&p->p_opciones, &p->opc);
 }
 static void cerrar_modales(Programa *p) {
     pant_guardar_cerrar(&p->p_guardar);
+    pant_opciones_cerrar(&p->p_opciones);
     ui_pausa_salir(&p->pausa, &p->pant.ven);
 }
 static bool cargar(Programa *p, const char *nombre) { char r[600]; ruta_de(p, r, nombre); return bloque_leer(&p->paso, r) && poner(p, &p->paso); }
@@ -241,6 +256,8 @@ static void componer_modal(Programa *p) {
     if (p->pausa.pantalla == PANT_MENU) ui_menu_dibujar(&p->pausa.menu, &p->ui, &p->pant.cuadro);
     if (p->pausa.pantalla == PANT_GUARDAR || p->pausa.pantalla == PANT_CARGAR)
         pant_guardar_dibujar(&p->p_guardar, &p->ui, &p->pant.cuadro);
+    if (p->pausa.pantalla == PANT_OPCIONES)
+        pant_opciones_dibujar(&p->p_opciones, &p->ui, &p->pant.cuadro);
     if (p->pausa.sino.activo) ui_sino_dibujar(&p->pausa.sino, &p->ui, &p->pant.cuadro);
 }
 
@@ -277,6 +294,26 @@ static int cuadro(Programa *p, uint32_t dt) {
             m->dt = 0; pantalla_componer(&p->pant, m);
             return R_CUADRO;
         }
+        if (p->pausa.pantalla == PANT_OPCIONES) {
+            int acc = pant_opciones_paso(&p->p_opciones, p->input, p->flanco, (int)p->mx, (int)p->my);
+            if (acc == PO_CAMBIO) {
+                p->opc = p->p_opciones.actual;
+                opciones_aplicar(&p->opc, &p->m, &p->pant.ven, &p->z);
+            } else if (acc == PO_ACEPTAR) {
+                p->opc = p->p_opciones.actual;
+                opciones_aplicar(&p->opc, &p->m, &p->pant.ven, &p->z);
+                if (!p->prueba) guardar_sistema(p);
+                cerrar_modales(p);
+            } else if (acc == PO_CANCELAR) {
+                p->opc = p->p_opciones.actual;
+                opciones_aplicar(&p->opc, &p->m, &p->pant.ven, &p->z);
+                cerrar_modales(p);
+            }
+            mezcla_paso(&p->z, dt);
+            if (p->pausa.pausado) componer_modal(p);
+            else { m->dt = 0; pantalla_componer(&p->pant, m); }
+            return R_CUADRO;
+        }
         if (p->pausa.pantalla == PANT_GUARDAR || p->pausa.pantalla == PANT_CARGAR) {
             int ranura = -1;
             int acc = pant_guardar_paso(&p->p_guardar, &p->ui, p->input, p->flanco, p->rueda,
@@ -311,6 +348,10 @@ static int cuadro(Programa *p, uint32_t dt) {
                 ui_pausa_salir(&p->pausa, &p->pant.ven);
                 m->dt = 0; pantalla_componer(&p->pant, m);
                 abrir_guardar(p, false);
+            } else if (acc == MENU_OPCIONES) {
+                ui_pausa_salir(&p->pausa, &p->pant.ven);
+                m->dt = 0; pantalla_componer(&p->pant, m);
+                abrir_opciones(p);
             } else if (acc == MENU_OCULTAR) {
                 ui_pausa_salir(&p->pausa, &p->pant.ven);
                 ui_pausa_entrar(&p->pausa, PANT_OCULTAR, &p->pant.ven, &p->pant.cuadro, false);
@@ -430,7 +471,7 @@ static int probar(Programa *p, long n, uint32_t semilla) {
         if (i % 75 == 40 && !p->en_video && !p->pausa.pausado && !m->trans && !m->golpe && !m->sacudida && !m->destello && !v->sel.activa) {
             Espejo e0, e1; espejar(p, &e0);
             uint32_t h0 = suma(&p->pant.cuadro);
-            uint32_t modo = dado(&semilla, 5);
+            uint32_t modo = dado(&semilla, 6);
             pausas++;
             if (modo == 0) {
                 ui_pausa_entrar(&p->pausa, PANT_OCULTAR, v, &p->pant.cuadro, false);
@@ -449,8 +490,12 @@ static int probar(Programa *p, long n, uint32_t semilla) {
                 p->mx = (float)(p->pausa.sino.btn[1].x + p->pausa.sino.btn[1].w / 2);
                 p->my = (float)(p->pausa.sino.btn[1].y + p->pausa.sino.btn[1].h / 2);
                 p->flanco = p->input = E_CLIC; cuadro(p, MS_CUADRO);
-            } else {
+            } else if (modo == 3 || modo == 4) {
                 abrir_guardar(p, modo == 3);
+                p->flanco = p->input = 0; cuadro(p, MS_CUADRO);
+                p->flanco = p->input = E_ESC; cuadro(p, MS_CUADRO);
+            } else {
+                abrir_opciones(p);
                 p->flanco = p->input = 0; cuadro(p, MS_CUADRO);
                 p->flanco = p->input = E_ESC; cuadro(p, MS_CUADRO);
             }
@@ -507,8 +552,15 @@ int main(int argc, char **argv) {
     if (!pantalla_abrir(&p->pant, p->hd, &p->m.azar) || !motor_empezar(&p->m, escena)) return fallo("No se pudo empezar.", "");
     ventana_motor(&p->pant.ven, &p->m); if (!poner_fuente(p, fuente)) cartel(p, "Falta la fuente: --fuente msgothic.ttc");
     ui_comun_abrir(&p->ui, p->hd, p->pant.ven.fuente); ui_pausa_iniciar(&p->pausa);
+    opciones_defecto(&p->opc);
     p->ultima_guardada = -1;
-    p->foto_esc = -1; char r[600]; ruta_de(p, r, "sistema.xrt"); if (bloque_leer(&p->paso, r)) sistema_poner(&p->m, &p->z, &p->paso);
+    p->foto_esc = -1; char r[600]; ruta_de(p, r, "sistema.xrt");
+    if (bloque_leer(&p->paso, r)) {
+        sistema_poner(&p->m, &p->z, &p->paso);
+        for (int i = 0; i < N_CANALES; i++) p->opc.vol[i] = p->z.volumen[i];
+        sistema_leer_opciones(&p->paso, &p->opc);
+    }
+    opciones_aplicar(&p->opc, &p->m, &p->pant.ven, &p->z);
     if (seguir && !cargar(p, "al_salir.xrt")) cartel(p, "No hay partida para seguir");
     if (!prueba) {
         SDL_AudioSpec e = { SDL_AUDIO_F32, 2, MEZCLA_HZ }; p->z.traba = trabar; p->z.u = p;
@@ -530,7 +582,7 @@ int main(int argc, char **argv) {
         guardar(p, "al_salir.xrt");
     }
     if (p->audio) SDL_DestroyAudioStream(p->audio);
-    p->z.traba = NULL; pant_guardar_cerrar(&p->p_guardar); ui_pausa_cerrar(&p->pausa); ui_comun_cerrar(&p->ui); video_cerrar(&p->vid); mezcla_cerrar(&p->z); pantalla_cerrar(&p->pant); motor_cerrar(&p->m); bloque_soltar(&p->foto); bloque_soltar(&p->paso);
+    p->z.traba = NULL; pant_opciones_cerrar(&p->p_opciones); pant_guardar_cerrar(&p->p_guardar); ui_pausa_cerrar(&p->pausa); ui_comun_cerrar(&p->ui); video_cerrar(&p->vid); mezcla_cerrar(&p->z); pantalla_cerrar(&p->pant); motor_cerrar(&p->m); bloque_soltar(&p->foto); bloque_soltar(&p->paso);
     if (p->tex_vid) SDL_DestroyTexture(p->tex_vid);
     SDL_DestroyTexture(p->tex); SDL_DestroyRenderer(p->ren); SDL_DestroyWindow(p->ven); SDL_Quit(); return res;
 }

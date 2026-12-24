@@ -34,4 +34,33 @@ typedef struct {
 void partida_miniatura_escalar(const Superficie *src, uint32_t *dst, int dw, int dh);
 bool partida_agregar_meta(Bloque *b, const PartidaMeta *meta);
 int partida_inspeccionar(const char *ruta, PartidaMeta *meta);   /* devuelve PARTIDA_VACIA, PARTIDA_OK o PARTIDA_DANADA */
+
+/* Opciones del usuario (0x46d000 / 0x46c200 / 0x4822d0), guardadas como bloque "sOPT" en sistema.xrt */
+typedef struct {
+    int32_t vol[N_CANALES];              /* 0..255 (0x51ed24..30: def 153, 153, 255, 153) */
+    uint8_t mudo[N_CANALES];             /* 0/1 (0x51ed20 bits 0..3: def 0) */
+    uint8_t bg_alfa;                     /* 0..255 (0x51ed12: def 128) */
+    uint32_t vel_texto;                  /* 0..100 ms/letra (0x51ed38: def 20) */
+    uint32_t auto_base;                  /* 0..5000 ms (0x51ed3c: def 2500) */
+    uint32_t auto_letra;                 /* 0..500 ms (0x51ed68: def 50) */
+    uint8_t sombra;                      /* 0/1 (0x51ed41: def 1) */
+    uint8_t suavizado;                   /* 0/1 (0x51ed40 != 0 -> calidad 6: def 1) */
+    uint8_t skip_no_leido;               /* 0/1 (0x51ed63: def 0) */
+    uint8_t sel_corta_skip;              /* 0/1 (0x51ed42: def 1) */
+    uint8_t sel_corta_auto;              /* 0/1 (0x51ed43: def 1) */
+    uint8_t input_corta_skip;            /* 0/1 (0x51ed44: def 1) */
+    uint8_t input_corta_auto;            /* 0/1 (0x51ed45: def 1) */
+    uint8_t rueda_avanza;                /* 0/1 (0x51ed5a: def 1) */
+    uint8_t voz_sigue;                   /* 0/1 (0x51ed5d: def 1) */
+    uint8_t efectos;                     /* 0/1 (0x51ed14: def 1) */
+    uint8_t confirmar_sobrescribir;      /* 0/1 (0x51ed1c bit 1: def 1) */
+    uint8_t confirmar_cargar;            /* 0/1 (0x51ed1c bit 2: def 1) */
+    uint8_t confirmar_borrar;            /* 0/1 (0x51ed1c bit 6: def 1) */
+    uint8_t mostrar_prev;                /* 0/1 (0x51ed5f: def 1) */
+    uint8_t barras_fijas;                /* 0/1 (0x51ed61 == 0: def 1) */
+} OpcionesJuego;
+
+void opciones_defecto(OpcionesJuego *o);
+bool sistema_agregar_opciones(Bloque *b, const OpcionesJuego *o);
+bool sistema_leer_opciones(const Bloque *b, OpcionesJuego *o);
 #endif

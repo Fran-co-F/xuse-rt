@@ -1,6 +1,7 @@
 /* prueba_ui.c - pruebas de Fase 3: seleccion 0x62 (Dest2: dibujo, teclado, raton) y clic en hipervinculos 0x46 -> subescena -> 0x47. */
 #include "../src/ops.h"
 #include "../src/pant_guardar.h"
+#include "../src/pant_opciones.h"
 #include "../src/pant_ui.h"
 #include "../src/pantalla.h"
 #include "../src/partida.h"
@@ -605,6 +606,79 @@ static void probar_guardar(const char *hd, const char *fuente) {
     soltar_motor_ui(m, &pant);
 }
 
+/* ---- Fase 4: pantalla de opciones, efecto inmediato, cancelar, por defecto y sistema.xrt ---- */
+static void probar_opciones(const char *hd, const char *fuente) {
+    Instr ins[2] = { { 0x05, 0, 10, 1 }, { 0x9f, 0, 0, 2 } };
+    Pantalla pant = { 0 };
+    Motor *m = armar_motor_ui(&pant, hd, fuente, ins, 2, NULL, 0, NULL, 0, NULL, 0);
+    Mezcla z = { 0 };
+    OpcionesJuego opc = { 0 };
+    opciones_defecto(&opc);
+    opciones_aplicar(&opc, m, &pant.ven, &z);
+    VER(z.volumen[0] == 0x99 && z.volumen[2] == 0xff && !z.mudo[0]);
+    VER(pant.ven.bg_alfa == 0x80 && pant.ven.vel_ms == 20 && pant.ven.sombra);
+
+    UiComun ui = { 0 };
+    VER(ui_comun_abrir(&ui, hd, pant.ven.fuente));
+    Superficie s1 = { 0 }, s2 = { 0 };
+    VER(sup_crear(&s1, PANT_W, PANT_H, false) && sup_crear(&s2, PANT_W, PANT_H, false));
+
+    PantOpciones po = { 0 };
+    pant_opciones_abrir(&po, &opc);
+    pant_opciones_dibujar(&po, &ui, &s1);
+
+    /* 1) Pestana Sonido: clic al 50% en deslizador BGM (x=256+120=376, y=152) y clic en Silenciar SE (x=590, y=210) */
+    VER(pant_opciones_paso(&po, E_CLIC, E_CLIC, 376, 152) == PO_CAMBIO);
+    VER(po.actual.vol[0] >= 125 && po.actual.vol[0] <= 130);
+    opciones_aplicar(&po.actual, m, &pant.ven, &z);
+    VER(z.volumen[0] == po.actual.vol[0]);
+    VER(pant_opciones_paso(&po, E_CLIC, E_CLIC, 590, 210) == PO_CAMBIO && po.actual.mudo[1] == 1);
+    opciones_aplicar(&po.actual, m, &pant.ven, &z);
+    VER(z.mudo[1]);
+    pant_opciones_dibujar(&po, &ui, &s2);
+    VER(memcmp(s1.px, s2.px, (size_t)PANT_W * PANT_H * 4) != 0);
+
+    /* 2) Cancelar (x=460, y=510) restaura los valores previos */
+    VER(pant_opciones_paso(&po, E_CLIC, E_CLIC, 460, 510) == PO_CANCELAR);
+    VER(po.actual.vol[0] == 0x99 && po.actual.mudo[1] == 0);
+    opciones_aplicar(&po.actual, m, &pant.ven, &z);
+    VER(z.volumen[0] == 0x99 && !z.mudo[1]);
+
+    /* 3) Reabrir, cambiar a pestana Texto (x=320, y=75), cambiar velocidad y sombra; luego pestana Juego (x=480, y=75), activar skip_no_leido */
+    pant_opciones_abrir(&po, &opc);
+    VER(pant_opciones_paso(&po, E_CLIC, E_CLIC, 320, 75) == PO_SIGUE && po.pestana == 1);
+    VER(pant_opciones_paso(&po, E_CLIC, E_CLIC, 256, 210) == PO_CAMBIO && po.actual.vel_texto == 0);
+    VER(pant_opciones_paso(&po, E_CLIC, E_CLIC, 120, 396) == PO_CAMBIO && po.actual.sombra == 0);
+    VER(pant_opciones_paso(&po, E_CLIC, E_CLIC, 480, 75) == PO_SIGUE && po.pestana == 2);
+    VER(pant_opciones_paso(&po, E_CLIC, E_CLIC, 120, 146) == PO_CAMBIO && po.actual.skip_no_leido == 1);
+    VER(pant_opciones_paso(&po, E_CLIC, E_CLIC, 620, 510) == PO_ACEPTAR);
+    opc = po.actual;
+    opciones_aplicar(&opc, m, &pant.ven, &z);
+    VER(pant.ven.vel_ms == 0 && !pant.ven.sombra && m->cfg.skip_no_leido);
+
+    /* 4) Guardar y releer en sistema.xrt */
+    Bloque b = { 0 }, b2 = { 0 };
+    VER(sistema_tomar(m, &z, &b) && sistema_agregar_opciones(&b, &opc));
+    const char *rsis = "build/prueba_sistema_opc.xrt";
+    VER(bloque_escribir(&b, rsis));
+    OpcionesJuego opc2 = { 0 };
+    opciones_defecto(&opc2);
+    VER(bloque_leer(&b2, rsis) && sistema_leer_opciones(&b2, &opc2));
+    VER(opc2.vel_texto == 0 && opc2.sombra == 0 && opc2.skip_no_leido == 1);
+    remove(rsis);
+    bloque_soltar(&b); bloque_soltar(&b2);
+
+    /* 5) Boton Por defecto (x=150, y=510) restaura todo a 0x46d000 */
+    pant_opciones_abrir(&po, &opc2);
+    VER(pant_opciones_paso(&po, E_CLIC, E_CLIC, 150, 510) == PO_CAMBIO);
+    VER(po.actual.vel_texto == 20 && po.actual.sombra == 1 && po.actual.skip_no_leido == 0);
+
+    sup_soltar(&s1); sup_soltar(&s2);
+    pant_opciones_cerrar(&po);
+    ui_comun_cerrar(&ui);
+    soltar_motor_ui(m, &pant);
+}
+
 int main(int argc, char **argv) {
     const char *hd = (argc > 1 && argv[1][0]) ? argv[1] : NULL;
     const char *fuente = (argc > 2 && argv[2][0]) ? argv[2] : NULL;
@@ -614,7 +688,8 @@ int main(int argc, char **argv) {
     probar_sino_y_pausa(hd, fuente);
     probar_barras(hd, fuente);
     probar_guardar(hd, fuente);
-    printf("prueba_ui OK (seleccion 0x62, hipervinculo 0x46->0x47, si/no, pausa, barras y guardar/cargar; hd=%s)\n",
+    probar_opciones(hd, fuente);
+    printf("prueba_ui OK (seleccion 0x62, hipervinculo 0x46->0x47, si/no, pausa, barras, guardar/cargar y opciones; hd=%s)\n",
            hd ? "real" : "memoria");
     return 0;
 }

@@ -245,3 +245,83 @@ int partida_inspeccionar(const char *ruta, PartidaMeta *meta) {
     bloque_soltar(&b);
     return PARTIDA_OK;
 }
+
+/* ---------- opciones de usuario (0x46d000 / 0x46c200 / 0x46c7e0) ---------- */
+void opciones_defecto(OpcionesJuego *o) {
+    if (!o) return;
+    memset(o, 0, sizeof *o);
+    o->vol[0] = 0x99; o->vol[1] = 0x99; o->vol[2] = 0xff; o->vol[3] = 0x99; /* 0x46d000 */
+    o->bg_alfa = 0x80;
+    o->vel_texto = 20;
+    o->auto_base = 2500;
+    o->auto_letra = 50;
+    o->sombra = 1;
+    o->suavizado = 1;
+    o->skip_no_leido = 0;
+    o->sel_corta_skip = 1;
+    o->sel_corta_auto = 1;
+    o->input_corta_skip = 1;
+    o->input_corta_auto = 1;
+    o->rueda_avanza = 1;
+    o->voz_sigue = 1;
+    o->efectos = 1;
+    o->confirmar_sobrescribir = 1;
+    o->confirmar_cargar = 1;
+    o->confirmar_borrar = 1;
+    o->mostrar_prev = 1;
+    o->barras_fijas = 1;
+}
+
+static int32_t acotar_i32(int32_t v, int32_t lo, int32_t hi) { return v < lo ? lo : v > hi ? hi : v; }
+
+bool sistema_agregar_opciones(Bloque *b, const OpcionesJuego *o) {
+    if (!b || !o || !sano(b)) return false;
+    b->n -= 4; /* quita CRC anterior para sumar bloque sOPT */
+    int32_t d[25] = {
+        o->vol[0], o->vol[1], o->vol[2], o->vol[3],
+        o->mudo[0], o->mudo[1], o->mudo[2], o->mudo[3],
+        o->bg_alfa, (int32_t)o->vel_texto, (int32_t)o->auto_base, (int32_t)o->auto_letra,
+        o->sombra, o->suavizado, o->skip_no_leido,
+        o->sel_corta_skip, o->sel_corta_auto, o->input_corta_skip, o->input_corta_auto,
+        o->rueda_avanza, o->voz_sigue, o->efectos,
+        o->confirmar_sobrescribir, o->confirmar_cargar,
+        (o->confirmar_borrar ? 1 : 0) | (o->mostrar_prev ? 2 : 0) | (o->barras_fijas ? 4 : 0),
+    };
+    bloque(b, "sOPT", 0, d, 4, 25);
+    return cerrar(b);
+}
+
+bool sistema_leer_opciones(const Bloque *b, OpcionesJuego *o) {
+    if (!b || !o || !sano(b)) return false;
+    uint32_t c[4]; const uint8_t *p; size_t off = 0;
+    while (siguiente(b, &off, c, &p)) {
+        if (!es(c, "sOPT", 4) || c[3] < 25) continue;
+        int32_t d[25];
+        memcpy(d, p, sizeof d);
+        for (int i = 0; i < N_CANALES; i++) {
+            o->vol[i] = acotar_i32(d[i], 0, 255);
+            o->mudo[i] = d[4 + i] ? 1 : 0;
+        }
+        o->bg_alfa = (uint8_t)acotar_i32(d[8], 0, 255);
+        o->vel_texto = (uint32_t)acotar_i32(d[9], 0, 100);
+        o->auto_base = (uint32_t)acotar_i32(d[10], 0, 5000);
+        o->auto_letra = (uint32_t)acotar_i32(d[11], 0, 500);
+        o->sombra = d[12] ? 1 : 0;
+        o->suavizado = d[13] ? 1 : 0;
+        o->skip_no_leido = d[14] ? 1 : 0;
+        o->sel_corta_skip = d[15] ? 1 : 0;
+        o->sel_corta_auto = d[16] ? 1 : 0;
+        o->input_corta_skip = d[17] ? 1 : 0;
+        o->input_corta_auto = d[18] ? 1 : 0;
+        o->rueda_avanza = d[19] ? 1 : 0;
+        o->voz_sigue = d[20] ? 1 : 0;
+        o->efectos = d[21] ? 1 : 0;
+        o->confirmar_sobrescribir = d[22] ? 1 : 0;
+        o->confirmar_cargar = d[23] ? 1 : 0;
+        o->confirmar_borrar = (d[24] & 1) ? 1 : 0;
+        o->mostrar_prev = (d[24] & 2) ? 1 : 0;
+        o->barras_fijas = (d[24] & 4) ? 1 : 0;
+        return true;
+    }
+    return false;
+}
