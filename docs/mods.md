@@ -42,7 +42,7 @@ matter either: `bg/69.png` and `bg/00069` are the same.
 
 | In the mod | Replaces | Format |
 |---|---|---|
-| `0012.cd`, `0.cd` | a scene, or the label names | the game's (`traducir.py` makes them) |
+| `0012.cd`, `0.cd` | a scene, or the label names | the game's (`traducir.py` and `guion.py` make them) |
 | `bg/N`, `bu/N` | a background or a sprite | PNG |
 | `NAME/N`, such as `title/3` | cell N of `NAME.004`: the interface | PNG |
 | `bm/N`, `k/N`, `bv/N`, `cgv/N`, `wss/N` | music, sound effect, voice, gallery voice, system voice | Ogg Vorbis |
@@ -59,7 +59,8 @@ If a file is broken, cut short or in a format that does not work, there is a mes
 
 ## Translating the script
 
-`tools/traducir.py` turns the script into UTF-8 text files and builds the mod. It only needs Python 3.
+`tools/traducir.py` turns the script into UTF-8 text files and builds the mod. It only needs Python 3. It only changes texts: to add lines, choices or
+scenes, or change what happens, see [Editing the script](script.md).
 
 > The text files contain **the whole script**. Opening them spoils the game.
 
@@ -134,7 +135,7 @@ Text breaks between words; in Chinese and Japanese, between letters and followin
 ## Saves and read text
 
 Saves and read marks store the scene and the instruction number. `traducir.py` never adds, removes or moves instructions, so a save opens with the mod, without it or
-with another version of the translation. A `.cd` made with another tool that does move them leaves the saves of that scene in the wrong place.
+with another version of the translation. [`guion.py`](script.md#saves-and-read-text) can move them, and then the saves made further on in that scene open in the wrong place. It says from which line on.
 
 ## Problems
 
@@ -155,4 +156,4 @@ has the same problem. What is safe to share is what you made yourself.
 - **Files** (`src/mods.h`): `mods_ruta` says whether there is a replacement for a name, and `mods_malo` discards one that does not work.
 - **Drawing**: `cadena`, `letra`, `texto` and `lienzo` know nothing about the engine or the window, so they can be taken to another project. To add HarfBuzz, the
   place is `texto_armar`, where each letter gets its glyph and position.
-- **Tests**: `make probar_mods` (part of `make test` and `make asan`) and, with the game, `tools/probar_traduccion.py`.
+- **Tests**: `make probar_mods` (part of `make test` and `make asan`) and, with the game, `tools/probar_traduccion.py` and `tools/probar_guion.py`.

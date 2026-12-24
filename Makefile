@@ -211,6 +211,7 @@ probar_mods: prueba_mods
 	mkdir -p build/prueba_mods
 	./prueba_mods $(if $(JUEGO),"$(JUEGO)/HD") 2>build/prueba_mods/avisos.txt || { tail -20 build/prueba_mods/avisos.txt; exit 1; }
 	python3 -I tools/prueba_traducir.py $(if $(JUEGO),"$(JUEGO)")
+	python3 -I tools/prueba_guion_py.py $(if $(JUEGO),"$(JUEGO)")
 probar_mods_asan: build/asan/prueba_mods
 	mkdir -p build/prueba_mods
 	./build/asan/prueba_mods $(if $(JUEGO),"$(JUEGO)/HD") 2>build/prueba_mods/avisos.txt || { tail -20 build/prueba_mods/avisos.txt; exit 1; }

@@ -3,6 +3,8 @@
 The script instructions of **最果てのイマ COMPLETE** (`Farthest2015.exe`, 2015), as understood from the executable and checked
 against the running game. Addresses are those of the original handlers, so every statement here can be looked up.
 
+To edit the script without dealing with any of this, see [script.md](script.md).
+
 - [Script files](#script-files)
 - [How instructions run](#how-instructions-run)
 - [All opcodes](#all-opcodes)
@@ -23,15 +25,17 @@ Scripts are in `HD/CDFiles`. All numbers are little-endian.
 
 | Offset | Content |
 |---|---|
-| `0x20` | internal name, XOR `0x16`, NUL-terminated |
+| `0x00` | `MD5("Farthest_vo_dl" + u32 scene number)`. The original checks it (`0x4ba190`, `0x4bb930`) |
+| `0x10` | 16 bytes, different in every scene. The original only compares them with those of the scene already loaded; how they are made is *unknown* |
+| `0x20` | internal name, XOR `0x16`, NUL-terminated, in `0x104` bytes. The Extra menu finds its scenes by it (`0x4fe200`) |
 | `0x124` | `u32` jump table entries, `u32` code size in bytes, `u32` pool size |
 | `0x130` | jump table: `{u32 scene, u32 label, u32 offset}` per entry |
 | after the table | code: 12 bytes per instruction |
 | after the code | pool: the records instructions point to, unaligned |
-| last 16 bytes | trailer |
+| last 16 bytes | MD5 of everything before. The original does not check it |
 
-An instruction is `{u16 op, i16 a, i32 b, u32 line}`. `a` and `b` are the operands; `line` is the line in the original source.
-When an opcode takes a record, `b` is its offset in the pool. Text bytes in the pool are CP932, XOR `0x53`.
+An instruction is `{u16 op, i16 a, i32 b, u32 line}`. `a` and `b` are the operands; `line` is a position in debug data (`.sdb`) that
+never shipped (`0x4ba9b0`), not a source line; nothing else uses it. When an opcode takes a record, `b` is its offset in the pool. Text bytes in the pool are CP932, XOR `0x53`.
 
 **`0.cd`: labels.** Decryption, on 8 bits: `k = 0x1b`, then for each byte `d[i] ^= k; k = ((k ^ 0xa1) >> 1) + i`. It holds, per
 scene, records `{u32 length, name, u32 offset, u32 order, u32 id, i32 visited, u16 crc}`. Jumps are resolved by label here, not by
