@@ -62,7 +62,7 @@ bool saltar(Motor *m, uint32_t escena, uint32_t offset) {
 }
 
 bool motor_abrir(Motor *m, const char *dir, const Salida *s) {
-    memset(m, 0, sizeof *m); m->esc.id = -1; m->est.escena = -1; m->sal = *s;
+    memset(m, 0, sizeof *m); m->esc.id = -1; m->est.escena = -1; m->cap_id = -1; m->cap_etiq = m->cap_offset = ~0u; m->sal = *s;
     m->cfg.partes = m->cfg.efectos = m->cfg.input_corta_skip = m->cfg.input_corta_auto = true;
     m->azar = 1; for (int i = 0; i < N_CAPAS; i++) m->est.capas[i].preset = -1;
     if ((size_t)snprintf(m->dir, sizeof m->dir, "%s", dir) >= sizeof m->dir) return false;

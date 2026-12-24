@@ -18,7 +18,7 @@ typedef struct {
     uint32_t n_tabla, n_instr, tam_pool;           /* +0x30, +0x34 (bytes en el original), +0x38 */
     Destino *tabla; Instr *codigo; uint8_t *pool;  /* +0x24, +0x28, +0x2c */
 } Escena;
-typedef struct { uint32_t escena, id, offset; int32_t visitada; } Etiqueta;       /* 0.cd, 0x4bd010 */
+typedef struct { uint32_t escena, id, orden, offset; int32_t visitada; } Etiqueta; /* 0.cd, 0x4bd010 */
 typedef struct { Etiqueta *e; size_t n; uint32_t n_escenas; } BaseEtiquetas;      /* 0x5194f4 */
 
 /* ---------- tareas (0x4ac250) ---------- */
@@ -146,6 +146,13 @@ typedef struct {
     void (*ruby)(void *u, const RegRuby *r);              /* op 0x44, 0x495c10 */
     void (*hipervinculo)(void *u, const Hipervinculo *h); /* op 0x46, 0x477460 */
     void (*sangria)(void *u, uint16_t fila, uint16_t col);/* op 0x4e, 0x494750 */
+    void (*seleccion_abrir)(void *u, uint16_t n, const uint8_t *datos, size_t tam); /* op 0x62, 0x47a960 */
+    int (*seleccion_elegida)(void *u);                    /* 0 = esperando, 1..n = elegida (0x4793b0) */
+    void (*creditos_abrir)(void *u, int32_t tipo);        /* op 0x91, 0x454a60 */
+    void (*video_abrir)(void *u, uint16_t id, bool cortable); /* op 0x97, 0x409090 -> 0x408ed0 */
+    bool (*pantalla_activa)(void *u);                     /* true mientras corren creditos/video */
+    void (*pantalla_titulo)(void *u);                     /* op 0x96, 0x45b6f0 */
+    void (*pantalla_extra)(void *u, uint8_t modo);        /* op 0x94, 0x46f150 / 0x46f320 -> 0x450720 */
     void (*trans_capturar)(void *u, const RegTrans *t);   /* guarda la imagen actual como origen */
     void (*trans_nivel)(void *u, uint32_t nivel);         /* 0..256 */
 } Salida;
@@ -167,6 +174,10 @@ struct Motor {
     Estado *sub_pila;                    /* 0x519568: copias de Estado por nivel (hasta MAX_SUBESCENAS) */
     uint32_t sub_prof;                   /* 0x519588: 0 = raiz, 1.. = subescena */
     int32_t sub_espera_ms;               /* 0x51ed7c: pausa al cerrar subescena (op 0x47) */
+    uint8_t modo_juego;                  /* 0x51ec70: 0 normal, 1 repeticion, 2 extra */
+    int32_t cap_id;                      /* 0x51ecfc: orden de etiqueta del capitulo activo, -1 si no hay */
+    uint32_t cap_etiq, cap_offset;       /* 0x51ecf8, 0x51ecf4: etiqueta y offset del capitulo activo */
+    uint32_t espera_ms;                  /* 0x51ed74: contador de op 0x66 */
     Tarea *tareas, *guion, *trans, *t_capas;       /* 0x51e794, tarea del guion, 0x51dd18 */
     Tarea *cierre, *destello, *golpe, *sacudida;   /* 0x51e65c, 0x51e8ac, 0x51e680, 0x51e548 */
     bool cierre_blanco;                  /* 0x51ea0c: de que color queda la pantalla */
@@ -192,7 +203,8 @@ struct Motor {
 
 /* guion.c */
 bool etiquetas_cargar(BaseEtiquetas *b, const char *dir);
-const Etiqueta *etiqueta_buscar(const BaseEtiquetas *b, uint32_t escena, uint32_t id);  /* 0x4bd490 */
+const Etiqueta *etiqueta_buscar(const BaseEtiquetas *b, uint32_t escena, uint32_t id);        /* 0x4bd490 */
+const Etiqueta *etiqueta_buscar_orden(const BaseEtiquetas *b, uint32_t escena, uint32_t ord); /* 0x4bd400 */
 bool escena_cargar(Motor *m, int id);                    /* 0x46e450 */
 void escena_soltar(Escena *e);
 const uint8_t *pool_leer(Motor *m, int32_t off, size_t n);  /* NULL y log si no entra */

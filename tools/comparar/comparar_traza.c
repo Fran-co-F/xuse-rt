@@ -38,6 +38,13 @@ static void nada_fuente(void *u, const uint8_t r[16]) { (void)u; (void)r; }
 static void nada_ruby(void *u, const RegRuby *r) { (void)u; (void)r; }
 static void nada_hipervinculo(void *u, const Hipervinculo *h) { (void)u; (void)h; }
 static void nada_sangria(void *u, uint16_t f, uint16_t c) { (void)u; (void)f; (void)c; }
+static void nada_sel_abrir(void *u, uint16_t n, const uint8_t *d, size_t t) { (void)u; (void)n; (void)d; (void)t; }
+static int nada_sel_elegida(void *u) { (void)u; return 0; }
+static void nada_cred(void *u, int32_t t) { (void)u; (void)t; }
+static void nada_vid(void *u, uint16_t id, bool c) { (void)u; (void)id; (void)c; }
+static bool nada_pant_activa(void *u) { (void)u; return false; }
+static void nada_pant_titulo(void *u) { (void)u; }
+static void nada_pant_extra(void *u, uint8_t m) { (void)u; (void)m; }
 static void nada_trans(void *u, const RegTrans *t) { (void)u; (void)t; }
 static void nada_nivel(void *u, uint32_t n) { (void)u; (void)n; }
 
@@ -217,7 +224,7 @@ static void comparar_foto(const Motor *m) {
 static bool leer_foto(gzFile z) { return z && gzread(z, foto, sizeof foto) == (int)sizeof foto; }
 
 static int comparar(const char *ruta) {
-    Salida s = { NULL, nada_sonar, nada_callar, nada_suena, nada_texto, listo, nada, nada_ventana, nada_aspecto, nada_pos, nada_fuente, nada_ruby, nada_hipervinculo, nada_sangria, nada_trans, nada_nivel };
+    Salida s = { NULL, nada_sonar, nada_callar, nada_suena, nada_texto, listo, nada, nada_ventana, nada_aspecto, nada_pos, nada_fuente, nada_ruby, nada_hipervinculo, nada_sangria, nada_sel_abrir, nada_sel_elegida, nada_cred, nada_vid, nada_pant_activa, nada_pant_titulo, nada_pant_extra, nada_trans, nada_nivel };
     char fot[1024]; gzFile z = NULL; bool hay_foto = false; Motor *m = malloc(sizeof *m); if (!m) return 1;
     if (hd) {
         memset(tapa_ult, 0, N_PX); trans_vista = 0; if (!mas.px && (!sup_crear(&mas, ANCHO, ALTO, false) || !trans_abrir(&mast, ANCHO, ALTO))) return 1;

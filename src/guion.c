@@ -25,6 +25,15 @@ static uint16_t crc16(const uint8_t *p, size_t n) {      /* 0x4a7be0: CCITT, ini
     return c;
 }
 
+typedef struct { Etiqueta e; const uint8_t *nom; uint32_t l; } EtiqTmp;
+static int cmp_etiq_tmp(const void *pa, const void *pb) {
+    const EtiqTmp *a = pa, *b = pb;
+    uint32_t m = a->l < b->l ? a->l : b->l;
+    int c = memcmp(a->nom, b->nom, m);
+    if (c) return c;
+    return (a->l > b->l) - (a->l < b->l);
+}
+
 bool etiquetas_cargar(BaseEtiquetas *b, const char *dir) {
     size_t t; uint8_t *d = leer(dir, "0.cd", &t); if (!d) return false;
     uint8_t k = 0x1b;                                    /* 0x4bcb20 */
@@ -37,29 +46,28 @@ bool etiquetas_cargar(BaseEtiquetas *b, const char *dir) {
         if (f > t || o > f || f - o < 6) goto mal;
         const uint8_t *q = d + o; size_t tam = f - o; uint32_t n = u32(q);     /* 0x4bd010 */
         if (n > (tam - 6) / 4 || crc16(q, n * 4 + 6)) goto mal;
-        size_t p = n * 4 + 6, primera = b->n; const uint8_t **nom = calloc(n + 1, sizeof *nom);
-        if (!nom) goto mal;
+        size_t p = n * 4 + 6;
+        EtiqTmp *tmp = calloc(n + 1, sizeof *tmp);
+        if (!tmp) goto mal;
         for (uint32_t j = 0; j < n; j++) {
-            if (tam - p < 0x16 || u32(q + p) > tam - p - 0x16) { free(nom); goto mal; }
+            if (tam - p < 0x16 || u32(q + p) > tam - p - 0x16) { free(tmp); goto mal; }
             uint32_t l = u32(q + p); const uint8_t *v = q + p + 4 + l;
-            if (crc16(q + p, l + 0x16)) { free(nom); goto mal; }
-            Etiqueta e = { s, u32(v + 8), u32(v), (int32_t)u32(v + 12) };
-            /* si se repite el id, 0x4bd490 devuelve la primera por orden de nombre */
-            size_t i = primera; while (i < b->n && b->e[i].id != e.id) i++;
-            size_t li = i < b->n ? u32(nom[i - primera]) : 0, m = li < l ? li : l;
-            int c = i < b->n ? memcmp(q + p + 4, nom[i - primera] + 4, m) : -1;
-            if (i == b->n) {
-                if (b->n == cap) {
-                    Etiqueta *x = realloc(b->e, (cap = cap ? cap * 2 : 2048) * sizeof *x);
-                    if (!x) { free(nom); goto mal; }
-                    b->e = x;
-                }
-                b->n++;
-            }
-            if (c < 0 || (!c && l < li)) { b->e[i] = e; nom[i - primera] = q + p; }
+            if (crc16(q + p, l + 0x16)) { free(tmp); goto mal; }
+            tmp[j].e = (Etiqueta){ s, u32(v + 8), u32(v + 4), u32(v), (int32_t)u32(v + 12) };
+            tmp[j].nom = q + p + 4; tmp[j].l = l;
             p += l + 0x16;
         }
-        free(nom);
+        /* ordenar por nombre como el mapa de 0x4bd280: asi 0x4bd490 devuelve la primera por nombre y 0x4bd400 encuentra cada orden */
+        if (n > 1) qsort(tmp, n, sizeof *tmp, cmp_etiq_tmp);
+        if (b->n + n > cap) {
+            size_t ncap = cap ? cap : 2048;
+            while (ncap < b->n + n) ncap *= 2;
+            Etiqueta *x = realloc(b->e, ncap * sizeof *x);
+            if (!x) { free(tmp); goto mal; }
+            b->e = x; cap = ncap;
+        }
+        for (uint32_t j = 0; j < n; j++) b->e[b->n++] = tmp[j].e;
+        free(tmp);
     }
     b->n_escenas = ns; free(d); return true;
 mal:
@@ -68,6 +76,10 @@ mal:
 
 const Etiqueta *etiqueta_buscar(const BaseEtiquetas *b, uint32_t escena, uint32_t id) {
     for (size_t i = 0; i < b->n; i++) if (b->e[i].escena == escena && b->e[i].id == id) return &b->e[i];
+    return NULL;
+}
+const Etiqueta *etiqueta_buscar_orden(const BaseEtiquetas *b, uint32_t escena, uint32_t ord) {
+    for (size_t i = 0; i < b->n; i++) if (b->e[i].escena == escena && b->e[i].orden == ord) return &b->e[i];
     return NULL;
 }
 

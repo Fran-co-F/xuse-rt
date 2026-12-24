@@ -19,4 +19,7 @@ int op82_peso(Motor *, Tarea *), op83_mezcla(Motor *, Tarea *), op84_imagen(Moto
 int op8a_esperar_modulo(Motor *, Tarea *), op8b_partes(Motor *, Tarea *), op8c_ambiente(Motor *, Tarea *), op8d_esperar_ambiente(Motor *, Tarea *);
 int op55_fondo_n(Motor *, Tarea *), op56_fondo_color(Motor *, Tarea *), op6d_sacudida(Motor *, Tarea *), op6e_destello(Motor *, Tarea *), op6f_golpe(Motor *, Tarea *);
 int op72_cerrar(Motor *, Tarea *), op74_cerrar_blanco(Motor *, Tarea *), op77_mascara(Motor *, Tarea *);
+int op36_cap_inicio(Motor *, Tarea *), op37_cap_fin(Motor *, Tarea *), op38_cap_limpiar(Motor *, Tarea *), op39_cap_borrar_hist(Motor *, Tarea *);
+int op62_seleccion(Motor *, Tarea *), op66_esperar_ms(Motor *, Tarea *), op68_esperar_clic(Motor *, Tarea *), op69_esperar_se(Motor *, Tarea *);
+int op91_creditos(Motor *, Tarea *), op94_fin_extra(Motor *, Tarea *), op96_fin_juego(Motor *, Tarea *), op97_video(Motor *, Tarea *);
 #endif
