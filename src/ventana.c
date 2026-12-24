@@ -225,7 +225,7 @@ bool ventana_abrir(Ventana *v, const char *hd, const char *ruta_fuente) {
     v->rev_completo = true;
     v->escondida[1].espera = v->escondida[2].espera = 6000;
     v->barras_fijas = true; /* DAT_0051ed61 == 0 por defecto */
-    v->bar_cap = v->bar_hover = -1;
+    v->bar_cap = -1; v->bar_hover = -2;
     v->sel.foco = -1;
     v->sel.capturado = -1;
     v->sel.elegido = -1;
@@ -709,7 +709,7 @@ void ventana_origen(const Ventana *v, int *x, int *y) {
 
 void ventana_reiniciar(Ventana *v, const Motor *m) {
     v->motor = m; sel_limpiar(v); ventana_cb_evento(v, TX_EV_LIMPIAR);
-    v->bar_cap = v->bar_hover = -1;
+    v->bar_cap = -1; v->bar_hover = -2;
     v->aspecto = m->est.texto.aspecto; v->win_x = m->est.texto.win_x; v->win_y = m->est.texto.win_y;
     v->blog_texto_ok = v->cap_texto_ok = false;
 }
@@ -1535,6 +1535,9 @@ int ventana_barras_paso(Ventana *v, Motor *m, uint32_t *nivel_out) {
         return BARRA_CONSUMIDO;
     }
 
+    bool movio = m->input & 3u || (!(m->input & 0xfffefffcu) && (mx != v->bar_mx || my != v->bar_my));     /* 0x406f30 */
+    v->bar_mx = mx; v->bar_my = my;
+
     /* Maquina de captura y soltado (0x499660 / 0x4997a0) + sonidos de sistema (0x4a3820 / 0x497e80 / 0x49b890) */
     int act = -1;
     bool consume = false;
@@ -1544,7 +1547,7 @@ int ventana_barras_paso(Ventana *v, Motor *m, uint32_t *nivel_out) {
             int cap = v->bar_cap;
             v->bar_cap = -1;
             if (hit == cap) {
-                act = cap; v->bar_hover = -1;                /* 0x4989c0: en el cuadro siguiente vuelve a sonar como recien llegado */
+                act = cap; v->bar_hover = -2;                /* 0x4989c0: en el cuadro siguiente vuelve a sonar como recien llegado */
                 ven_sonar(v, 1);
             } else {
                 v->bar_hover = hit;
@@ -1552,7 +1555,9 @@ int ventana_barras_paso(Ventana *v, Motor *m, uint32_t *nivel_out) {
             }
         }
     } else {
-        if (hit >= 0 && (!puls || clic)) {
+        if (!movio && v->bar_hover != -2) {                      /* con el mouse quieto no mira: un boton que se habilita debajo no se prende */
+            if (v->bar_hover != hit) v->bar_hover = -1;
+        } else if (hit >= 0 && (!puls || clic)) {
             if (hit != v->bar_hover) {
                 v->bar_hover = hit;
                 ven_sonar(v, 0);
@@ -1567,17 +1572,17 @@ int ventana_barras_paso(Ventana *v, Motor *m, uint32_t *nivel_out) {
     }
 
     /* Actualizar estados visuales */
-    int cap = v->bar_cap;
+    int cap = v->bar_cap, enc = puls ? -1 : act >= 0 ? act : v->bar_hover == hit ? hit : -1;       /* enc: el que esta prendido */
     for (int i = 0; i < 8; i++)
-        v->tray_st[i] = !tray_hab[i] ? 3 : (cap >= 0 ? (cap == i && hit == i ? 2 : 0) : (hit == i && !puls ? 1 : 0));
-    v->blog_exp_st = !exp_hab ? 3 : (cap >= 0 ? (cap == 10 && hit == 10 ? 2 : 0) : (hit == 10 && !puls ? 1 : 0));
+        v->tray_st[i] = !tray_hab[i] ? 3 : (cap >= 0 ? (cap == i && hit == i ? 2 : 0) : (enc == i ? 1 : 0));
+    v->blog_exp_st = !exp_hab ? 3 : (cap >= 0 ? (cap == 10 && hit == 10 ? 2 : 0) : (enc == 10 ? 1 : 0));
     for (int i = 0; i < 3; i++)
-        v->blog_btn_st[i] = !bbtn_hab[i] ? 3 : (cap >= 0 ? (cap == 11 + i && hit == 11 + i ? 2 : 0) : (hit == 11 + i && !puls ? 1 : 0));
+        v->blog_btn_st[i] = !bbtn_hab[i] ? 3 : (cap >= 0 ? (cap == 11 + i && hit == 11 + i ? 2 : 0) : (enc == 11 + i ? 1 : 0));
     if (v->blog_abierto && v->sub_tot > 0) {
         for (uint32_t k = 0; k <= v->sub_tot && k <= MAX_SUBESCENAS; k++)
-            v->blog_item_st[k] = (cap >= 0 ? (cap == 20 + (int)k && hit == 20 + (int)k ? 2 : 0) : (hit == 20 + (int)k && !puls ? 1 : 0));
+            v->blog_item_st[k] = (cap >= 0 ? (cap == 20 + (int)k && hit == 20 + (int)k ? 2 : 0) : (enc == 20 + (int)k ? 1 : 0));
     }
-    v->cap_btn_st = !cap_hab ? 0 : (cap >= 0 ? (cap == 40 && hit == 40 ? 2 : 0) : (hit == 40 && !puls ? 1 : 0));
+    v->cap_btn_st = !cap_hab ? 0 : (cap >= 0 ? (cap == 40 && hit == 40 ? 2 : 0) : (enc == 40 ? 1 : 0));
 
     if (act >= 0) {
         if (act < 8) {

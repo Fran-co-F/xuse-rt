@@ -51,7 +51,7 @@ int paso_historial(Programa *p, uint32_t dt) {
     if (r & PH_CALLAR) mezcla_callar(&p->z, CANAL_VOZ, 0, 100);
     if (vive) vivir(p, dt);
     if (vive && h->est == HE_ESCONDE && v->visible) ventana_barras_paso(v, &p->m, NULL);     /* la barra todavia mira el mouse */
-    if (r & PH_CERRAR) v->bar_hover = -1;
+    if (r & PH_CERRAR) v->bar_hover = -2;
     return fin_modal(p, dt);
 }
 /* 0x476470: el cuadro siguiente al de cerrar ya es del guion, salvo que se haya abierto desde el menu (0x4080f0, 0x40aac0: dos mas) */

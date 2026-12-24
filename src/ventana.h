@@ -159,7 +159,8 @@ typedef struct {
     TextoCampo blog_item_txt[MAX_SUBESCENAS + 1];
     bool blog_lista_ok;
     int cap_btn_st;                  /* estado hover/pulso de ChapterBar */
-    int bar_cap, bar_hover;          /* captura al soltar y hover de las barras (0x499660) */
+    int bar_cap, bar_hover;          /* captura al soltar y hover de las barras (0x499660); -2: que mire de nuevo aunque el mouse no se mueva (0x4989c0) */
+    int bar_mx, bar_my;
     void (*se_sys)(void *u, int id); /* sonidos de sistema (0x480a60) */
     void *se_u;
 
