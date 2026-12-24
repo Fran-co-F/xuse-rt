@@ -137,7 +137,7 @@ static int guia(Motor *m, Tarea *t) {
             comparo = tabla_ops[op].f && !(trans_ajena && (op == 0x71 || op == 0x8e || op == 0x40 || op == 0x41));
         }
         /* la 72 y la 74 pasan a la op siguiente al empezar y la dejan en accion_sig hasta terminar; al entrar y salir de una subescena queda ahi 0x449c40, que nadie llega a usar */
-        bool termina = (r->sig2 == 0 || (r->sig2 == 0x449c40 && (r->accion == 0x46ee20 || r->accion == 0x46eda0))) && (r->pc2 != op_pc || r->escena2 != op_esc) && es_op(dir, r->escena2, r->pc2, r->sig);
+        bool termina = (r->sig2 == 0 || (r->sig2 == 0x449c40 && (r->accion == 0x46ee20 || r->accion == 0x46eda0))) && (r->pc2 != op_pc || r->escena2 != op_esc) && (r->sig == 0x46e6f0 || es_op(dir, r->escena2, r->pc2, r->sig));      /* 0x4788a0 pasa por 0x46e6f0, que apaga skip y automatico, antes de la op que sigue */
         if (comparo && !difiere) {
             texto_fin = r->sig != 0x476f50; se_suena = r->accion == 0x473810 && r->pc2 == r->pc; llamadas++;
             if (r->accion == 0x408d50 && capa_ver(m, CAPA_FONDO + 1)) capa_ver(m, CAPA_FONDO + 1)->imagen = 0;      /* el video se corto: lo hace programa/cuadro.c con pantalla_video_cortado */

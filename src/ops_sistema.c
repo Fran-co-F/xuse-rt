@@ -213,6 +213,7 @@ static void limpiar_todo(Motor *m) {
 }
 static int op91_esperar(Motor *m, Tarea *t) {            /* 0x454a10 -> 0x4788a0 */
     if (m->sal.pantalla_activa(m->sal.u)) return R_CUADRO;
+    m->skip = m->autom = m->trans_saltada = false;       /* 0x46e6f0, entre los creditos y la op que sigue; lo demas rehace una pagina que quedo vacia */
     siguiente_op(m, t);
     return R_SEGUIR;                                     /* 0x4788c5: 2 */
 }
