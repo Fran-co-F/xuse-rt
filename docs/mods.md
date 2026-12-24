@@ -1,122 +1,158 @@
-# Mods
+# Mods and translations
 
-xuse-rt puede usar archivos sueltos en lugar de los del juego, sin tocar los originales: guion, imágenes, voces, música, efectos, videos y
-fuentes. No existe en el original. Sin mods, todo se lee como siempre.
+xuse-rt can use loose files instead of the game's, without touching the originals: script, images, voices, music, sound effects,
+videos and fonts. The original engine has nothing like this. Without mods, everything is read as usual.
 
-## Dónde van
+- [Quick start: replacing an image](#quick-start-replacing-an-image)
+- [Where mods go](#where-mods-go)
+- [What can be replaced](#what-can-be-replaced)
+- [Translating the script](#translating-the-script)
+- [Letters and fonts](#letters-and-fonts)
+- [Saves and read text](#saves-and-read-text)
+- [Problems](#problems)
+- [How it works inside](#how-it-works-inside)
 
-Cada mod es una carpeta dentro de una carpeta `mods`:
+## Quick start: replacing an image
 
-- `<juego>/mods/NOMBRE/` (junto a `HD` y `CD`);
-- `<datos>/mods/NOMBRE/` (la carpeta de las partidas y de `xuse-rt.ini`; en Android, `xuse-rt/partidas/`).
+1. Start the game with `./xuse-rt --mods-registro /path/to/game`. The terminal prints the name of every file it reads.
+2. Get to the image. The last names printed are the ones you want, for example `bg/12`.
+3. Save your picture as PNG, the same size as the original, in `mods/my-mod/bg/12.png` inside the game folder.
+4. Restart the game.
 
-Se aplican en orden alfabético, primero los del juego y después los de datos: si dos traen el mismo archivo, vale el último (conviene
-numerarlos: `10-traduccion`, `20-voces`). Con `-` delante del nombre no se carga. Al arrancar se dice qué mods hay y cuántos archivos tienen.
-Los cambios se ven al volver a abrir el programa.
+## Where mods go
 
-| Para | Línea de comandos | `xuse-rt.ini` |
+Each mod is a folder inside a `mods` folder:
+
+- `<game>/mods/NAME/`, next to `HD` and `CD`;
+- `<data>/mods/NAME/`, where the saves and `xuse-rt.ini` are (see [installing.md](installing.md#saves-and-settings)).
+
+They are applied in alphabetical order, first those of the game and then those of the data folder. If two have the same file, the last one
+wins, so it helps to number them: `10-translation`, `20-voices`. A folder whose name starts with `-` is not loaded. At startup the program lists
+the mods it found and how many files each has. Changes are seen the next time the program starts.
+
+| To | Command line | `xuse-rt.ini` |
 |---|---|---|
-| usar solo otra carpeta (la que contiene los mods) | `--mods CARPETA` | `mods=CARPETA` |
-| ver qué archivo se lee en cada momento, y si salió de un mod | `--mods-registro` | `mods_registro=1` |
+| use only another folder (the one that contains the mods) | `--mods FOLDER` | `mods=FOLDER` |
+| see each file as it is read, and whether it came from a mod | `--mods-registro` | `mods_registro=1` |
 
-## Qué se puede poner
+## What can be replaced
 
-No importan las mayúsculas ni las carpetas `HD`, `CD` y `CDFiles`. Con un número tampoco importan los ceros de adelante ni la extensión:
-`bg/69.png` y `bg/00069` son lo mismo. El número es el que muestra `--mods-registro`.
+Upper and lower case do not matter, and neither do the folders `HD`, `CD` and `CDFiles`. In numbered files, leading zeros and the extension do not
+matter either: `bg/69.png` and `bg/00069` are the same.
 
-| En el mod | Reemplaza | Formatos |
+| In the mod | Replaces | Format |
 |---|---|---|
-| `0012.cd`, `0.cd` | una escena, o los nombres de las etiquetas | el del juego (los arma `traducir.py`) |
-| `bg/N`, `bu/N` | un fondo o un personaje | PNG |
-| `NOMBRE/N` (`title/3`) | la celda N de `NOMBRE.004`, la interfaz | PNG |
-| `bm/N`, `k/N`, `bv/N`, `cgv/N`, `wss/N` | música, efecto, voz, voz de Extra, sonido del sistema | Ogg Vorbis |
-| `mv0000.bin` | un video | el del juego |
-| `bg0001.004`, `gd.arc`, `WaitIcon.004`, `X.ap`... | un contenedor entero, o una entrada de un `.arc` | el del juego |
-| `fuente.ttf` (`.otf`, `.ttc`) | la fuente de los textos | |
-| `respaldo.ttf` | de dónde sacar las letras que a la otra le faltan | |
+| `0012.cd`, `0.cd` | a scene, or the label names | the game's (`traducir.py` makes them) |
+| `bg/N`, `bu/N` | a background or a sprite | PNG |
+| `NAME/N`, such as `title/3` | cell N of `NAME.004`: the interface | PNG |
+| `bm/N`, `k/N`, `bv/N`, `cgv/N`, `wss/N` | music, sound effect, voice, gallery voice, system voice | Ogg Vorbis |
+| `mv0000.bin` | a video | the game's |
+| `bg0001.004`, `gd.arc`, `WaitIcon.004`, `X.ap`… | a whole container, or an entry of an `.arc` | the game's |
+| `fuente.ttf` (or `.otf`, `.ttc`) | the text font | |
+| `respaldo.ttf` (or `.otf`, `.ttc`) | where to look for letters the other font lacks | |
 
-- **PNG:** 8 bits por canal, sin entrelazar, y del mismo tamaño que el original (las posiciones salen de ahí).
-- **Ogg:** 44.100 Hz, 1 o 2 canales. La música vuelve a empezar desde el principio, o desde la muestra que diga el comentario `LOOPSTART=`.
-- `Farthest2015.exe` no se reemplaza.
+- **PNG**: 8 bits per channel, not interlaced, the same size as the original, because positions come from it. Transparency is kept.
+- **Ogg**: 44,100 Hz, 1 or 2 channels. Music loops from the beginning, or from the sample given in the comment `LOOPSTART=`.
+- `Farthest2015.exe` cannot be replaced.
 
-Si un archivo está roto, cortado o en un formato que no va, se avisa por la salida de errores y se usa el del mod anterior o el original.
+If a file is broken, cut short or in a format that does not work, there is a message on the terminal, and the previous mod's file or the original is used.
 
-## Traducir, de punta a punta
+## Translating the script
 
-`tools/traducir.py` (Python 3, sin nada más) pasa el texto del guion a archivos UTF-8 y arma el mod:
+`tools/traducir.py` turns the script into UTF-8 text files and builds the mod. It only needs Python 3.
+
+> The text files contain **the whole script**. Opening them spoils the game.
 
 ```sh
-python3 tools/traducir.py sacar /ruta/al/juego texto/                               # una vez
-# editar texto/*.txt
-python3 tools/traducir.py armar texto/ /ruta/al/juego /ruta/al/juego/mods/10-traduccion/
-./xuse-rt --fuente msgothic.ttc /ruta/al/juego
+python3 tools/traducir.py sacar  /path/to/game text/                                        # once: extract
+# edit text/*.txt
+python3 tools/traducir.py armar  text/ /path/to/game /path/to/game/mods/10-translation/     # build
+./xuse-rt /path/to/game
 ```
 
-`armar` escribe solo las escenas que cambiaron. Si algo está mal lo dice con archivo y línea (`0012.txt:40: ...`) y no escribe nada.
-`armar` se puede repetir sobre la misma carpeta: lo que se vuelva a dejar como estaba, vuelve a ser lo del juego.
+`armar` only writes the scenes that changed, and can be repeated over the same folder: what goes back to the original text goes back to being the game's. If
+something is wrong it says the file and line (`0012.txt:40: …`) and writes nothing.
 
-En `texto/` queda un `.txt` por escena, `nombres.txt` y `etiquetas.txt`. Un texto se ve así (inventado):
+### The files
+
+`text/` gets one `.txt` per scene, `nombres.txt` (names) and `etiquetas.txt` (labels). A text looks like this (invented):
 
 ```
 @120 texto voz=300012
 nombre| Ana
-| Primer renglón del texto,
-| y el segundo.
+| First line of the text,
+| and the second.
 ```
 
-- Se cambia lo que va después de `| `. Un texto puede tener los renglones que hagan falta, más o menos que antes; los largos se cortan solos.
-  La línea con `@` es la instrucción: el número no se toca.
-- `nombres.txt` cambia un nombre en todo el guion: `original = nuevo`. Un `nombre|` cambiado a mano en una escena le gana.
-- `etiquetas.txt` tiene los títulos de los capítulos.
-- `@N eleccion`: una opción por renglón, y tienen que quedar las mismas.
-- `@N rubi`, `@N enlace` y `@N formato` van sobre un pedazo del texto **que sigue** y dicen fila, columna y largo contados en letras desde 1.
-  Al cambiar el texto, lo más cómodo es `sobre=` con la palabra, y la herramienta saca la cuenta: `@118 enlace sobre=palabra`.
-- Las líneas que empiezan con `;` son comentarios. `\\` es una barra, `\u3000` un espacio ancho, y `\xHH` un byte del original que no es texto.
-- Un renglón entra en 4000 bytes; una opción, en 1000; un rubi, en 90; un título, en 120.
+- **Change only what comes after `| `.** The line with `@` is the instruction; leave its number alone.
+- A text can have as many lines as needed, more or fewer than before. Long ones wrap by themselves.
+- Lines starting with `;` are comments. `\\` is a backslash, `\u3000` a wide space, and `\xHH` a byte of the original that is not text.
 
-Para probar, abrir el programa con el mod y mirar una partida guardada cerca (las partidas sirven igual con el mod y sin él).
-`python3 tools/traducir.py probar JUEGO` revisa la herramienta: saca y arma sin cambios y tiene que salir idéntico byte a byte.
-
-## Las letras
-
-Un mod puede usar cualquier carácter Unicode, en todos lados: texto, nombre, rubi, enlaces, opciones, títulos, historial, texthooker y el
-comentario de la partida. Si la fuente no trae una letra se busca, en orden, en `respaldo.ttf`, en `fuente_respaldo=` de `xuse-rt.ini` y en
-las fuentes del sistema; si no la tiene ninguna, se ve un rombo con un signo de pregunta o un cuadro.
-
-- Lo que viene en UTF-8 avanza lo que mide cada letra y se corta entre palabras (en chino y japonés, entre letras y con sus reglas).
-- MS Gothic trae las letras griegas y cirílicas y las comillas “ ” ‘ ’ tan anchas como un kanji. En un mod se sacan de la fuente siguiente que las
-  tenga; si no hay ninguna, quedan anchas. Para que toda la letra sea pareja, lo mejor es una `fuente.ttf` propia en el mod.
-- Si una página no entra en la ventana se achica hasta el 60 %; si ni así entra, avisa y lo que sobra no se dibuja. `armar` también lo avisa.
-- El modo automático espera según las letras: una ancha cuenta como dos angostas.
-- Lo que un mod no cambió sigue en CP932 y se dibuja idéntico al original; con otra fuente, cada letra ocupa lo mismo que en MS Gothic.
-
-| Escritura | |
+| File or line | What it is |
 |---|---|
-| Latina (con vietnamita), griega, cirílica, china, japonesa, coreana, símbolos, y lo que ocupa 4 bytes | bien |
-| Marcas combinantes (`a` + U+0301) | bien: se unen si existe la letra ya hecha, y si no se dibujan centradas encima o debajo |
-| Emoji | en un color; las secuencias de varios (banderas, familias) salen sueltas |
-| Hebrea, árabe | no: de izquierda a derecha, y el árabe con las letras sin unir |
-| Devanagari y otras de la India, tailandesa, jemer | no: sin formar los grupos, y sin cortar palabras donde no hay espacios |
+| `nombre\|` | the speaker's name in this text |
+| `nombres.txt` | `original = new`: changes a name in the whole script. A `nombre\|` changed by hand in a scene wins |
+| `etiquetas.txt` | chapter titles |
+| `@N eleccion` | a choice: one option per line, and there must be as many as before |
+| `@N rubi`, `@N enlace`, `@N formato` | ruby, link or format over a piece of **the text that follows** |
 
-Las dos últimas necesitan modelado (HarfBuzz y el orden bidireccional), que no está. No se cae nada, y al texthooker llegan bien.
+Ruby, links and formats say row, column and length, counted in letters from 1. After changing the text it is easier to name the word and let the tool count:
+`@118 enlace sobre=word`.
 
-## Partidas y texto leído
+### Limits
 
-Las partidas y las marcas de leído guardan la escena y el número de instrucción. `traducir.py` no agrega, saca ni mueve instrucciones, así que
-una partida se puede abrir con el mod, sin él o con otra versión de la traducción, y lo leído sigue leído. Un `.cd` hecho con otra herramienta
-que sí las mueva deja las partidas de esa escena en otro lugar: ahí hay que empezar de nuevo.
+One line fits in 4000 bytes, a choice option in 1000, a ruby in 90 and a title in 120. In UTF-8 an accented letter takes 2 bytes and a Japanese one takes 3.
 
-El formato de las partidas no cambió. El título del capítulo y el comentario se guardan como estaban en pantalla; si tienen letras de fuera de
-CP932 llevan la marca de abajo, y una versión anterior de xuse-rt los muestra mal pero abre la partida.
+If a page does not fit in the window it is shrunk down to 60 %. If it still does not fit, the rest is not drawn. `armar` warns about those pages.
 
-## Por dentro
+### Checking
 
-- **Codificación** (`src/cadena.h`): un texto empieza en CP932, y el byte `0xFF`, que no existe ni ahí ni en UTF-8, pasa a UTF-8 y vuelve. La
-  marca viaja con el texto a todos lados, sin campos nuevos. Las letras se recorren solo con `cad_letra`; lo inválido o cortado es U+FFFD y un
-  aviso. El original no entiende la marca: los `.cd` de un mod son para xuse-rt.
-- **Archivos** (`src/mods.h`): `mods_ruta` dice si hay un reemplazo para un nombre y `mods_malo` descarta el que no sirve. `programa/mods.c` recorre
-  las carpetas.
-- **Dibujo**: `cadena`, `letra`, `texto` y `lienzo` no conocen al motor ni a la ventana: a un `TextoCampo` se le da texto, caja, tamaño, color y
-  cuántas letras mostrar, y devuelve medidas y zonas de enlaces. Se pueden llevar tal cual a otro proyecto. Para sumar HarfBuzz, el lugar es
-  `texto_armar`, donde cada letra recibe su dibujo y su posición.
-- **Pruebas**: `make probar_mods` (dentro de `make test` y `make asan`) y, con el juego, `tools/probar_traduccion.py`.
+Start the game with the mod and load a save near the place: saves work the same with and without it. `python3 tools/traducir.py probar /path/to/game`
+checks the tool itself: extracting and building without changes has to give identical files.
+
+## Letters and fonts
+
+A mod can use any Unicode character everywhere: text, names, ruby, links, choices, titles, the history, the texthooker and save comments. If the font
+does not have a letter it is looked for, in order, in `respaldo.ttf`, in `fuente_respaldo=` of `xuse-rt.ini` and in the system's fonts. If none has it,
+a replacement character or a box is drawn.
+
+**Include a font in the mod.** MS Gothic, the game's font, gives every Latin letter the same width, and makes Greek, Cyrillic and curly quotes as wide as
+a kanji. With an ordinary font as `fuente.ttf`, each letter takes its own width. Letters it does not have, such as the Japanese ones, still come from MS Gothic.
+
+| Script | |
+|---|---|
+| Latin (with Vietnamese), Greek, Cyrillic, Chinese, Japanese, Korean, symbols, anything beyond the basic plane | works |
+| Combining marks (`a` + U+0301) | works |
+| Emoji | in one colour. Sequences of several, such as flags and families, come out separate |
+| Hebrew, Arabic | **no**: drawn left to right, and Arabic without joining |
+| Devanagari and other Indic scripts, Thai, Khmer | **no**: clusters are not formed |
+
+The last two rows need shaping (HarfBuzz and bidirectional order), which is not there. Nothing crashes, and the texthooker gets the right text.
+
+Text breaks between words; in Chinese and Japanese, between letters and following their rules. What a mod does not change is drawn exactly as in the original.
+
+## Saves and read text
+
+Saves and read marks store the scene and the instruction number. `traducir.py` never adds, removes or moves instructions, so a save opens with the mod, without it or
+with another version of the translation. A `.cd` made with another tool that does move them leaves the saves of that scene in the wrong place.
+
+## Problems
+
+| What happens | What to look at |
+|---|---|
+| Nothing changes | Does the program list the mod at startup? The folder must be `mods/NAME/file`, not `mods/file` |
+| The mod is listed but the file is not used | Start with `--mods-registro`: the name printed must match yours, and it says when it comes from a mod |
+| "xuse: …" message about the file | Wrong size, interlaced PNG, or another sample rate |
+| Letters are too far apart | Add a `fuente.ttf` |
+
+Before publishing a mod: a built `.cd` contains the game's script, and an edited picture contains the game's art. Publishing the text files or a patch
+has the same problem. What is safe to share is what you made yourself.
+
+## How it works inside
+
+- **Encoding** (`src/cadena.h`): a text starts in CP932, and byte `0xFF`, which exists neither there nor in UTF-8, switches to UTF-8 and back. The mark travels with
+  the text everywhere. The original engine does not understand it: the `.cd` files of a mod are for xuse-rt.
+- **Files** (`src/mods.h`): `mods_ruta` says whether there is a replacement for a name, and `mods_malo` discards one that does not work.
+- **Drawing**: `cadena`, `letra`, `texto` and `lienzo` know nothing about the engine or the window, so they can be taken to another project. To add HarfBuzz, the
+  place is `texto_armar`, where each letter gets its glyph and position.
+- **Tests**: `make probar_mods` (part of `make test` and `make asan`) and, with the game, `tools/probar_traduccion.py`.

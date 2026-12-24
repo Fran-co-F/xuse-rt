@@ -1,63 +1,58 @@
 # xuse-rt
 
-Reimplementación en C11 del motor Xuse de **最果てのイマ COMPLETE** (2015). Hoy tiene los lectores de archivos y el
-intérprete de guiones, el dibujo (capas, filtros, texto y ventana de diálogo), el sonido, los videos y un programa con ventana, entrada, título, guardar/cargar, opciones e historial. Faltan los extras. Los extras y los créditos leen sus tablas de `Farthest2015.exe` (`bin/` del disco o la carpeta instalada); sin él quedan apagados. Requiere zlib; el programa, además, SDL3, vorbisfile y FreeType, y la fuente `msgothic.ttc`. Necesita los datos del juego original, que no están acá.
+A reimplementation in C of the **Xuse** engine for the visual novel **最果てのイマ COMPLETE** (2015), with SDL3. It runs natively on Linux, and there are Windows and Android builds.
 
-## Módulos (`src/`)
+**It ships none of the game's files**: images, text, audio and video are read from your own copy while you play.
 
-- `src/bin.[ch]`: contenedores BIN / `.xsa` (audio Ogg Vorbis sin cifrar).
-- `src/xarc.[ch]`: contenedores XARC (`.arc`), con nombres CP932 de nibbles invertidos.
-- `src/gaf.[ch]`: contenedores GAF4 (`.004` y GAF4 anidados en XARC), descifrado de índice y chunks (`DSET`, `PICT`, `FTAG`).
-- `src/cd.[ch]`: scripts compilados `NNNN.cd` (tabla, código de instrucciones de 12 bytes y pool).
+> **Made with AI.** The code, the reverse engineering and the test tools were written with an AI assistant (Claude), directed and tested by a person. That is why every behaviour cites the
+> address of the original function it comes from and is compared with the real game: it can be reviewed without trusting whoever wrote it.
 
-- `src/lienzo.[ch]`, `dibujo.[ch]`, `filtro.[ch]`: superficies, mezclas, capas y filtros por software, con el redondeo del original.
-- `src/trans.[ch]`, `trans_tiempo.h`, `escala.[ch]`: transiciones (las 49), cuánto dura cada una, y copia con escala y giro.
-- `src/pantalla.[ch]`: compone el cuadro completo desde el estado del intérprete.
-- `src/imagen.[ch]`, `png.[ch]`: imagen por número y decodificador PNG (usa zlib).
-- `src/guion.c`, `tareas.c`, `interp.c`, `ops_*.c`: intérprete. Ver `docs/ESPEC.md` y `docs/opcodes.md`.
+The code, its comments and the commit messages are in Spanish. The guides are in English; the engine notes, in Spanish.
 
-- `src/letra.[ch]`, `texto.[ch]`, `ventana.[ch]`: letras, armado del texto, ventana de diálogo, enlaces y elecciones.
-- `src/exe.[ch]`: tablas del exe (galería, música, escenas, voces y créditos). Acá no hay ninguna.
-- `src/mezcla.[ch]`: mezclador de música, efectos y voces. `src/partida.[ch]`: guardar y cargar.
-- `src/mineria.[ch]`, `protocolo.[ch]`, `grabar.[ch]`: texto para minar vocabulario, WebSocket y JSON, y archivos PNG y WAV.
-- `programa/`: el juego con ventana (`make programa`, `./xuse-rt --fuente msgothic.ttc /ruta/al/iso`). Teclas y estado, en la sección 11 de `docs/ESPEC.md`.
+## Guides
 
-## Minar vocabulario y filtros de imagen
+| | |
+|---|---|
+| [Installing and playing](docs/installing.md) | what you need, each system, controls, settings, problems |
+| [Building](docs/building.md) | Linux, Windows, Android, and the tests |
+| [Mods and translations](docs/mods.md) | replacing files, and translating the script in UTF-8 |
+| [Opcodes](docs/opcodes.md) | the script format and every instruction |
 
-- **Texto**: con el juego abierto, cada línea sale por `ws://127.0.0.1:6677` (texthooker-ui, Yomitan) y por `ws://127.0.0.1:6677/ccrt` (yomiocr: además voz, captura y búsqueda en el historial). Solo en esta máquina.
-- **Filtros**: F8 y Mayús+F8 cambian entre lineal, cercano, bicúbico y Anime4K. Los dos últimos necesitan `libshaderc` al compilar (opcional) y SDL 3.4.
+## Status
 
-Se configuran en `xuse-rt.ini`, en la carpeta de datos: `texthooker=6677` (0 = apagado), `capturas_historial=16`, `filtro=lineal`. Detalles y protocolo en `docs/mineria.md`.
+Playable from start to finish: automatic games go from the title to the end and back to the title.
 
-Mods de archivos sueltos y traducción del guion en UTF-8: `docs/mods.md`.
+- **Everything in the original**: all 82 opcodes the script uses, text with ruby and links, transitions, filters, sound, videos, saves, options, history, chapter jumps, the Extra menu and the credits.
+- **Added here**: mods, scripts in UTF-8, quick save, image filters (Anime4K), a texthooker for Yomitan and touch controls.
+- **Not tested yet**: a real Windows machine, a phone and a real gamepad.
 
-## Herramientas (`tools/`)
+It is compared with the original running under Wine, instruction by instruction and frame by frame. The small differences that remain are listed in
+[tools/comparar/README.md](tools/comparar/README.md) (Spanish).
 
-- `tools/manifiesto.c`: recorre la carpeta del juego (`iso/`) y genera un manifiesto TSV con hashes SHA-256 (`tools/sha256.[ch]`), sin imprimir nombres internos.
-- `tools/corromper.c`: prueba de robustez que trunca y corrompe copias en memoria con semilla fija (al menos 10.000 aperturas por formato).
-- `tools/prueba_guion.c`: ejecuta los guiones sin ventana. Solo imprime números.
-- `tools/comparar/`: compara el intérprete y el dibujo con el juego original corriendo.
-
-## Compilación y pruebas
+## Quick start (Linux)
 
 ```sh
-make
-make test
-make asan
-./manifiesto /ruta/al/iso > salida.tsv
+make programa
+./xuse-rt --fuente /path/to/msgothic.ttc /path/to/game     # the folder that contains HD and CD
 ```
 
-También se puede pasar `JUEGO=/ruta/al/iso` a `make test` y `make asan` para incluir copias en memoria de archivos reales en `corromper`.
+## Code
 
-Para Android (`make android`), ver [docs/android.md](docs/android.md).
+| Folder | |
+|---|---|
+| `src/` | the engine: file readers, interpreter, drawing, text, sound and screens. It knows nothing about SDL or the operating system |
+| `programa/` | the program around it: window, input, sound output, saves, videos, texthooker and what is specific to each system |
+| `tools/` | tests, the script translator and the comparison with the original |
+| `android/`, `win/` | packaging |
+| `shaders/`, `terceros/` | third-party code |
 
-## Créditos
+Engine notes, in Spanish: [ESPEC.md](docs/ESPEC.md) (everything known about the engine, with addresses), [OPCIONES.md](docs/OPCIONES.md) (each option), [mineria.md](docs/mineria.md) (texthooker protocol),
+[android.md](docs/android.md) and [windows.md](docs/windows.md).
 
-El esquema de claves y descifrado de GAF4/XARC está basado en [GARbro](https://github.com/morkt/GARbro)
-(Copyright (c) 2014-2020 morkt, licencia MIT).
+## Credits
 
-Los videos se decodifican con [pl_mpeg](https://github.com/phoboslab/pl_mpeg) (Dominic Szablewski, licencia MIT), en `terceros/`.
+- The key scheme and decryption of GAF4 and XARC are based on [GARbro](https://github.com/morkt/GARbro) (Copyright (c) 2014-2020 morkt, MIT licence).
+- Videos are decoded with [pl_mpeg](https://github.com/phoboslab/pl_mpeg) (Dominic Szablewski, MIT licence), in `terceros/`.
+- The shaders in `shaders/` are from [Anime4K](https://github.com/bloc97/Anime4K) (bloc97, MIT licence, `shaders/LICENSE-Anime4K`).
 
-Los shaders de `shaders/` son de [Anime4K](https://github.com/bloc97/Anime4K) (bloc97, licencia MIT, `shaders/LICENSE-Anime4K`).
-
-El código se escribió con ayuda de IA.
+最果てのイマ belongs to its authors. This project is not related to them.
