@@ -5,7 +5,9 @@
 
 enum { MARGEN = 2,                           /* el dibujo grande puede salirse un poco del chico */
        LADO = 4,                             /* del cuadradito en que se promedia el color al fundir */
+       TAN = NIT_TAN, TAL = NIT_TAL,         /* las baldosas: solo en las que tienen letras se repite lo que se dibuja encima */
        SALTO = 14,                           /* de color entre vecinos: mas que eso es un borde, y no se promedia */
+       PEDAZOS = 16000,                      /* si la malla pasa de esto (una mascara justo sobre mucho texto), se hace de nuevo sin ir nunca de a pixel dentro de una letra */
        TOPE = 6000 };                        /* letras; una pantalla llena tiene unas 1500 */
 #define BLANCO 0xffffffu
 
@@ -13,9 +15,9 @@ typedef struct { NitLetra *v; int n, cap; Superficie blanco, negro; uint16_t *du
 typedef struct { uint32_t turno; uint16_t dueno; bool intacto, parejo; int suma[9]; } Celda;       /* suma: la de sumar */
 struct Nitido {
     int w, h; Superficie sin; Banco b[2];
-    Recorte caja;                            /* fuera de aca no hay letras, y sin no vale: es igual a la superficie */
+    Recorte caja; uint8_t *bal; int ban, bal_al;      /* que baldosas tienen letras, todas dentro de caja; en las demas sin no vale: es igual a la superficie */
     uint16_t epoca; int peso; bool tocado;   /* las letras seguidas, sin nada dibujado en el medio, comparten epoca */
-    Superficie t[3]; Celda *cel[2]; uint32_t turno;
+    Superficie t[3]; Celda *cel[2]; uint32_t turno; bool grueso;
 };
 
 /* ---------- rectangulos ---------- */
@@ -26,6 +28,13 @@ static bool adentro(Recorte r, int x, int y) { return x >= r.x0 && x < r.x1 && y
 static Recorte crecer(Recorte r, int n) { return (Recorte){ r.x0 - n, r.y0 - n, r.x1 + n, r.y1 + n }; }
 static void copiar_zona(Superficie *d, const Superficie *s, Recorte r) {
     for (int y = r.y0; y < r.y1 && r.x0 < r.x1; y++) memcpy(d->px + (size_t)y * (size_t)d->w + r.x0, s->px + (size_t)y * (size_t)s->w + r.x0, (size_t)(r.x1 - r.x0) * 4);
+}
+
+static Recorte baldosa(const Nitido *n, int k) { int x = k % n->ban * TAN, y = k / n->ban * TAL; return cruce((Recorte){ x, y, x + TAN, y + TAL }, (Recorte){ 0, 0, n->w, n->h }); }
+/* las que toca r pasan a tener letras */
+static void ocupar(Superficie *s, Recorte r) {
+    Nitido *n = s->nit; if (vacio(r)) return;
+    for (int y = r.y0 / TAL; y <= (r.y1 - 1) / TAL; y++) for (int x = r.x0 / TAN, k = y * n->ban + x; x <= (r.x1 - 1) / TAN; x++, k++) if (!n->bal[k]) { Recorte q = baldosa(n, k); n->bal[k] = 1; copiar_zona(&n->sin, s, q); n->caja = junta(n->caja, q); }
 }
 
 /* ---------- vida ---------- */
@@ -39,14 +48,14 @@ void nit_soltar(Nitido *n) {
     if (!n) return;
     for (int i = 0; i < 2; i++) { free(n->b[i].v); sup_soltar(&n->b[i].blanco); sup_soltar(&n->b[i].negro); free(n->b[i].dueno); free(n->cel[i]); }
     for (int i = 0; i < 3; i++) sup_soltar(&n->t[i]);
-    sup_soltar(&n->sin); free(n);
+    sup_soltar(&n->sin); free(n->bal); free(n);
 }
 bool nit_poner(Superficie *s, bool con) {
     if (!con) { nit_soltar(s->nit); s->nit = NULL; return true; }
     if (s->nit) return true;
     Nitido *n = calloc(1, sizeof *n); if (!n) return false;
-    n->w = s->w; n->h = s->h;
-    if (!sup_crear(&n->sin, s->w, s->h, false) || !banco_abrir(&n->b[0], s->w, s->h)) { nit_soltar(n); return false; }
+    n->w = s->w; n->h = s->h; n->ban = (s->w + TAN - 1) / TAN; n->bal_al = (s->h + TAL - 1) / TAL;
+    if (!(n->bal = calloc((size_t)n->ban * (size_t)n->bal_al, 1)) || !sup_crear(&n->sin, s->w, s->h, false) || !banco_abrir(&n->b[0], s->w, s->h)) { nit_soltar(n); return false; }
     s->nit = n; return true;
 }
 bool nit_hay(const Superficie *s) { return s->nit && !vacio(s->nit->caja); }
@@ -56,12 +65,17 @@ void nit_borrar(Superficie *s) {
         Banco *b = &n->b[i]; b->n = 0;
         for (int y = n->caja.y0; b->dueno && y < n->caja.y1; y++) memset(b->dueno + (size_t)y * (size_t)n->w + n->caja.x0, 0, (size_t)(n->caja.x1 - n->caja.x0) * sizeof *b->dueno);
     }
-    n->caja = (Recorte){ 0, 0, 0, 0 }; n->epoca = 0; n->tocado = false;
+    memset(n->bal, 0, (size_t)n->ban * (size_t)n->bal_al); n->caja = (Recorte){ 0, 0, 0, 0 }; n->epoca = 0; n->tocado = false;
 }
 void nit_pisado(Superficie *s, int x0, int y0, int x1, int y1) {
     Nitido *n = s->nit; if (!nit_hay(s)) return;
-    Recorte r = cruce(n->caja, (Recorte){ x0, y0, x1, y1 }); n->tocado = true;
-    for (int y = r.y0; y < r.y1; y++) for (int x = r.x0, k = y * n->w + x; x < r.x1; x++, k++) { n->sin.px[k] = s->px[k]; n->b[0].dueno[k] = 0; if (n->b[1].dueno) n->b[1].dueno[k] = 0; }
+    Recorte r = { x0, y0, x1, y1 }, q = cruce(n->caja, r); if (vacio(q)) return;
+    if (q.x0 == n->caja.x0 && q.y0 == n->caja.y0 && q.x1 == n->caja.x1 && q.y1 == n->caja.y1) { nit_borrar(s); return; }
+    n->tocado = true;
+    for (int y = q.y0 / TAL; y <= (q.y1 - 1) / TAL; y++) for (int x = q.x0 / TAN, k = y * n->ban + x; x <= (q.x1 - 1) / TAN; x++, k++) if (n->bal[k]) {
+        Recorte b = baldosa(n, k), c = cruce(b, q); if (c.x0 == b.x0 && c.y0 == b.y0 && c.x1 == b.x1 && c.y1 == b.y1) n->bal[k] = 0;
+        copiar_zona(&n->sin, s, c); for (int i = 0; i < 2; i++) for (int j = c.y0; n->b[i].dueno && j < c.y1; j++) memset(n->b[i].dueno + (size_t)j * (size_t)n->w + c.x0, 0, (size_t)(c.x1 - c.x0) * sizeof(uint16_t));
+    }
 }
 static bool lista_copiar(Banco *d, const Banco *s) {
     if (d->cap < s->n) { NitLetra *q = realloc(d->v, (size_t)s->n * sizeof *q); if (!q) return false; d->v = q; d->cap = s->n; }
@@ -79,7 +93,7 @@ void nit_copiar(Superficie *d, const Superficie *s) {
     nit_borrar(d); if (!nit_hay(s) || d->w != s->w || d->h != s->h || !nit_poner(d, true)) return;
     Nitido *a = d->nit; const Nitido *b = s->nit; Recorte r = b->caja;
     if ((b->b[1].n && !banco_abrir(&a->b[1], a->w, a->h)) || !lista_copiar(&a->b[0], &b->b[0]) || !lista_copiar(&a->b[1], &b->b[1])) { a->b[0].n = a->b[1].n = 0; return; }
-    copiar_zona(&a->sin, &b->sin, r);
+    copiar_zona(&a->sin, &b->sin, r); memcpy(a->bal, b->bal, (size_t)a->ban * (size_t)a->bal_al);
     for (int i = 0; i < 2; i++) if (b->b[i].n) {
         copiar_zona(&a->b[i].blanco, &b->b[i].blanco, r); copiar_zona(&a->b[i].negro, &b->b[i].negro, r);
         for (int y = r.y0; y < r.y1; y++) memcpy(a->b[i].dueno + (size_t)y * (size_t)a->w + r.x0, b->b[i].dueno + (size_t)y * (size_t)a->w + r.x0, (size_t)(r.x1 - r.x0) * sizeof(uint16_t));
@@ -88,15 +102,6 @@ void nit_copiar(Superficie *d, const Superficie *s) {
 }
 
 /* ---------- al componer ---------- */
-static void extender(Superficie *s, Recorte r) {
-    Nitido *n = s->nit; Recorte a = n->caja, b = junta(a, r);
-    if (vacio(a)) copiar_zona(&n->sin, s, b);
-    else {
-        copiar_zona(&n->sin, s, (Recorte){ b.x0, b.y0, b.x1, a.y0 }); copiar_zona(&n->sin, s, (Recorte){ b.x0, a.y1, b.x1, b.y1 });
-        copiar_zona(&n->sin, s, (Recorte){ b.x0, a.y0, a.x0, a.y1 }); copiar_zona(&n->sin, s, (Recorte){ a.x1, a.y0, b.x1, a.y1 });
-    }
-    n->caja = b;
-}
 /* lo que queda de un color c sobre el fondo f con ese peso */
 static uint32_t velado(uint32_t f, uint32_t c, int peso) { uint32_t r = 0; for (int k = 0; k < 24; k += 8) { int d = (int)(f >> k & 255); r |= (uint32_t)(d + (((int)(c >> k & 255) - d) * peso >> 8)) << k; } return r; }
 static int ganancia(uint32_t w, uint32_t g) { int m = 0; for (int k = 0; k < 24; k += 8) { int d = abs((int)(w >> k & 255) - (int)(g >> k & 255)); if (d > m) m = d; } return m; }
@@ -126,7 +131,7 @@ void nit_letra(Superficie *s, const NitLetra *l, int peso) {
     if (b->n >= TOPE) nit_borrar(s);
     if (lleno && b->n * 2 >= b->cap) { int q = b->cap ? b->cap * 2 : 256; NitLetra *v = realloc(b->v, (size_t)q * sizeof *v); if (!v) { nit_borrar(s); return; } b->v = v; b->cap = q; }
     if (!n->epoca || n->tocado || peso != n->peso) { n->epoca++; n->tocado = false; n->peso = peso; }
-    extender(s, g);
+    ocupar(s, g);
     for (int y = g.y0; y < g.y1; y++) for (int x = g.x0, k = y * n->w + x; x < g.x1; x++, k++) {
         uint16_t era = b->dueno[k]; bool vieja = n->b[1].n && n->b[1].dueno[k];
         if (era == n->epoca) continue;
@@ -139,11 +144,25 @@ void nit_letra(Superficie *s, const NitLetra *l, int peso) {
     }
     NitLetra *q = &b->v[b->n++]; *q = *l; q->corte = corte; q->epoca = n->epoca;
 }
-int nit_planos(Superficie *s, const Recorte *r, Superficie *p[5], Recorte *zona) {
-    Nitido *n = s->nit; int k = 0; if (!nit_hay(s)) return 0;
-    *zona = r ? cruce(*r, n->caja) : n->caja; if (vacio(*zona)) return 0;
-    n->tocado = true; p[k++] = &n->sin; for (int i = 0; i < 2; i++) if (n->b[i].n) { p[k++] = &n->b[i].blanco; p[k++] = &n->b[i].negro; }
-    return k;
+bool nit_planos(Superficie *s, const Recorte *r, NitPlanos *p) {
+    Nitido *n = s->nit; p->n = p->n_z = 0; if (!nit_hay(s)) return false;
+    Recorte q = r ? cruce(*r, n->caja) : n->caja; if (vacio(q)) return false;
+    int antes = 0;                           /* las zonas de la fila de arriba que siguen igual crecen hacia abajo */
+    for (int y = q.y0 / TAL; y <= (q.y1 - 1) / TAL; y++) {
+        int fila = p->n_z;
+        for (int x = q.x0 / TAN; x <= (q.x1 - 1) / TAN; x++) {
+            if (!n->bal[y * n->ban + x]) continue;
+            int x0 = x; while (x < (q.x1 - 1) / TAN && n->bal[y * n->ban + x + 1]) x++;
+            Recorte z = cruce(q, (Recorte){ x0 * TAN, y * TAL, (x + 1) * TAN, (y + 1) * TAL }); int k = antes;
+            while (k < fila && !(p->z[k].x0 == z.x0 && p->z[k].x1 == z.x1 && p->z[k].y1 == z.y0)) k++;
+            if (k < fila) p->z[k].y1 = z.y1; else if (p->n_z < NIT_ZONAS) p->z[p->n_z++] = z; else { p->z[0] = q; p->n_z = 1; goto listo; }       /* no pasa con 800x600 */
+        }
+        while (antes < fila && p->z[antes].y1 <= y * TAL) antes++;
+    }
+    if (!p->n_z) return false;
+listo:
+    n->tocado = true; p->p[p->n++] = &n->sin; for (int i = 0; i < 2; i++) if (n->b[i].n) { p->p[p->n++] = &n->b[i].blanco; p->p[p->n++] = &n->b[i].negro; }
+    return true;
 }
 bool nit_solo_grises(const Superficie *s) {
     for (int i = 0; nit_hay(s) && i < 2; i++) for (int k = 0; k < s->nit->b[i].n; k++) {
@@ -162,9 +181,9 @@ void nit_fundir(Superficie *s, const Superficie *vieja, NitMezcla f, void *u) {
     Banco *b = n->b; hornear_viejas(s);
     for (int i = 0; i < 3; i++) if (!n->t[i].px && !sup_crear(&n->t[i], n->w, n->h, false)) { nit_borrar(s); return; }
     if (o && !banco_abrir(&b[1], n->w, n->h)) { nit_borrar(s); return; }
-    if (o) extender(s, o->caja);
+    for (int k = 0; o && k < n->ban * n->bal_al; k++) if (o->bal[k]) ocupar(s, baldosa(n, k));
     Recorte r = n->caja; const Superficie *sin = &n->t[0], *bla = sin, *neg = sin;           /* con que se mezcla cada plano: la vieja sin letras */
-    copiar_zona(&n->t[0], vieja, r); if (o) copiar_zona(&n->t[0], &o->sin, o->caja);
+    copiar_zona(&n->t[0], vieja, r); for (int k = 0; o && k < n->ban * n->bal_al; k++) if (o->bal[k]) copiar_zona(&n->t[0], &o->sin, baldosa(n, k));
     if (o) {
         copiar_zona(&b[1].blanco, &n->sin, r); copiar_zona(&b[1].negro, &n->sin, r);
         for (int y = o->caja.y0; y < o->caja.y1; y++) memcpy(b[1].dueno + (size_t)y * (size_t)n->w + o->caja.x0, o->b[0].dueno + (size_t)y * (size_t)n->w + o->caja.x0, (size_t)(o->caja.x1 - o->caja.x0) * sizeof(uint16_t));
@@ -188,7 +207,11 @@ void nit_fundir(Superficie *s, const Superficie *vieja, NitMezcla f, void *u) {
 }
 
 /* ---------- al mostrar ---------- */
-const Superficie *nit_sin_texto(const Superficie *s, Recorte *r) { if (!nit_hay(s)) return NULL; *r = s->nit->caja; return &s->nit->sin; }
+const Superficie *nit_sin_texto(const Superficie *s, Recorte *r) {
+    Nitido *n = s->nit; if (!nit_hay(s)) return NULL;
+    for (int y = n->caja.y0 / TAL; y <= (n->caja.y1 - 1) / TAL; y++) for (int x = n->caja.x0 / TAN, k = y * n->ban + x; x <= (n->caja.x1 - 1) / TAN; x++, k++) if (!n->bal[k]) copiar_zona(&n->sin, s, baldosa(n, k));
+    *r = n->caja; return &n->sin;
+}
 int nit_cuantas(const Superficie *s, int banco) { return nit_hay(s) ? s->nit->b[banco].n : 0; }
 const NitLetra *nit_ver(const Superficie *s, int banco, int i) { return &s->nit->b[banco].v[i]; }
 
@@ -211,7 +234,7 @@ static const Celda *celda(Nitido *n, int banco, int cx, int cy) {
     }
     if (c->intacto) { for (int h = 0; h < 3; h++) c->suma[h] = 255 * LADO * LADO; return c; }                 /* la imagen de abajo ahi no importa */
     int uno[9] = { 0 }; sumar(uno, n, b, cy * LADO * n->w + cx * LADO);
-    for (int y = cy * LADO; c->parejo && y < y1; y++) for (int x = cx * LADO; x < x1; x++) { int v[9] = { 0 }; sumar(v, n, b, y * n->w + x); if (!cerca(v, uno, 1)) c->parejo = false; for (int h = 0; h < 9; h++) c->suma[h] += v[h]; }
+    for (int y = cy * LADO; c->parejo && y < y1; y++) for (int x = cx * LADO; x < x1; x++) { int v[9] = { 0 }; sumar(v, n, b, y * n->w + x); if (!cerca(v, uno, 1)) c->parejo = n->grueso; for (int h = 0; h < 9; h++) c->suma[h] += v[h]; }
     return c;
 }
 typedef struct { float m, c[3]; } Tinta;     /* cuanto se ve y de que color */
@@ -265,7 +288,7 @@ static int estado(Nitido *n, int banco, const NitLetra *l) {
 static Tinta esquina(Nitido *n, int banco, const Celda *yo, int cx, int cy, const float color[3]) {
     int v[9] = { 0 }, k = 0, con = 0;
     for (int j = 0; j < 4; j++) {
-        const Celda *c = celda(n, banco, cx - (j & 1), cy - (j >> 1)); if (!c || !c->parejo || c->dueno != yo->dueno || !cerca(c->suma, yo->suma, LADO * LADO)) continue;
+        const Celda *c = celda(n, banco, cx - (j & 1), cy - (j >> 1)); if (!c || !c->parejo || c->dueno != yo->dueno || (!n->grueso && !cerca(c->suma, yo->suma, LADO * LADO))) continue;
         k++; con += !c->intacto; for (int h = 0; h < 9; h++) v[h] += c->suma[h];
     }
     for (int h = 6; h < 9 && con; h++) v[h] = v[h] * k / con;
@@ -316,7 +339,7 @@ static void parte(Nitido *n, int banco, const NitLetra *l, const NitCuadro *q, u
 }
 bool nit_malla(const Superficie *s, NitGlifo g, void *u, NitMalla *m) {
     m->n_v = m->n_i = m->n_t = 0; m->mal = false; Nitido *n = s->nit; if (!nit_hay(s)) return false;
-    n->turno++;
+    n->turno++; n->grueso = false;
     for (int i = 1; i >= 0; i--) {
         Banco *b = &n->b[i]; if (!b->n) continue;
         if (!n->cel[i] && !(n->cel[i] = calloc((size_t)((n->w + LADO - 1) / LADO) * (size_t)((n->h + LADO - 1) / LADO), sizeof(Celda)))) return false;
@@ -324,6 +347,7 @@ bool nit_malla(const Superficie *s, NitGlifo g, void *u, NitMalla *m) {
             const NitLetra *l = &b->v[k]; NitCuadro q; int e = estado(n, i, l); if (e == OCULTA) continue;
             if (l->sombra_alfa && g(u, l, e == VELADA ? NIT_SOMBRA_SOLA : NIT_SOMBRA, &q)) parte(n, i, l, &q, l->sombra_color, (float)l->sombra_alfa / 256, e == INTACTA, m);
             if (g(u, l, NIT_CUERPO, &q)) parte(n, i, l, &q, l->color, 1, e == INTACTA, m);
+            if (!n->grueso && m->n_i > PEDAZOS * 6) { n->grueso = true; n->turno++; m->n_v = m->n_i = m->n_t = 0; i = 2; break; }
         }
     }
     return !m->mal && m->n_i;

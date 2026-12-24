@@ -46,10 +46,10 @@ static uint32_t de_hsl(uint32_t p, int H, int S, int L) {              /* 0x4369
 
 bool filtro_aplicar(Superficie *d, int tipo, int peso, int mezcla, const uint8_t *q, const uint8_t *paleta) {
     if (d->nit) {                            /* los que miran un solo pixel se aplican tambien a las letras; los que mezclan canales, si no tienen color */
-        Superficie *p[5], sola = sup_sola(d); Recorte z;
-        if (tipo == FILTRO_NEGATIVO || tipo == FILTRO_BRILLO || tipo == FILTRO_COLOR || ((tipo == FILTRO_TONO || tipo == FILTRO_GRISES || tipo == FILTRO_MONOCROMO || tipo == FILTRO_BRILLO_INV) && nit_solo_grises(d)))
-            for (int k = nit_planos(d, NULL, p, &z); k--; ) filtro_aplicar(&(Superficie){ .w = d->w, .h = z.y1 - z.y0, .px = p[k]->px + (size_t)z.y0 * (size_t)d->w }, tipo, peso, mezcla, q, paleta);
-        else nit_borrar(d);
+        Superficie sola = sup_sola(d); NitPlanos p;
+        if (tipo == FILTRO_NEGATIVO || tipo == FILTRO_BRILLO || tipo == FILTRO_COLOR || ((tipo == FILTRO_TONO || tipo == FILTRO_GRISES || tipo == FILTRO_MONOCROMO || tipo == FILTRO_BRILLO_INV) && nit_solo_grises(d))) {
+            if (nit_planos(d, NULL, &p)) for (int k = 0; k < p.n; k++) filtro_aplicar(p.p[k], tipo, peso, mezcla, q, paleta);
+        } else nit_borrar(d);
         return filtro_aplicar(&sola, tipo, peso, mezcla, q, paleta);
     }
     size_t n = (size_t)d->w * (size_t)d->h; Superficie t = { .w = d->w, .h = d->h, .px = malloc(n * 4) }; if (!t.px) return false;

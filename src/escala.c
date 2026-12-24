@@ -29,7 +29,7 @@ bool sup_escalar(Superficie *dst, const Superficie *src, int32_t px, int32_t py,
     if ((modo != MZ_NORMAL && modo != MZ_COPIA && modo != MZ_AGREGA) || dst->alfa) return false;
     if (chica(sx, sy) || peso <= 0) return true;                                       /* 0x42b2cc */
     int w = src->w, h = src->h; Recorte c = escala_caja(dst->w, dst->h, w, h, px, py, sx, sy, angulo); if (c.x0 >= c.x1) return true;
-    if (dst->nit) { Superficie *p[5]; Recorte z; int k = nit_planos(dst, &c, p, &z); while (k--) sup_escalar(p[k], src, px, py, sx, sy, angulo, peso, modo); }
+    if (dst->nit) { NitPlanos p; if (nit_planos(dst, &c, &p)) for (int k = 0; k < p.n; k++) sup_escalar(p.p[k], src, px, py, sx, sy, angulo, peso, modo); }
     int32_t R[4]; girar(R, angulo);
     int32_t ix = (int32_t)((INT64_C(1) << 32) / sx), iy = (int32_t)((INT64_C(1) << 32) / sy);   /* 0x42a430 */
     int32_t M[4] = { por(R[0], ix), por(R[1], ix), por(R[2], iy), por(R[3], iy) };     /* 0x42a470: pasos en src por columna y por fila */

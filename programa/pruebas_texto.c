@@ -12,7 +12,7 @@
 
 typedef struct { float v[3]; } Punto;
 static struct {
-    bool si; long cuadros, medidos, con, sin_malla, letras, veladas, faltan, corridas, flacas, sobran, malas_img; double suma_dx, suma_dy, suma_d, peor_d, suma_masa, suma_masa2, ms, peor_ms, dif; int cada; bool detalle; FILE *sumas; Punto *a, *b;
+    bool si; long con_ms, cuadros, medidos, con, sin_malla, letras, veladas, faltan, corridas, flacas, sobran, malas_img; double suma_dx, suma_dy, suma_d, peor_d, suma_masa, suma_masa2, ms, peor_ms, dif; int cada; bool detalle; FILE *sumas; Punto *a, *b;
     struct { long n; double masa, dx, dy; } tam[2][80];          /* por tamano, normal y negrita */
 } M;
 
@@ -39,9 +39,12 @@ static bool leer(Programa *p, Punto *o) {
 bool medir_texto(Programa *p) {
     if (!M.si) return false;
     if (M.sumas) fprintf(M.sumas, "%08x\n", suma(&p->pant.cuadro));
-    uint64_t t0 = SDL_GetPerformanceCounter(); mostrar(p); double ms = (double)(SDL_GetPerformanceCounter() - t0) * 1000 / (double)SDL_GetPerformanceFrequency(); long n = M.cuadros++; if (n) { M.ms += ms; if (ms > M.peor_ms) M.peor_ms = ms; }
+    uint64_t t0 = SDL_GetPerformanceCounter(); mostrar(p); long n = M.cuadros++;
     const Superficie *c = &p->pant.cuadro; Recorte r; const Superficie *sin = nit_sin_texto(c, &r); M.con += sin != NULL;
-    if (p->en_video || !sin || p->cartel_ms || n % M.cada) { SDL_RenderPresent(p->ren); return true; }
+    if (p->en_video || !sin || p->cartel_ms || n % M.cada != M.cada - 1) {
+        SDL_RenderPresent(p->ren); double ms = (double)(SDL_GetPerformanceCounter() - t0) * 1000 / (double)SDL_GetPerformanceFrequency(); M.ms += ms; M.con_ms++; if (ms > M.peor_ms) M.peor_ms = ms;
+        return true;
+    }
     bool ok = leer(p, M.a); SDL_SetRenderDrawColor(p->ren, 0, 0, 0, 255); SDL_Texture *t = ampliar_pases(p->ren, p->tex); SDL_RenderClear(p->ren); ampliar_dibujar(p->ren, t);
     ok = ok && leer(p, M.b); SDL_RenderPresent(p->ren); if (!ok) { M.malas_img++; return true; }
     M.medidos++; static uint8_t tapa[PANT_W * PANT_H]; memset(tapa, 0, sizeof tapa); double fuera = 0;
@@ -71,7 +74,7 @@ int medir_texto_terminar(void) {
     if (M.sumas) fclose(M.sumas);
     double n = M.letras > M.faltan ? (double)(M.letras - M.faltan) : 1, q = M.suma_masa / n;
     printf("texto: %ld cuadros, %ld con letras aparte, %ld medidos; %ld letras (%ld mas casi invisibles): %ld faltan, %ld corridas mas de 1 pixel, %ld con otro peso; cuadros con tinta de mas: %ld\n", M.cuadros, M.con, M.medidos, M.letras, M.veladas, M.faltan, M.corridas, M.flacas, M.sobran);
-    printf("  corrimiento medio %.3f,%.3f (distancia media %.3f, la peor %.2f); tinta %.3f +- %.3f; diferencia media con el cuadro %.3f de 255; mostrar %.2f ms, el peor %.1f\n", M.suma_dx / n, M.suma_dy / n, M.suma_d / n, M.peor_d, q, sqrt(fmax(0, M.suma_masa2 / n - q * q)), M.medidos ? M.dif / (double)M.medidos : 0, M.cuadros > 1 ? M.ms / (double)(M.cuadros - 1) : 0, M.peor_ms);
+    printf("  corrimiento medio %.3f,%.3f (distancia media %.3f, la peor %.2f); tinta %.3f +- %.3f; diferencia media con el cuadro %.3f de 255; mostrar y presentar %.2f ms, el peor %.1f\n", M.suma_dx / n, M.suma_dy / n, M.suma_d / n, M.peor_d, q, sqrt(fmax(0, M.suma_masa2 / n - q * q)), M.medidos ? M.dif / (double)M.medidos : 0, M.con_ms ? M.ms / (double)M.con_ms : 0, M.peor_ms);
     for (int g = 0; g < 2; g++) for (int i = 0; i < 80; i++) if (M.tam[g][i].n) { double c = (double)M.tam[g][i].n; printf("  tamano %d%s: %ld letras, tinta %.3f, corrimiento %.2f,%.2f\n", i, g ? " negrita" : "", M.tam[g][i].n, M.tam[g][i].masa / c, M.tam[g][i].dx / c, M.tam[g][i].dy / c); }
     free(M.a); free(M.b); return M.faltan * 1000 > M.letras || M.corridas * 20 > M.letras || M.malas_img != 0 || M.sobran * 100 > M.medidos;
 }

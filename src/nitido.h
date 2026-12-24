@@ -33,8 +33,10 @@ void nit_copiar(Superficie *d, const Superficie *s);     /* las de s, despues de
 void nit_pisado(Superficie *s, int x0, int y0, int x1, int y1);         /* despues de escribir directo en esos pixeles: lo de abajo ya no se ve */
 /* antes de dibujar la letra en s; caja: lo que ocupa su dibujo; peso 0..256 */
 void nit_letra(Superficie *s, const NitLetra *l, int peso);
-/* las superficies a las que hay que hacerles lo mismo que a s; 0 si no hay letras o si r (NULL: todo) no las toca. En zona, donde hace falta */
-int nit_planos(Superficie *s, const Recorte *r, Superficie *p[5], Recorte *zona);
+/* las superficies a las que hay que hacerles lo mismo que a s, y en que zonas; false si no hay letras o si r (NULL: todo) no las toca */
+enum { NIT_TAN = 32, NIT_TAL = 16, NIT_ZONAS = 13 * 38 };
+typedef struct { Superficie *p[5]; int n; Recorte z[NIT_ZONAS]; int n_z; } NitPlanos;
+bool nit_planos(Superficie *s, const Recorte *r, NitPlanos *p);
 bool nit_solo_grises(const Superficie *s);   /* las letras no tienen color: un filtro que mezcla los canales las trata bien */
 /* antes de hacer s = f(s, vieja), donde cada pixel depende solo de los dos que hay en ese lugar. f puede limitarse a r */
 typedef void (*NitMezcla)(void *u, Superficie *s, const Superficie *vieja, const Recorte *r);

@@ -13,11 +13,6 @@ bool sup_crear(Superficie *s, int w, int h, bool alfa) {
 void sup_soltar(Superficie *s) { free(s->px); free(s->alfa); nit_soltar(s->nit); *s = (Superficie){ 0 }; }
 void sup_copiar(Superficie *d, const Superficie *s) { memcpy(d->px, s->px, (size_t)d->w * (size_t)d->h * 4); nit_copiar(d, s); }
 void sup_negro(Superficie *s) { memset(s->px, 0, (size_t)s->w * (size_t)s->h * 4); nit_borrar(s); }
-/* lo que se va a dibujar en r encima de las letras: si las tapa a todas, se olvidan */
-static int sobre_letras(Superficie *d, const Recorte *r, bool opaco, Superficie *p[5], Recorte *zona) {
-    int k = nit_planos(d, r, p, zona); Recorte c; if (!k || !opaco || !nit_sin_texto(d, &c) || r->x0 > c.x0 || r->y0 > c.y0 || r->x1 < c.x1 || r->y1 < c.y1) return k;
-    nit_borrar(d); return 0;
-}
 
 /* pmulhw << 8 | pmullw >> 8: los bits 8..23 del producto, en 16 bits */
 static inline int16_t mul8(int16_t a, int16_t b) { return (int16_t)(uint16_t)((uint32_t)((int32_t)a * b) >> 8); }
@@ -54,6 +49,10 @@ static inline void mez_alfa(uint32_t *d, uint8_t *da, uint32_t s, uint32_t sa, u
     *d = r;
 }
 
+static bool opaca(const Superficie *s, int x, int y, int w, int h) {
+    for (int j = y; s->alfa && j < y + h; j++) { const uint8_t *a = s->alfa + (size_t)j * (size_t)s->w + x; if (a[0] != 255 || memcmp(a, a + 1, (size_t)w - 1)) return false; }
+    return true;
+}
 bool sup_mezclar_sub(Superficie *dst, int x, int y, const Superficie *src, const Recorte *src_rec, int peso, int modo, const Recorte *rec) {
     Recorte sr = src_rec ? *src_rec : (Recorte){ 0, 0, src->w, src->h };
     if (sr.x0 < 0) { x -= sr.x0; sr.x0 = 0; }
@@ -75,8 +74,9 @@ bool sup_mezclar_sub(Superficie *dst, int x, int y, const Superficie *src, const
     if ((modo == MZ_SUMA || modo == MZ_MULT || modo == MZ_PANTALLA || modo == MZ_AGREGA) && dst->alfa && src->alfa) return false;   /* sin hacer: el destino con alfa solo esta en la mezcla normal */
     if (r.x0 >= r.x1 || r.y0 >= r.y1) return true;
     if (dst->nit) {
-        Superficie *p[5]; Recorte z; int k = sobre_letras(dst, &r, modo == MZ_COPIA || (modo == MZ_NORMAL && !src->alfa && peso == 0x100), p, &z);
-        while (k--) sup_mezclar_sub(p[k], x, y, src, &sr, peso, modo, &z);
+        NitPlanos p; Superficie sola = sup_sola(dst);
+        if (modo == MZ_COPIA || (modo == MZ_NORMAL && peso == 0x100 && nit_hay(dst) && opaca(src, r.x0 - x + sr.x0, r.y0 - y + sr.y0, r.x1 - r.x0, r.y1 - r.y0))) { sup_mezclar_sub(&sola, x, y, src, &sr, peso, modo, &r); nit_pisado(dst, r.x0, r.y0, r.x1, r.y1); return true; }        /* tapa */
+        if (nit_planos(dst, &r, &p)) for (int k = 0; k < p.n; k++) for (int i = 0; i < p.n_z; i++) sup_mezclar_sub(p.p[k], x, y, src, &sr, peso, modo, &p.z[i]);
     }
     int n = r.x1 - r.x0;
     for (int j = r.y0; j < r.y1; j++) {
@@ -88,7 +88,10 @@ bool sup_mezclar_sub(Superficie *dst, int x, int y, const Superficie *src, const
         } else if (modo != MZ_NORMAL) for (int i = 0; i < n; i++) {
             int a = sa ? (int)((uint32_t)peso * sa[i] >> 8) : peso; d[i] = modo == MZ_MULT ? mult(s[i], d[i], a) : modo == MZ_PANTALLA ? pantalla_mz(s[i], d[i], a) : modo == MZ_AGREGA ? agrega(s[i], d[i], a) : mez(suma_sat(s[i], d[i]), d[i], (int16_t)a);   /* 0x425d70 */
         } else if (sa && da) for (int i = 0; i < n; i++) mez_alfa(d + i, da + i, s[i], sa[i], (uint32_t)peso);
-        else for (int i = 0; i < n; i++) d[i] = mez(s[i], d[i], (int16_t)(sa ? (uint32_t)peso * sa[i] >> 8 : (uint32_t)peso));
+        else if (sa) for (int i = 0; i < n; i++) {
+            while (n - i >= 8 && !memcmp(sa + i, "\0\0\0\0\0\0\0", 8)) i += 8;                      /* lo transparente no cambia nada */
+            if (i < n) d[i] = mez(s[i], d[i], (int16_t)((uint32_t)peso * sa[i] >> 8));
+        } else for (int i = 0; i < n; i++) d[i] = mez(s[i], d[i], (int16_t)peso);
     }
     return true;
 }
@@ -110,7 +113,10 @@ void sup_solido_alfa(Superficie *dst, int x, int y, int w, int h, uint32_t color
     if (r.x1 > x + w) r.x1 = x + w;
     if (r.y1 > y + h) r.y1 = y + h;
     if (r.x0 >= r.x1 || r.y0 >= r.y1) return;
-    if (dst->nit) { Superficie *p[5]; Recorte z; int k = sobre_letras(dst, &r, !masc && peso >= 0x100, p, &z); while (k--) sup_solido_alfa(p[k], x, y, w, h, color, masc, m_paso, peso, &z); }
+    if (dst->nit) {
+        NitPlanos p; Superficie sola = sup_sola(dst); if (!masc && peso >= 0x100) { sup_solido_alfa(&sola, x, y, w, h, color, NULL, 0, peso, &r); nit_pisado(dst, r.x0, r.y0, r.x1, r.y1); return; }
+        if (nit_planos(dst, &r, &p)) for (int k = 0; k < p.n; k++) for (int i = 0; i < p.n_z; i++) sup_solido_alfa(p.p[k], x, y, w, h, color, masc, m_paso, peso, &p.z[i]);
+    }
     int cr = (int)(color >> 16 & 255), cg = (int)(color >> 8 & 255), cb = (int)(color & 255);
     for (int j = r.y0; j < r.y1; j++) {
         size_t id = (size_t)j * (size_t)dst->w + (size_t)r.x0;
