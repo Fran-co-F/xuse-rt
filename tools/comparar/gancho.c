@@ -3,6 +3,7 @@
  *   gancho_tarea   reemplaza la llamada de 0x409333 (la unica que ejecuta la accion de una tarea)
  *   gancho_cuadro  se antepone a tareas_cuadro (0x409810): cuenta cuadros y pone la entrada sintetica
  *   gancho_azar    reemplaza las llamadas a rand() de MeltDown (0x445497) y del ruido (0x4195ec): serie propia que arranca en 1 con cada grabacion
+ *   espia_*        al principio de sonido_tocar (0x47fe30), sonido_parar (0x480080), sonido_parar_canal (0x480170) y el sonido de sistema (0x480a60)
  *   gancho_reloj   reemplaza 0x4bb8c0: dt fijo, para que dos corridas den lo mismo
  * Solo guarda numeros. Lo lee og.py con /proc/PID/mem. */
 #include <stdint.h>
@@ -28,6 +29,7 @@ typedef struct {
     uint32_t azar;                           /* estado de gancho_azar */
     uint32_t h_capas, h_vars;                /* lo ultimo que se volco */
     uint32_t manual, pasos, entrada, previa, rueda, foto_ya;     /* a mano: corre 'pasos' cuadros con esa entrada y espera (guion.py) */
+    uint32_t espia;                          /* anotar los pedidos de sonido */
 } Ctl;
 #define C ((volatile Ctl *)CTL)
 
@@ -36,7 +38,7 @@ typedef struct {
     uint32_t escena, pc, escena2, pc2;                   /* antes y despues; pc en bytes */
     uint32_t flags, flanco, n_pila, transicion, texto, extra; /* flags: skip, auto, trans_saltada, modo_juego */
 } Reg;                                                   /* 64 bytes */
-/* Con cuadro = ~0 es un anexo del registro siguiente: accion = 1 capas (sig = cuantas), 2 una capa, 3 variables locales, 4 globales */
+/* Con cuadro = ~0 es un anexo del registro siguiente: accion = 1 capas (sig = cuantas), 2 una capa, 3 variables locales, 4 globales, 5 un pedido de sonido */
 
 static void donde(uint32_t *e, uint32_t *pc) {
     uint32_t esc = U32(0x5194e4), p = U32(0x5194e8), est = U32(0x51f868);
@@ -87,6 +89,20 @@ __attribute__((section(".text.2"))) void gancho_reloj(void) {        /* 0x4bb8c0
 }
 
 __attribute__((section(".text.3"))) int gancho_azar(void) { C->azar = C->azar * 214013u + 2531011u; return (int)(C->azar >> 16 & 0x7fff); }
+
+/* las cuatro empiezan con push ebp; mov ebp,esp; and esp,-8 (6 bytes): og.py los pisa con el salto y aca se repiten */
+#define ESPIA(sec, nom, i, sigue) __attribute__((section(sec), naked)) void nom(void) { \
+    __asm__("pushal; push %esp; push $" #i "; call espiar; add $8, %esp; popal; push %ebp; mov %esp, %ebp; and $-8, %esp; push $" #sigue "; ret"); }
+ESPIA(".text.4", espia_tocar, 0, 0x47fe36)
+ESPIA(".text.5", espia_parar, 1, 0x480086)
+ESPIA(".text.6", espia_canal, 2, 0x480176)
+ESPIA(".text.7", espia_sistema, 3, 0x480a66)
+void espiar(uint32_t i, const uint32_t *r) {                      /* r: edi esi ebp esp ebx edx ecx eax, vuelta, pila */
+    uint32_t a[16]; if (!C->espia || !C->buf) return;
+    for (int k = 0; k < 16; k++) a[k] = 0;
+    a[0] = ~0u; a[1] = C->cuadro; a[2] = 5; a[3] = i; a[4] = r[6]; a[5] = r[5]; a[6] = r[7]; a[7] = r[9]; a[8] = r[10]; a[9] = r[11]; a[10] = r[8];
+    anotar(a);
+}
 
 uint32_t gancho_tarea(uint32_t t, uint32_t arg) {
     Reg r; uint32_t a = U32(t + 0x14);
@@ -141,14 +157,14 @@ void gancho_cuadro(void) {
     C->parado = 0; C->cuadro++;
     if (C->manual) {
         uint32_t v = C->entrada, antes = C->previa; C->pasos--; C->previa = v;
-        U32(0x520574) = antes & ~v; U32(0x520570) = v & ~antes; U32(0x52056c) = v;
+        U32(0x520574) = U32(0x520570) = v & ~antes; U32(0x520578) = antes & ~v; U32(0x52056c) = v;
         U8(0x51e7a4) = (v & 3) || (!(v & 0xfffefffc) && (U32(0x51fe5c) != C->x || U32(0x51fe60) != C->y));     /* 0x406f30: se movio el mouse */
         U32(0x51fe5c) = C->x; U32(0x51fe60) = C->y; U32(0x51fbd0) = C->rueda; C->rueda = 0;
         return;
     }
     if (C->clic) {
         uint32_t v = C->cuadro % C->clic == 0 ? C->tecla : 0, antes = U32(0x52056c);
-        U32(0x520574) = antes & ~v; U32(0x520570) = v & ~antes; U32(0x52056c) = v;      /* soltada, flanco, apretada */
+        U32(0x520574) = U32(0x520570) = v & ~antes; U32(0x520578) = antes & ~v; U32(0x52056c) = v;      /* 0x4adc40: con repeticion (aca sin), flanco, soltada, apretada */
         U32(0x51fe5c) = C->x; U32(0x51fe60) = C->y; U8(0x51e7a4) = 0;                    /* cursor lejos de los botones */
     }
 }

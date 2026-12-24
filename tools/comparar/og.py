@@ -26,12 +26,12 @@ SINK = 'xuse_og_nulo_' + os.path.basename(O).replace('-', '_')
 HUECO, FIN = 0x4f6320, 0x4f7000
 CTL = 0x566f00          # final de .data (bss); se verifica que este en cero antes de usarlo
 AZAR = 0x445497, 0x4195ec   # llamadas a rand() que se reemplazan: MeltDown y ruido
-CAMPOS = 'activo buf tam escritos cuadro dt clic escena tarea_guion forzar parar parado leidos todas tecla x y offset foto_cada foto_buf foto_n fotos fotos_leidas azar h_capas h_vars manual pasos entrada previa rueda foto_ya'.split()
+CAMPOS = 'activo buf tam escritos cuadro dt clic escena tarea_guion forzar parar parado leidos todas tecla x y offset foto_cada foto_buf foto_n fotos fotos_leidas azar h_capas h_vars manual pasos entrada previa rueda foto_ya espia'.split()
 REG = struct.Struct('<16I')
 NOMBRES = 'cuadro tarea accion ret sig sig2 escena pc escena2 pc2 flags flanco n_pila transicion texto extra'.split()
 
 class Original:
-    def __init__(self, log=None): self.log = log or os.environ.get('XUSE_OG_LOG', os.devnull)
+    def __init__(self, log=None): self.sonidos = []; self.gancho = None; self.log = log or os.environ.get('XUSE_OG_LOG', os.devnull)
 
     def __enter__(self):
         assert os.path.isdir(DOCS) and os.path.realpath(DOCS).startswith(os.path.realpath(O) + '/'), 'Documents no esta aislado'
@@ -100,19 +100,19 @@ class Original:
         d = os.path.join(O, 'gancho'); os.makedirs(d, exist_ok=True)
         subprocess.run(['gcc', '-m32', '-march=i686', '-ffreestanding', '-Os', '-fno-pic', '-fno-pie', '-fno-stack-protector', '-fcf-protection=none', '-fno-asynchronous-unwind-tables',
                         '-fno-toplevel-reorder', '-mno-sse', '-Wall', '-Wextra', f'-DCTL={CTL:#x}', '-c', '-o', f'{d}/g.o', f'{AQUI}/gancho.c'], check=True)
-        open(f'{d}/g.ld', 'w').write('SECTIONS { . = %#x; .text : { *(.text.0) *(.text.1) *(.text.2) *(.text.3) *(.text*) *(.rodata*) } .data : { *(.data*) *(.bss*) } /DISCARD/ : { *(.note*) *(.comment*) *(.eh_frame*) } }' % HUECO)
+        open(f'{d}/g.ld', 'w').write('SECTIONS { . = %#x; .text : { *(.text.0) *(.text.1) *(.text.2) *(.text.3) *(.text.4) *(.text.5) *(.text.6) *(.text.7) *(.text*) *(.rodata*) } .data : { *(.data*) *(.bss*) } /DISCARD/ : { *(.note*) *(.comment*) *(.eh_frame*) } }' % HUECO)
         subprocess.run(['ld', '-m', 'elf_i386', '-T', f'{d}/g.ld', '-o', f'{d}/g.elf', f'{d}/g.o'], check=True)
         subprocess.run(['objcopy', '-O', 'binary', f'{d}/g.elf', f'{d}/g.bin'], check=True)
         sim = {l.split()[2]: int(l.split()[0], 16) for l in subprocess.run(['nm', f'{d}/g.elf'], capture_output=True, text=True).stdout.splitlines()}
         return open(f'{d}/g.bin', 'rb').read(), sim
 
-    def enganchar(self, dt=16, clic=0, tam=1 << 18, rapido=True):
+    def enganchar(self, dt=16, clic=0, tam=1 << 18, rapido=True, manual=0):
         assert self.base == 0x400000, f'el exe se cargo en {self.base:#x}'
-        b, s = self.compilar(); assert len(b) <= FIN - HUECO, len(b)
+        b, s = self.gancho or self.compilar(); assert len(b) <= FIN - HUECO, len(b)
         assert not any(self.rd(HUECO, len(b))) and not any(self.rd(CTL, 4 * len(CAMPOS))), 'el hueco no esta vacio'
         assert self.rd(0x40932f, 6) == bytes.fromhex('8b571456ffd2') and self.rd(0x406fd3, 5) == bytes.fromhex('e838280000') and all(self.rd(d, 6) == bytes.fromhex('ff15c4714f00') for d in AZAR)
         jmp = lambda de, a, op=0xe9: struct.pack('<Bi', op, a - de - 5)
-        for c, v in dict(tam=tam, dt=dt, clic=clic, escena=0xffffffff, activo=1, todas=1, tecla=1, x=400, y=120, azar=1).items(): self.ctl(c, v)
+        for c, v in dict(tam=tam, dt=dt, clic=clic, escena=0xffffffff, activo=1, todas=1, tecla=1, x=400, y=120, azar=1, foto_n=2 if manual else 0, manual=manual).items(): self.ctl(c, v)
         self.wr(HUECO, b)
         # frenar el proceso mientras se cambia codigo en uso, y solo si el hilo principal esta dentro de una llamada al sistema
         for _ in range(500):
@@ -125,6 +125,8 @@ class Original:
         self.wr(0x406fd3, jmp(0x406fd3, s['entrada_cuadro'], 0xe8))
         self.wr(0x40932f, jmp(0x40932f, s['entrada_tarea']) + b'\x90')
         self.wr(0x46b840, b'\xb0\x01\xc2\x04\x00')            # el comentario de la partida es un cuadro de Windows: acepta sin preguntar
+        for va, n in (0x47fe30, 'tocar'), (0x480080, 'parar'), (0x480170, 'canal'), (0x480a60, 'sistema'):
+            assert self.rd(va, 6) == bytes.fromhex('558bec83e4f8'); self.wr(va, jmp(va, s['espia_' + n]) + b'\x90')
         for d in AZAR: self.wr(d, jmp(d, s['gancho_azar'], 0xe8) + b'\x90')
         os.kill(self.pid, signal.SIGCONT)
         if rapido:
@@ -139,8 +141,16 @@ class Original:
         if w == r: return []
         k = (w - r) & 0xffffffff; i = r % n; c = min(k, n - i)
         d = self.rd(buf + i * 64, c * 64) + (self.rd(buf, (k - c) * 64) if k > c else b'')
-        self.ctl('leidos', w)
-        return list(REG.iter_unpack(d))
+        self.ctl('leidos', w); out = []
+        for r in REG.iter_unpack(d):
+            if r[0] == 0xffffffff and r[2] == 5: self.sonidos.append(self._sonido(r))
+            else: out.append(r)
+        return out
+    @staticmethod
+    def _sonido(r):
+        """(cuadro, texto) con los numeros de mezcla.h: canal, sonido desde 1, ms, si se repite"""
+        c, i, ecx, edx, eax, p1, p2, p3 = r[1], r[3], *r[4:10]
+        return c, (f'tocar {ecx >> 24} {(ecx & 0xffffff) + 1} {p2} {p3 & 1}', f'parar {edx >> 24} {(edx & 0xffffff) + 1} {eax}', f'canal {p2} {p3}', f'sistema {eax}')[i]
 
     TAM_FOTO = (8 + 64 * 32 + 2 * 800 * 600) * 4
     def leer_fotos(self):

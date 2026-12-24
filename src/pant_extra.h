@@ -16,12 +16,17 @@ enum {
     /* Acciones devueltas por pant_extra_paso */
     PE_SIGUE       = 0,
     PE_VOLVER      = 1, /* volver al submenu Extra del titulo (0x45b720) */
-    PE_BGM_TOCAR   = 2, /* tocar *param1 en CANAL_BGM (con 400 ms fadeout previo) */
+    PE_BGM_TOCAR   = 2, /* apagar CANAL_BGM en 400 ms; cuando calla, tocar bgm_espera y ponerlo en 0 */
     PE_CG_VOZ      = 3, /* tocar *param1 en CANAL_CG (volumen voz) */
     PE_VOZ_WSS     = 4, /* tocar entrada 0-based *param1 de wss.bin en CANAL_VOZ */
     PE_VOZ_PARAR   = 5, /* callar CANAL_VOZ / CANAL_CG */
+    PE_CG_CALLAR   = 7, /* apagar CANAL_CG en 500 ms (0x44da90) */
+    PE_RM_SALE     = 8, /* apagar la musica que suena en 1000 ms: despues viene PE_REPRODUCIR */
     PE_REPRODUCIR  = 6, /* iniciar escena *param1 en offset *param2 con modo_juego=1 */
 };
+
+/* una pieza que aparece (0x454c40, 0x4550e0): espera, despues va derecho de a a b en dur ms */
+typedef struct { int x0, y0, a0, x1, y1, a1, x, y, a; uint32_t t, espera, dur; int fase; } Pieza;
 
 typedef struct {
     bool activo;
@@ -37,6 +42,18 @@ typedef struct {
     UiBoton btn_char[24];
     int cap_id, hover_id;
 
+    /* Entrada, cambios y salida: cada estado corre en su propio cuadro, como en el original */
+    int est, com, sel, mini;             /* la pantalla, SubModeCommonInterface (0x4fbbc8), selector (0x4fbaf4), miniaturas (0x4fba48) */
+    int espera, sigue, char_nuevo;       /* cuadros antes de empezar; que viene despues de que salen las miniaturas o las lineas */
+    bool salta;                          /* +0x1929: un clic o Ctrl termina la animacion */
+    bool ver_fondo, ver_btn, ver_sel, ver_cartel, ver_lista, sel_listo, nav_quieta;
+    UiFundido fun; bool con_mascara;
+    Superficie previa;                   /* lo que habia al abrir */
+    uint32_t com_t; int tit_x, tit_a, tit_una;    /* el cartel del modo (0x457720) */
+    Pieza pz_char[24], pz_mini[20], pz_nav[9], pz_lista[22], pz_ctrl[4];
+    int32_t brillo_t; int brillo;        /* 0x454de0: resplandor al azar del boton resaltado */
+    uint32_t azar_brillo;
+
     /* CGMode (0x44cbd0) y CgModeViewer (0x44d010) */
     int cg_pag;
     int cg_thumb_ch, cg_thumb_pag;
@@ -44,7 +61,11 @@ typedef struct {
     UiBoton cg_nav[9];                   /* 0=prev, 1=next, 2..8=pag 0..6 */
     UiBoton cg_thumb[20];
     bool visor_activo;
-    bool visor_panel;
+    bool visor_panel;                    /* +0x380: el panel esta y responde */
+    int visor_est, visor_y, visor_cuenta; /* +0xb0; arriba del panel (545 puesto, 600 afuera); ms del deslizamiento */
+    bool visor_ver, visor_seguido, visor_voz, visor_soltado; /* ya se pinta; +0x381 no deslizar el panel; +0x382 falta la voz; +0x3d4 */
+    int visor_pan;                       /* +0x3b8: 0 quieto, 1 apretado, 2 arrastra, 3 baja solo, 4 vuelve a subir */
+    uint32_t visor_input;                /* el input del cuadro anterior, para saber cuando se suelta */
     Superficie visor_cel[13];            /* gd.arc/CgViewer.004 celdas 0..12 */
     bool visor_graf_ok;
     Superficie visor_img;                /* CG actual */
@@ -53,8 +74,7 @@ typedef struct {
     int visor_idx;                       /* indice en visor_lista */
     int visor_var;                       /* variante actual 0..n-1 */
     int visor_px, visor_py;              /* desplazamiento pan (<= 0) */
-    bool visor_arrastre;
-    int visor_ax, visor_ay;
+    int visor_ax, visor_ay, visor_ox, visor_oy;
     UiBoton visor_btn[5];                /* 0=salir, 1=prev, 2=next, 3=ocultar, 4=voz */
     UiBoton visor_vbtn[15];              /* botones de variante 16x16 */
     int visor_cap, visor_hover;
@@ -64,11 +84,14 @@ typedef struct {
     bool bgm_graf_ok;
     UiBoton bgm_btn[22];
     int bgm_actual;                      /* indice 0..21 o -1 */
+    bool bgm_sono;                       /* lo pone quien llama al hacer sonar bgm_espera */
+    uint32_t bgm_espera;                 /* la que entra cuando se apague la anterior (0x44af70) */
 
     /* ReminiscencesPart (0x4524c0 + RmSceneList 0x4529c0) */
     Superficie rm_cel[5];                /* gd.arc/SceneList.004 celdas 0..4 */
     bool rm_graf_ok;
-    bool rm_lista_abierta;
+    bool rm_lista_abierta, rm_ver;
+    int rm_est, rm_elegida;              /* 0x4fc75c..0x4fc778; escena elegida o -1 */
     Superficie rm_fondo;                 /* pantalla velada detras de la lista */
     int rm_indices[69];                  /* indices en ExeDatos.escena desbloqueados */
     int rm_n;
@@ -82,12 +105,14 @@ typedef struct {
     bool vm_graf_ok;
     int vm_pag;                          /* 0 o 1 si bit 3 de banderas_extra */
     int vm_linea;                        /* 0..13 */
+    bool vm_suena;                       /* lo pone quien llama */
     UiBoton vm_ctrl[4];                  /* 0=play, 1=stop, 2..3=deshab (Win32 WAV/Reg) */
     UiBoton vm_lbtn[14];
 } PantExtra;
 
 void pant_extra_abrir(PantExtra *pe, UiComun *u, Motor *m, int modo, int char_ini, bool abrir_lista_rm);
 void pant_extra_cerrar(PantExtra *pe);
+bool pant_extra_listo(const PantExtra *pe);                    /* termino de moverse y atiende clics */
 int pant_extra_paso(PantExtra *pe, UiComun *u, Motor *m, uint32_t dt,
                     uint32_t input, uint32_t flanco, int rueda, int mx, int my,
                     uint32_t *param1, uint32_t *param2);

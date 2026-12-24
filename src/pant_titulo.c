@@ -14,7 +14,7 @@ enum {
     T_ENTRA = 1, T_FONDO, T_ESPERA, T_PAUSA, T_ONDA, T_LOGO,
     T_EXTRA_VOLVER = 9, T_EXTRA_VOLVER_ESP = 10,
     T_BOTONES = 11, T_APARECEN, T_LISTO, T_MENU,
-    T_CAMBIO_EXTRA = 15, T_EXTRA_CREA = 17, T_EXTRA_APARECEN = 18, T_EXTRA_LISTO = 19, T_EXTRA_MENU = 20,
+    T_CAMBIO_EXTRA = 15, T_EXTRA_VA = 16, T_EXTRA_CREA = 17, T_EXTRA_APARECEN = 18, T_EXTRA_LISTO = 19, T_EXTRA_MENU = 20,
     T_EXTRA_SALE = 21, T_EXTRA_FUNDE = 22,
     T_SALIR = 23, T_SALIR_NEGRO, T_SALIR_ESPERA,
     T_EMPEZAR = 29, T_EMPEZAR_TAPA, T_EMPEZAR_FUNDE, T_EMPEZAR_NEGRO, T_EMPEZAR_ESPERA,
@@ -56,7 +56,7 @@ static void blitear_todo(Superficie *dst, const Superficie *src, int dx, int dy)
     blitear_recorte(dst, src, dx, dy, 0, 0, src->w, src->h, 256);
 }
 
-static void fundir(PantTitulo *pt, uint32_t ms) { pt->capturar = true; pt->tr_t = 0; pt->tr_ms = ms; }
+static void fundir(PantTitulo *pt, uint32_t ms) { ui_fundido_iniciar(&pt->fun, ms); }
 
 static bool extra_desbloqueado(uint32_t banderas_extra, int idx) { /* 0x457970 + 0x517eec */
     if (idx < 0 || idx >= TITULO_N_EXTRA) return false;
@@ -113,7 +113,6 @@ void pant_titulo_abrir(PantTitulo *pt, UiComun *u, uint32_t *azar) {
         ui_cargar_celdas(u->hd, "gd.arc", "Title.004", pt->cel, 15);
         pt->graf_ok = pt->cel[0].px != NULL && pt->cel[6].px != NULL;
     }
-    sup_crear(&pt->vieja, PANT_W, PANT_H, false);
     sup_crear(&pt->tapa, PANT_W, PANT_H, false);
     const Superficie *k = &pt->cel[11];
     if (k->px && k->w <= PANT_W && k->h <= PANT_H - LOGO_Y && sup_crear(&pt->masc, k->w, k->h, false) && sup_crear(&pt->onda, k->w, k->h, false))
@@ -131,12 +130,13 @@ void pant_titulo_abrir_extra(PantTitulo *pt, UiComun *u, uint32_t *azar, uint32_
     pt->amplitud = 0;
     armar_extra_btns(pt);
     pt->estado = T_EXTRA_VOLVER;                                 /* 0x45b720 -> 0x45a200 (estado 9) */
+    pt->espera = 4;                                              /* 0x44b3b0, 0x4567c0, 0x45b720 y la salida de la pantalla */
 }
 
 void pant_titulo_cerrar(PantTitulo *pt) {
     if (!pt) return;
     for (int i = 0; i < 15; i++) sup_soltar(&pt->cel[i]);
-    sup_soltar(&pt->vieja); sup_soltar(&pt->tapa); sup_soltar(&pt->onda); sup_soltar(&pt->masc);
+    ui_fundido_soltar(&pt->fun); sup_soltar(&pt->tapa); sup_soltar(&pt->onda); sup_soltar(&pt->masc);
     memset(pt, 0, sizeof *pt);
     pt->foco = pt->ult_mx = pt->ult_my = -1;
 }
@@ -154,9 +154,10 @@ static bool aparecer(PantTitulo *pt, int n, uint32_t dt) {       /* 0x4598e0: fa
 
 int pant_titulo_paso(PantTitulo *pt, uint32_t dt, uint32_t input, uint32_t flanco, int rueda, int mx, int my) {
     if (!pt || !pt->activo) return PT_SIGUE;
-    if (pt->tr_ms && (pt->tr_t += dt) >= pt->tr_ms) pt->tr_ms = 0;
+    if (pt->espera) { pt->espera--; return PT_SIGUE; }
+    ui_fundido_paso(&pt->fun, dt, 0, 0, 0, false);
     bool corta = rueda || (flanco & SALTA) || (input & E_CTRL);
-    if (corta && pt->estado != T_MENU && pt->estado != T_EXTRA_MENU && pt->estado < T_EXTRA_SALE)
+    if (corta && pt->estado != T_MENU && pt->estado < T_EXTRA_MENU && (pt->estado < T_CAMBIO_EXTRA || pt->estado > T_EXTRA_CREA))
         pt->saltar = true;
     switch (pt->estado) {
     case T_ENTRA:                                                /* 0x459cd0 */
@@ -165,8 +166,8 @@ int pant_titulo_paso(PantTitulo *pt, uint32_t dt, uint32_t input, uint32_t flanc
         fundir(pt, 2000); pt->estado = T_FONDO; break;
     case T_FONDO: pt->estado = T_ESPERA; break;                  /* 0x459d50 */
     case T_ESPERA:                                               /* 0x459e00 */
-        if (pt->saltar) pt->tr_ms = 0;
-        if (!pt->tr_ms) { pt->t = 0; pt->estado = T_PAUSA; }
+        if (pt->saltar) pt->fun.activo = false;
+        if (!pt->fun.activo) { pt->t = 0; pt->estado = T_PAUSA; }
         break;
     case T_PAUSA:                                                /* 0x459eb0 */
         if (pt->saltar) pt->t = 1000;
@@ -180,23 +181,18 @@ int pant_titulo_paso(PantTitulo *pt, uint32_t dt, uint32_t input, uint32_t flanc
         if (pt->t == 2000) { pt->t = 0; pt->estado = onda ? T_LOGO : T_BOTONES; }
         break;
     }
-    case T_EXTRA_VOLVER:                                         /* 0x45a200 (estado 9): vuelve de Extra sin animacion */
-        pt->peso_logo = 256; pt->amplitud = 0; pt->en_extra = true;
-        armar_extra_btns(pt);
-        for (int i = 0; i < TITULO_N_EXTRA; i++) pt->peso_btn[i] = 256;
-        fundir(pt, 1000);
-        pt->estado = T_EXTRA_VOLVER_ESP;
-        break;
-    case T_EXTRA_VOLVER_ESP:
-        if (pt->saltar) pt->tr_ms = 0;
-        if (!pt->tr_ms) { pt->saltar = false; pt->estado = T_EXTRA_MENU; }
-        break;
+    case T_EXTRA_VOLVER:                                         /* 0x45a200: vuelve de una pantalla de Extra */
+        pt->peso_logo = 256; pt->peso_onda = pt->amplitud = 0; pt->t = 0;
+        fundir(pt, 1000); pt->estado = T_EXTRA_VOLVER_ESP; break;
+    case T_EXTRA_VOLVER_ESP: pt->estado = T_EXTRA_CREA; break;   /* 0x45a290 */
     case T_BOTONES:                                              /* 0x45a330 */
         pt->en_extra = false; pt->amplitud = 0; pt->foco = -1;
         memcpy(pt->falta, DEMORA, sizeof DEMORA); memset(pt->van, 0, sizeof pt->van); memset(pt->peso_btn, 0, sizeof pt->peso_btn);
         pt->estado = T_APARECEN; break;
     case T_APARECEN: if (pt->saltar || !aparecer(pt, TITULO_N_BTNS, dt)) pt->estado = T_LISTO; break; /* 0x45a4b0 */
     case T_LISTO:                                                /* 0x45a530 */
+        if (pt->saltar) pt->fun.activo = false;
+        if (pt->fun.activo) break;
         pt->saltar = false; for (int i = 0; i < TITULO_N_BTNS; i++) pt->peso_btn[i] = 256;
         pt->estado = T_MENU; break;
     case T_MENU:                                                 /* 0x45a660, 0x45b5d0 */
@@ -209,24 +205,16 @@ int pant_titulo_paso(PantTitulo *pt, uint32_t dt, uint32_t input, uint32_t flanc
         default: break;
         }
         break;
-    case T_CAMBIO_EXTRA:                                         /* 0x45a6c0 -> 0x45a710 */
-        fundir(pt, 300);
-        pt->en_extra = true;
-        armar_extra_btns(pt);
-        pt->estado = T_EXTRA_CREA;
-        break;
-    case T_EXTRA_CREA:
-        if (pt->saltar) pt->tr_ms = 0;
-        if (!pt->tr_ms) pt->estado = T_EXTRA_APARECEN;
-        break;
-    case T_EXTRA_APARECEN:
-        if (pt->saltar || !aparecer(pt, TITULO_N_EXTRA, dt)) pt->estado = T_EXTRA_LISTO;
-        break;
-    case T_EXTRA_LISTO:
-        pt->saltar = false;
-        for (int i = 0; i < TITULO_N_EXTRA; i++) pt->peso_btn[i] = 256;
-        pt->estado = T_EXTRA_MENU;
-        break;
+    case T_CAMBIO_EXTRA: pt->estado = T_EXTRA_VA; break;         /* 0x45a6b0 */
+    case T_EXTRA_VA: fundir(pt, 500); pt->estado = T_EXTRA_CREA; break; /* 0x45a6c0 */
+    case T_EXTRA_CREA:                                           /* 0x45a710 */
+        pt->en_extra = true; armar_extra_btns(pt); pt->estado = T_EXTRA_APARECEN; break;
+    case T_EXTRA_APARECEN: if (!aparecer(pt, TITULO_N_EXTRA, dt) || pt->saltar) pt->estado = T_EXTRA_LISTO; break; /* 0x45a920 */
+    case T_EXTRA_LISTO:                                          /* 0x45a9a0 */
+        if (pt->saltar) pt->fun.activo = false;
+        if (pt->fun.activo) break;
+        pt->saltar = false; for (int i = 0; i < TITULO_N_EXTRA; i++) pt->peso_btn[i] = 256;
+        pt->estado = T_EXTRA_MENU; break;
     case T_EXTRA_MENU:                                           /* 0x45aad0, 0x45b5d0 (0x14) */
         if (flanco & 0x102000u) return PT_OPCIONES;              /* Espacio o O: 0x45b5d0 */
         if (flanco & E_CLIC_DER) {                               /* 0x45aad0: clic derecho vuelve al menu principal */
@@ -243,30 +231,22 @@ int pant_titulo_paso(PantTitulo *pt, uint32_t dt, uint32_t input, uint32_t flanc
             }
         }
         break;
-    case T_EXTRA_SALE:                                           /* 0x4597c0 -> estado 0x15 */
-        if (pt->extra_eleccion == 4) {
-            fundir(pt, 300);
-            pt->en_extra = false;
-            pt->estado = T_BOTONES;
-        } else {
-            fundir(pt, 300);
-            pt->estado = T_EXTRA_FUNDE;
-        }
-        break;
-    case T_EXTRA_FUNDE:
-        if (corta) pt->tr_ms = 0;
-        if (!pt->tr_ms) return PT_EXTRA_CG + pt->extra_eleccion;
-        break;
+    case T_EXTRA_SALE:                                           /* 0x45ab60 */
+        if (pt->extra_eleccion == 4) pt->bgm_volver = true;
+        pt->estado = T_EXTRA_FUNDE; break;
+    case T_EXTRA_FUNDE:                                          /* 0x45ab90 */
+        if (pt->extra_eleccion != 4) return PT_EXTRA_CG + pt->extra_eleccion;
+        fundir(pt, 500); pt->estado = T_BOTONES; break;
     case T_SALIR: pt->callar_ms = 2000; fundir(pt, 2000); pt->estado = T_SALIR_NEGRO; break;    /* 0x45abe0 */
     case T_SALIR_NEGRO: pt->cubre = 2; pt->estado = T_SALIR_ESPERA; break;                      /* 0x45ac60 */
-    case T_SALIR_ESPERA: if (!pt->tr_ms) return PT_SALIR; break;                                /* 0x45acd0 */
+    case T_SALIR_ESPERA: if (!pt->fun.activo) return PT_SALIR; break;                                /* 0x45acd0 */
     case T_EMPEZAR: case T_EMPEZAR_TAPA: case T_EMPEZAR_FUNDE: case T_EMPEZAR_NEGRO: case T_EMPEZAR_ESPERA:
-        if (corta) { pt->cubre = 2; pt->tr_ms = 0; pt->capturar = false; pt->callar_ms = 1; return PT_EMPEZAR; }
+        if (corta) { pt->cubre = 2; pt->fun.activo = pt->fun.capturar = false; pt->callar_ms = 1; return PT_EMPEZAR; }
         if (pt->estado == T_EMPEZAR) { fundir(pt, 1000); pt->estado++; }                        /* 0x45aed0 */
         else if (pt->estado == T_EMPEZAR_TAPA) { pt->hacer_tapa = true; pt->cubre = 1; pt->estado++; }
-        else if (pt->estado == T_EMPEZAR_FUNDE) { if (!pt->tr_ms) { fundir(pt, 1000); pt->callar_ms = 1000; pt->estado++; } }
+        else if (pt->estado == T_EMPEZAR_FUNDE) { if (!pt->fun.activo) { fundir(pt, 1000); pt->callar_ms = 1000; pt->estado++; } }
         else if (pt->estado == T_EMPEZAR_NEGRO) { pt->cubre = 2; pt->estado++; }
-        else if (!pt->tr_ms) return PT_EMPEZAR;
+        else if (!pt->fun.activo) return PT_EMPEZAR;
         break;
     default: break;
     }
@@ -285,8 +265,9 @@ static void dibujar_titulo(PantTitulo *pt, UiComun *u, Superficie *dst) {
             efecto_desplazar(&pt->onda, &pt->masc, px, py, 0, 256, 0);
             sup_mezclar(dst, 0, LOGO_Y, &pt->onda, pt->peso_onda, MZ_NORMAL, NULL);
         }
-        if (pt->cel[10].px) sup_mezclar(dst, 0, LOGO_Y, &pt->cel[10], pt->peso_logo, MZ_NORMAL, NULL);
-        if (pt->peso_logo == 256) blitear_todo(dst, &pt->cel[14], 100, 0x17f);
+        if (pt->cel[10].px && !pt->en_extra) sup_mezclar(dst, 0, LOGO_Y, &pt->cel[10], pt->peso_logo, MZ_NORMAL, NULL);
+        if (pt->peso_logo == 256 && !pt->en_extra) blitear_todo(dst, &pt->cel[14], 100, 0x17f);
+        if (pt->en_extra) blitear_todo(dst, &pt->cel[12], 0x271, 0x81); /* 0x459b90 */
         if (pt->cel[9].px) sup_mezclar(dst, 0x2a8, 0x1bc, &pt->cel[9], pt->peso_logo, MZ_NORMAL, NULL);
     } else {
         rellenar(dst, 0, 0, dst->w, dst->h, pt->en_extra ? 0xff161c2cu : 0xff101824u);
@@ -314,14 +295,15 @@ static void dibujar_titulo(PantTitulo *pt, UiComun *u, Superficie *dst) {
 
 void pant_titulo_dibujar(PantTitulo *pt, UiComun *u, Superficie *dst) {
     if (!pt || !pt->activo || !dst || !dst->px) return;
-    size_t n = (size_t)dst->w * (size_t)dst->h * 4; bool cabe = pt->vieja.px && dst->w == PANT_W && dst->h == PANT_H;
-    if (pt->capturar && cabe) memcpy(pt->vieja.px, dst->px, n);
-    if (pt->hacer_tapa && pt->tapa.px && cabe) {                 /* 0x45af50: lo que se ve, suavizado dos veces con radio 3 */
-        memcpy(pt->tapa.px, pt->vieja.px, n); filtro_suavizar(&pt->tapa, 3, 3); filtro_suavizar(&pt->tapa, 3, 3);
+    if (pt->espera || pt->estado == T_EXTRA_VOLVER) return;      /* sigue lo que habia */
+    size_t n = (size_t)dst->w * (size_t)dst->h * 4; bool cabe = dst->w == PANT_W && dst->h == PANT_H;
+    if (pt->fun.capturar && cabe) { memcpy(pt->fun.vieja.px, dst->px, n); pt->fun.capturar = false; }
+    if (pt->hacer_tapa && pt->tapa.px && pt->fun.vieja.px && cabe) { /* 0x45af50: lo que se ve, suavizado dos veces con radio 3 */
+        memcpy(pt->tapa.px, pt->fun.vieja.px, n); filtro_suavizar(&pt->tapa, 3, 3); filtro_suavizar(&pt->tapa, 3, 3);
     }
-    pt->capturar = pt->hacer_tapa = false;
+    pt->hacer_tapa = false;
     if (pt->cubre == 2) memset(dst->px, 0, n);
     else if (pt->cubre == 1 && pt->tapa.px && cabe) memcpy(dst->px, pt->tapa.px, n);
     else dibujar_titulo(pt, u, dst);
-    if (pt->tr_ms && cabe) fundido_dibujar(dst, &pt->vieja, (int)((pt->tr_t << 8) / pt->tr_ms));
+    ui_fundido_dibujar(&pt->fun, dst, NULL);
 }

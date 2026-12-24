@@ -13,7 +13,7 @@ El original corre sin ventana, se graba lo que hace la tarea del guion y nuestro
   ("copiadas"); al implementarlas pasan solas a compararse.
 - Prefijo: copia del que tiene el juego instalado en `XUSE_OG_DIR/pfx`, con `Documents` como carpeta real y propia (`og.py` borra las
   partidas que haya **ahí**) y sin unidades que apunten al home. `XUSE_OG_DIR1`, `2`... son copias para grabar en paralelo.
-- No se compara: sonido, velocidad de escritura del texto, parámetros de los filtros, skip y auto.
+- No se compara con las trazas: sonido (ver `par.py`), velocidad de escritura del texto, parámetros de los filtros, skip y auto.
 
 ## Dibujo
 
@@ -33,3 +33,15 @@ quedó a la vista. **Las fotos contienen imágenes del juego: no van al repo.** 
 La primera línea es `titulo` o `escena N`; las demás, `CUADROS ENTRADA(hex) X Y RUEDA [FOTO]`. El original activa los botones al soltarlos: apretar 4 cuadros y
 soltar 4 en el mismo lugar. Las fotos son `.xrgb` de 800x600 y tienen imágenes del juego: no van al repo. Al guardar, el comentario de la partida se acepta vacío.
 `XUSE_OG_LOG` y `XUSE_WINEDEBUG` dejan el registro de Wine; un "no volvió" casi siempre es un cuadro de Windows esperando.
+
+    python3 tools/comparar/par.py CARPETA tools/comparar/guiones/*.txt           # los dos a la vez y la comparación, solo en números
+
+`par.py` corre cada guion en el original y en el nuestro y compara las fotos píxel a píxel y los pedidos de sonido cuadro a cuadro (`-n` reusa lo
+grabado del original). La primera línea del guion también puede ser `logo` (desde el primer cuadro del programa) o `entrada`; `desbloquear` prende
+todos los extras y `tapar X0 Y0 X1 Y1` deja un rectángulo sin comparar. Lo que se tapa o sigue distinto, y por qué:
+
+- el contador de visitas de la entrada y el resplandor de los botones de Extra: son al azar y el original gasta el mismo azar en otras cosas;
+- `x_voz`, `y_voz`: las líneas entran desde posiciones al azar; el botón de guardar el WAV sale apagado porque no está hecho (PENDIENTE);
+- `q6`..`q8` de `x_*`: mientras el cartel del modo se desliza (200 ms) el original lo repinta encima de sí mismo sin limpiar y queda más marcado;
+- `t1`..`t4` de `tit1`: el video corre en el original con el reloj real y el último cuadro no es el mismo;
+- el original para la voz de esa pantalla por fuera de las funciones que espía el gancho.

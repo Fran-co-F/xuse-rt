@@ -168,7 +168,7 @@ static bool apagar_tele(Superficie *c, const Superficie *v, const Superficie *lu
 }
 
 /* op 0x77 MaskBlend2 (0x443a50, 0x443ad0; tabla en 0x429470): la vieja se va segun el gris de la mascara, con un borde de |borde| niveles */
-static bool por_mascara(Superficie *c, const Superficie *v, const Superficie *masc, int32_t borde, uint32_t t, uint32_t ms) {
+bool trans_mascara(Superficie *c, const Superficie *v, const Superficie *masc, int32_t borde, uint32_t t, uint32_t ms) {
     if (!masc || masc->w != c->w || masc->h != c->h || !borde) return false;
     if (borde < -0x400) borde = -0x400; else if (borde > 0x400) borde = 0x400;                                     /* 0x443c40 */
     int32_t u = (int32_t)((t << 16) / ms), paso = 0x1000000 / borde, b = abs(borde); if (paso < 0) u = 0x10000 - u;
@@ -193,7 +193,7 @@ void trans_iniciar(Trans *a, int tipo, uint32_t ms, uint32_t *azar) {
 }
 bool trans_dibujar(Trans *a, Superficie *c) {
     const Superficie *v = &a->vieja; Superficie *tmp = &a->tmp; int tipo = a->tt.tipo; uint32_t t = a->tt.t, ms = a->tt.ms;
-    if (tipo == 49) return por_mascara(c, v, a->mascara, a->borde, t, ms);
+    if (tipo == 49) return trans_mascara(c, v, a->mascara, a->borde, t, ms);
     if (tipo < 0 || tipo > 48) return false;
     if (tipo <= 3) ondas(c, v, tipo, t, ms);
     else if (tipo == 4) puntos(c, v, t, ms);

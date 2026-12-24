@@ -27,7 +27,7 @@ typedef struct {
     bool en_extra;                       /* +0x1a0: 0=menu principal (cel 0), 1=submenu extra (cel 1) */
     uint32_t banderas_extra;             /* 0x51eb3c: determina que entradas de Extra se habilitan (0x457970) */
     Superficie cel[15];                  /* gd.arc/Title.004 celdas 0..14 (0x459320) */
-    Superficie vieja, tapa, onda, masc;  /* fundido, titulo borroso al empezar (0x45af50), y la aparicion del logo (0x4599a0) */
+    Superficie tapa, onda, masc;         /* titulo borroso al empezar (0x45af50), y la aparicion del logo (0x4599a0) */
     UiBoton btn[TITULO_N_BTNS];          /* 0=Empezar, 1=Cargar, 2=Extra, 3=Salir */
     UiBoton extra_btn[TITULO_N_EXTRA];   /* 0=CG, 1=BGM, 2=Escenas, 3=Voz, 4=Volver */
     int foco;                            /* -1 o indice activo */
@@ -38,8 +38,10 @@ typedef struct {
     bool saltar;                         /* +0x370 */
     int peso_logo, peso_onda, amplitud, angulo;    /* +0x378, +0x384, +0x37c, +0x380 */
     uint32_t falta[TITULO_N_EXTRA], van[TITULO_N_EXTRA]; int peso_btn[TITULO_N_EXTRA]; /* 0x4598e0 */
-    bool capturar, hacer_tapa; int cubre;          /* cubre: 0 titulo, 1 tapa, 2 negro */
-    uint32_t tr_t, tr_ms;                /* 0x442c70 */
+    bool hacer_tapa; int cubre;               /* cubre: 0 titulo, 1 tapa, 2 negro */
+    UiFundido fun;                       /* 0x442c70 */
+    int espera;                          /* cuadros que tarda la tarea en llegar al estado 1 o 9 */
+    bool bgm_volver;                     /* 0x456870: al dejar Extra, quien llama repone la musica del titulo y lo pone en false */
     uint32_t callar_ms;                  /* si no es 0, quien llama apaga la musica en ese tiempo y lo pone en 0 */
     void (*se_sys)(void *u, int id);
     void *se_u;
@@ -51,7 +53,7 @@ void pant_titulo_abrir(PantTitulo *pt, UiComun *u, uint32_t *azar);
 void pant_titulo_abrir_extra(PantTitulo *pt, UiComun *u, uint32_t *azar, uint32_t banderas_extra);
 void pant_titulo_desbloqueos(PantTitulo *pt, uint32_t banderas_extra);
 void pant_titulo_cerrar(PantTitulo *pt);
-/* un estado por cuadro, como el original; Empezar, Salir y Extras se devuelven al terminar su fundido */
+/* un estado por cuadro, como el original; Empezar y Salir se devuelven al terminar su fundido */
 int pant_titulo_paso(PantTitulo *pt, uint32_t dt, uint32_t input, uint32_t flanco, int rueda, int mx, int my);
 /* dst tiene que traer el cuadro anterior: de ahi salen los fundidos */
 void pant_titulo_dibujar(PantTitulo *pt, UiComun *u, Superficie *dst);

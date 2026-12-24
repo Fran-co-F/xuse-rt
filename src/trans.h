@@ -16,6 +16,8 @@ typedef struct {
 bool trans_abrir(Trans *a, int w, int h);        /* reserva; brillo lo pone quien llama */
 void trans_cerrar(Trans *a);
 void trans_iniciar(Trans *a, int tipo, uint32_t ms, uint32_t *azar);   /* azar: estado de rand(), 1 al arrancar el juego */
+/* la vieja se va segun el gris de masc (0x443a50) */
+bool trans_mascara(Superficie *cuadro, const Superficie *vieja, const Superficie *masc, int32_t borde, uint32_t t, uint32_t ms);
 bool trans_dibujar(Trans *a, Superficie *cuadro);                      /* false si el tipo no existe */
 int azar_msvc(uint32_t *s);                      /* rand() de msvcr90; el original nunca llama a srand */
 #endif

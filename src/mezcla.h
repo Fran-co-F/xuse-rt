@@ -14,6 +14,7 @@ typedef struct {
     SysSe *sys;                                                  /* MEZCLA_SYS_N sonidos de sistema (0x4806f0: k0000.bin 0..4, 3 voces c/u) */
     int32_t volumen[N_CANALES]; bool mudo[N_CANALES];            /* 0x51ed24..30 (BGM, SE, Voz, Sistema) y bits 0..3 de 0x51ed20 */
     void (*traba)(void *u, bool cerrar); void *u;                /* mezcla_sacar corre en otro hilo: aca se lo frena. NULL si no hace falta */
+    void (*espia)(void *u, const char *que, int canal, uint32_t n, uint32_t ms, bool repetir); void *espia_u;    /* opcional: cada pedido, para comparar con el original */
 } Mezcla;
 bool mezcla_abrir(Mezcla *z, const char *hd, const char *cd);
 void mezcla_cerrar(Mezcla *z);

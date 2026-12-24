@@ -84,6 +84,7 @@ static void fundir(Voz *v, int32_t hasta, uint32_t ms) { v->fun.activo = true; v
 
 bool mezcla_sonar(Mezcla *z, int canal, uint32_t n, uint32_t ms, bool repetir) {
     if (canal < 0 || canal >= N_CANALES || !n) return false;
+    if (z->espia) z->espia(z->espia_u, "tocar", canal, n, ms, repetir);
     traba(z, true);
     for (int i = 0; i < MEZCLA_VOCES; i++) {                     /* si ya suena sigue de donde iba y solo cambia el nivel */
         Voz *v = &z->voz[i]; if (!v->usada || v->canal != canal || v->n != n || !v->suena) continue;
@@ -156,6 +157,7 @@ static bool cargar_sys(const Mezcla *z, SysSe *s, int id) {
 
 bool mezcla_sistema(Mezcla *z, int id) {
     if (!z || !z->sys || id < 0 || id >= MEZCLA_SYS_N) return false;
+    if (z->espia) z->espia(z->espia_u, "sistema", 0, (uint32_t)id, 0, false);
     if (z->mudo[3]) return true;                                 /* 0x480a60: bit 3 de 0x51ed20 apagado */
     SysSe *s = &z->sys[id];
     if (!s->cargado) {
@@ -178,6 +180,7 @@ bool mezcla_sistema(Mezcla *z, int id) {
     return true;
 }
 void mezcla_callar(Mezcla *z, int canal, uint32_t n, uint32_t ms) {
+    if (z->espia) z->espia(z->espia_u, n ? "parar" : "canal", canal, n, ms, false);
     traba(z, true);
     for (int i = 0; i < MEZCLA_VOCES; i++) {
         Voz *v = &z->voz[i]; if (!v->usada || v->canal != canal || (n && v->n != n)) continue;

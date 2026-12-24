@@ -855,7 +855,7 @@ static void probar_titulo(const char *hd, const char *fuente) {
     VER(ms >= 8000 && ms <= 8300 && pt.peso_logo == 256 && !pt.amplitud);
     pant_titulo_abrir(&pt, &ui, &azar);
     for (int i = 0; i < 12; i++) VER(pant_titulo_paso(&pt, 10, 0, i ? 0 : E_CLIC, 0, 650, 235) == PT_SIGUE);
-    VER(pt.peso_btn[3] == 256 && !pt.saltar && !pt.tr_ms);
+    VER(pt.peso_btn[3] == 256 && !pt.saltar && !pt.fun.activo);
     VER(pant_titulo_paso(&pt, 10, 0, 0, 0, -1, -1) == PT_SIGUE);
     VER(pt.activo && pt.btn[2].habilitado && pt.btn[2].st == 0);
     if (hd) VER(pt.graf_ok);
@@ -887,8 +887,8 @@ static void probar_titulo(const char *hd, const char *fuente) {
     /* Volver de Extra por pant_titulo_abrir_extra entra directo al submenu sin animacion del logo (estado 9) */
     pant_titulo_abrir_extra(&pt, &ui, &azar, 6u);
     VER(pt.en_extra && pt.peso_logo == 256 && !pt.amplitud);
-    for (int f = 0; f < 80; f++) pant_titulo_paso(&pt, 16, 0, 0, 0, -1, -1);
-    VER(pt.en_extra && pt.peso_btn[4] == 256);
+    int vuelta = 0; while (vuelta < 200 && (pt.espera || pt.fun.activo || pt.peso_btn[4] < 256)) { pant_titulo_paso(&pt, 16, 0, 0, 0, -1, -1); vuelta++; }
+    VER(pt.en_extra && vuelta >= 67 && vuelta <= 90);            /* 4 cuadros, el fundido de 1000 ms y lo que falte de los botones */
 
     /* Salir funde 2 s y Empezar dos veces 1 s (con la musica); recien ahi avisan */
     static const struct { int y, act; uint32_t callar; long ms; } CIERRE[2] = { { 382, PT_SALIR, 2000, 2000 }, { 235, PT_EMPEZAR, 1000, 2000 } };
@@ -901,16 +901,18 @@ static void probar_titulo(const char *hd, const char *fuente) {
     }
     if (hd) {                                                    /* la entrada: en ENT_ENTRA el clic corta solo el fundido; al soltar el boton entra a ENT_SALE */
         PantEntrada pe = { 0 }; uint64_t vis = 41; azar = 1;
-        VER(pant_entrada_abrir(&pe, hd, &vis, &azar) && vis == 82 && pe.numero == 82 && pe.fase == ENT_ENTRA);
-        /* Clic sobre el boton durante el fundido de entrada corta SOLO el fundido y NO acepta */
-        VER(!pant_entrada_paso(&pe, 10, E_CLIC, E_CLIC, 0, true, 400, 462) && pe.fase == ENT_ACTIVA && !pe.aceptada);
-        VER(!pant_entrada_paso(&pe, 10, 0, 0, 0, true, 400, 462) && !pe.aceptada);
-        VER(!pant_entrada_paso(&pe, 10, E_CLIC, E_CLIC, 0, true, 5, 5) && !pe.aceptada); pant_entrada_dibujar(&pe, &s1);
+        VER(pant_entrada_abrir(&pe, hd, &vis, &azar) && vis == 82 && pe.numero == 82 && pe.fase == ENT_CREA);
+        for (int i = 0; i < 5; i++) pant_entrada_paso(&pe, 10, 0, 0, 0, true, 400, 462);
+        VER(pe.fase == ENT_ENTRA);
+        /* Un clic durante el fundido de entrada corta solo el fundido; si cae en el boton, acepta recien al soltarlo ahi (0x44f3a0) */
+        VER(!pant_entrada_paso(&pe, 10, E_CLIC, E_CLIC, 0, true, 5, 5) && pe.fase == ENT_ACTIVA && !pe.aceptada); pant_entrada_dibujar(&pe, &s1);
         VER(!pant_entrada_paso(&pe, 10, 0, 0, 0, true, 5, 5) && !pe.aceptada);
         VER(!pant_entrada_paso(&pe, 10, E_CLIC, E_CLIC, 0, true, 400, 462) && !pe.aceptada);
-        VER(!pant_entrada_paso(&pe, 10, 0, 0, 0, true, 400, 462) && pe.aceptada && pe.fase == ENT_SALE);
+        VER(!pant_entrada_paso(&pe, 10, 0, 0, 0, true, 5, 5) && !pe.aceptada);
+        VER(!pant_entrada_paso(&pe, 10, E_CLIC, E_CLIC, 0, true, 400, 462) && !pe.aceptada);
+        VER(!pant_entrada_paso(&pe, 10, 0, 0, 0, true, 400, 462) && pe.aceptada && pe.fase == ENT_ACTIVA);
         int van = 0; do { pant_entrada_dibujar(&pe, &s1); van++; } while (van < 200 && !pant_entrada_paso(&pe, 10, 0, 0, 0, true, 400, 462));
-        pant_entrada_dibujar(&pe, &s1); VER(van == 100); for (int i = 0; i < PANT_W * PANT_H; i++) VER(!(s1.px[i] & 0xffffff));
+        pant_entrada_dibujar(&pe, &s1); VER(van > 100 && van < 106); for (int i = 0; i < PANT_W * PANT_H; i++) VER(!(s1.px[i] & 0xffffff));
         pant_entrada_cerrar(&pe);
     }
     Bloque bl = { 0 }; Mezcla mz = { 0 }; uint64_t vi = 0;
@@ -1004,6 +1006,7 @@ static void probar_fase1_base(const char *hd, const char *fuente) {
     ui_fundido_dibujar(&fun, &dst, &prev);
     VER((dst.px[0] & 0xffffffu) == 0xff0000u); /* t=0: 100% pantalla anterior */
     for (int i = 0; i < PANT_W * PANT_H; i++) dst.px[i] = 0xff0000ffu;
+    VER(ui_fundido_paso(&fun, 150, 0, 0, 0, true) && !fun.t); /* el cuadro en que se crea no cuenta (0x40aac0) */
     VER(ui_fundido_paso(&fun, 150, 0, 0, 0, true) && fun.activo);
     ui_fundido_dibujar(&fun, &dst, NULL);
     uint32_t mid = dst.px[0] & 0xffffffu;
@@ -1031,7 +1034,7 @@ static void armar_exe(ExeDatos *x) {
     x->pagina[0] = (ExeRango){ 0, 2 }; x->n_paginas = 1; x->cg[1] = (ExeRango){ 0, 1 };
     x->escena[0] = (ExeEscena){ .mem_id = 1, .escena = 14, .offset = 12, .titulo = "A" }; x->n_escenas = 1; x->rm[0] = (ExeRango){ 0, 1 };
     for (int i = 0; i < 22; i++) { int32_t b[10] = { 120, 71 + 20 * i, 261, 20, 0, 0, 87, 21, i, 0 }; memcpy(x->bgm_btn[i], b, sizeof b); x->bgm_pista[i] = i + 1; }
-    for (int i = 0; i < EXE_PERS; i++) { x->pers_btn[i][0] = -1; x->pers_fondo[i] = x->visor_cartel[i] = -1; x->voz_banco[i] = i == 1 ? 0 : -1; }
+    for (int i = 0; i < EXE_PERS; i++) { x->pers_btn[i][0] = -1; x->pers_btn[i][3] = 80; x->pers_btn[i][4] = 20; x->pers_fondo[i] = x->visor_cartel[i] = -1; x->voz_banco[i] = i == 1 ? 0 : -1; }
     for (int i = 0; i < 14; i++) { x->voz_linea[i][0] = i; x->voz_linea[i][1] = i; }
     x->creditos[0] = (ExeCreditos){ .saltos = { 10, 20 }, .n_saltos = 2, .cuadros = { { .ms = 100, .x1 = 800, .y1 = 600, .b_peso = 256 } }, .n_cuadros = 1,
                                     .cel_ini = 1, .cx = 400, .t_entra = 5000, .t_sale = 63000, .t_total = 63000, .t_funde = 500, .bgm = 23, .cortable = true };
@@ -1093,6 +1096,17 @@ static void probar_exe(const char *hd) {
     VER(abre > 0); free(d); free(b.e); free(b.nombres); exe_soltar(&x);
 }
 
+/* cuadros sin tocar nada hasta que la pantalla atiende; devuelve cuantos y junta lo que fue avisando */
+static int extra_esperar(PantExtra *pe, UiComun *ui, Motor *m, Superficie *dst, uint32_t *avisos) {
+    uint32_t a, b; int n = 0;
+    for (; n < 400 && pe->activo && !pant_extra_listo(pe); n++) { int r = pant_extra_paso(pe, ui, m, 16, 0, 0, 0, -1, -1, &a, &b); if (avisos) *avisos |= 1u << r; pant_extra_dibujar(pe, ui, m, dst); }
+    VER(n < 400); return n;
+}
+static int extra_clic(PantExtra *pe, UiComun *ui, Motor *m, int x, int y, uint32_t *p1, uint32_t *p2) {
+    VER(pant_extra_paso(pe, ui, m, 16, E_CLIC, E_CLIC, 0, x, y, p1, p2) == PE_SIGUE);
+    return pant_extra_paso(pe, ui, m, 16, 0, 0, 0, x, y, p1, p2);
+}
+
 static void probar_fase2_extras(const char *hd, const char *fuente) {
     Instr ins[2] = { { 0x05, 0, 10, 1 }, { 0x9f, 0, 0, 2 } };
     Pantalla pant = { 0 };
@@ -1112,21 +1126,32 @@ static void probar_fase2_extras(const char *hd, const char *fuente) {
     uint32_t p1 = 0, p2 = 0;
     VER(bit_poner(&m->cg_vista, 212u)); /* primer grupo del personaje 1 */
     pant_extra_abrir(&pe, &ui, m, EXTRA_CG, 1, false);
+    /* 2 de espera + comun (500 + 200 + 200 ms) + selector (400 ms y 24 botones de a 10 ms) */
+    int van = extra_esperar(&pe, &ui, m, &dst, NULL); VER(van > 110 && van < 135);
     VER(pe.activo && pe.cg_thumb[0].habilitado && !pe.cg_thumb[1].habilitado);
-    pant_extra_dibujar(&pe, &ui, m, &dst);
     VER(contar_no_negros(&dst) > 1000);
     int tx = pe.cg_thumb[0].x + 20, ty = pe.cg_thumb[0].y + 20;
-    VER(pant_extra_paso(&pe, &ui, m, 16, E_CLIC, E_CLIC, 0, tx, ty, &p1, &p2) == PE_SIGUE && !pe.visor_activo);
-    int rcg = pant_extra_paso(&pe, &ui, m, 16, 0, 0, 0, tx, ty, &p1, &p2);
-    VER(pe.visor_activo && (rcg == PE_CG_VOZ || rcg == PE_SIGUE));
-    pant_extra_dibujar(&pe, &ui, m, &dst2);
+    uint32_t avisos = 0;
+    VER(extra_clic(&pe, &ui, m, tx, ty, &p1, &p2) == PE_SIGUE && pe.visor_activo && !pe.visor_ver);
+    van = extra_esperar(&pe, &ui, m, &dst2, &avisos); VER(van > 28 && van < 40 && avisos & 1u << PE_CG_CALLAR && pe.visor_panel && pe.visor_y == 545);
     VER(memcmp(dst.px, dst2.px, (size_t)PANT_W * PANT_H * 4) != 0);
-    /* Clic derecho oculta/muestra panel; boton salir del visor (visor_btn[0]) vuelve a miniaturas */
-    VER(pant_extra_paso(&pe, &ui, m, 16, E_CLIC_DER, E_CLIC_DER, 0, 100, 100, &p1, &p2) == PE_SIGUE && !pe.visor_panel);
-    VER(pant_extra_paso(&pe, &ui, m, 16, E_CLIC_DER, E_CLIC_DER, 0, 100, 100, &p1, &p2) == PE_SIGUE && pe.visor_panel);
-    int vx = pe.visor_btn[0].x + 10, vy = pe.visor_btn[0].y + 10;
-    VER(pant_extra_paso(&pe, &ui, m, 16, E_CLIC, E_CLIC, 0, vx, vy, &p1, &p2) == PE_SIGUE);
-    VER(pant_extra_paso(&pe, &ui, m, 16, 0, 0, 0, vx, vy, &p1, &p2) == PE_VOZ_PARAR && !pe.visor_activo);
+    /* El boton de ocultar esconde el panel; el clic derecho, al soltarlo, lo trae de vuelta y con el panel puesto sale (0x44e3f0) */
+    VER(extra_clic(&pe, &ui, m, pe.visor_btn[3].x + 10, pe.visor_btn[3].y + 10, &p1, &p2) == PE_SIGUE);
+    extra_esperar(&pe, &ui, m, &dst2, NULL); VER(!pe.visor_panel && pe.visor_y == PANT_H);
+    for (int k = 0; k < 2; k++) {
+        VER(pant_extra_paso(&pe, &ui, m, 16, E_CLIC_DER, E_CLIC_DER, 0, 100, 100, &p1, &p2) == PE_SIGUE && pant_extra_listo(&pe));
+        VER(pant_extra_paso(&pe, &ui, m, 16, 0, 0, 0, 100, 100, &p1, &p2) == PE_SIGUE && !pant_extra_listo(&pe));
+        extra_esperar(&pe, &ui, m, &dst2, NULL); VER(k ? !pe.visor_activo : pe.visor_activo && pe.visor_panel);
+    }
+    /* Y con su boton */
+    VER(extra_clic(&pe, &ui, m, tx, ty, &p1, &p2) == PE_SIGUE); extra_esperar(&pe, &ui, m, &dst2, NULL); VER(pe.visor_activo);
+    VER(extra_clic(&pe, &ui, m, pe.visor_btn[0].x + 10, pe.visor_btn[0].y + 10, &p1, &p2) == PE_SIGUE);
+    extra_esperar(&pe, &ui, m, &dst2, NULL); VER(!pe.visor_activo);
+    /* Cambiar de personaje: el elegido queda resaltado y no responde */
+    int otro = pe.char_vis[1]; VER(!pe.btn_char[0].habilitado && pe.btn_char[0].st == 1);
+    VER(extra_clic(&pe, &ui, m, pe.btn_char[1].x + 10, pe.btn_char[1].y + 8, &p1, &p2) == PE_SIGUE);
+    extra_esperar(&pe, &ui, m, &dst2, NULL); VER(pe.char_sel == otro && !pe.btn_char[1].habilitado && pe.btn_char[0].habilitado);
+    VER(pant_extra_paso(&pe, &ui, m, 16, E_CLIC_DER, E_CLIC_DER, 0, 100, 100, &p1, &p2) == PE_VOLVER);
 
     /* 2) BGM Mode: pista 21 bloqueada hasta banderas_extra & 1; pista 0 suena track 1 */
     pant_extra_abrir(&pe, &ui, m, EXTRA_BGM, -1, false);
@@ -1134,33 +1159,41 @@ static void probar_fase2_extras(const char *hd, const char *fuente) {
     m->banderas_extra |= 1u;
     pant_extra_abrir(&pe, &ui, m, EXTRA_BGM, -1, false);
     VER(pe.bgm_btn[21].habilitado);
-    pant_extra_dibujar(&pe, &ui, m, &dst);
+    /* un clic mientras entra termina la animacion y no elige nada */
     int bx = pe.bgm_btn[0].x + 20, by = pe.bgm_btn[0].y + 8;
-    VER(pant_extra_paso(&pe, &ui, m, 16, E_CLIC, E_CLIC, 0, bx, by, &p1, &p2) == PE_SIGUE);
-    VER(pant_extra_paso(&pe, &ui, m, 16, 0, 0, 0, bx, by, &p1, &p2) == PE_BGM_TOCAR && p1 == 1u);
+    for (int i = 0; i < 3; i++) pant_extra_paso(&pe, &ui, m, 16, 0, 0, 0, -1, -1, &p1, &p2);
+    VER(extra_clic(&pe, &ui, m, bx, by, &p1, &p2) == PE_SIGUE && pe.bgm_actual < 0);
+    van = extra_esperar(&pe, &ui, m, &dst, NULL); VER(van < 20);
+    VER(extra_clic(&pe, &ui, m, bx, by, &p1, &p2) == PE_BGM_TOCAR && p1 == 1u && pe.bgm_espera == 1u);
+    VER(extra_clic(&pe, &ui, m, bx, by + pe.bgm_btn[1].y - pe.bgm_btn[0].y, &p1, &p2) == PE_SIGUE && pe.bgm_actual == 0); /* hasta que calla la anterior no atiende */
+    pe.bgm_espera = 0; VER(extra_clic(&pe, &ui, m, bx, by, &p1, &p2) == PE_SIGUE); /* la que ya suena no hace nada */
 
     /* 3) Scene Replay: marca escena mem_id=1 desbloqueada, abre lista, limpia NEW y devuelve PE_REPRODUCIR (14:12) */
     VER(bit_poner(&m->memoria, 1u));
     pant_extra_abrir(&pe, &ui, m, EXTRA_ESCENAS, 0, true);
     VER(pe.rm_lista_abierta && pe.rm_n >= 1);
+    extra_esperar(&pe, &ui, m, &dst, NULL);
     VER(!bit_ver(&m->memoria_vista, 1u));
-    pant_extra_dibujar(&pe, &ui, m, &dst);
-    int rx = pe.rm_btn[0].x + 20, ry = pe.rm_btn[0].y + 8;
-    VER(pant_extra_paso(&pe, &ui, m, 16, E_CLIC, E_CLIC, 0, rx, ry, &p1, &p2) == PE_SIGUE);
-    VER(pant_extra_paso(&pe, &ui, m, 16, 0, 0, 0, rx, ry, &p1, &p2) == PE_REPRODUCIR && p1 == 14u && p2 == 12u);
-    VER(bit_ver(&m->memoria_vista, 1u));
+    int rx = pe.rm_btn[0].x + 20, ry = pe.rm_btn[0].y + 8, act = 0; avisos = 0;
+    VER(extra_clic(&pe, &ui, m, rx, ry, &p1, &p2) == PE_SIGUE && bit_ver(&m->memoria_vista, 1u));
+    for (van = 0; van < 200 && act != PE_REPRODUCIR; van++) { act = pant_extra_paso(&pe, &ui, m, 16, 0, 0, 0, -1, -1, &p1, &p2); avisos |= 1u << act; pant_extra_dibujar(&pe, &ui, m, &dst); }
+    VER(van > 90 && van < 110 && avisos & 1u << PE_RM_SALE && p1 == 14u && p2 == 12u); /* 500 ms la lista y 1000 a negro */
 
-    /* 4) Voice Mode: desbloqueado por bit 4 de banderas_extra; Play devuelve PE_VOZ_WSS */
+    /* 4) Voice Mode: desbloqueado por bit 4 de banderas_extra; tocar una linea ya la hace sonar */
     m->banderas_extra |= (1u << 4);
     pant_extra_abrir(&pe, &ui, m, EXTRA_VOZ, 1, false);
-    VER(pe.vm_ctrl[0].habilitado && pe.vm_ctrl[1].habilitado && !pe.vm_ctrl[2].habilitado && !pe.vm_ctrl[3].habilitado);
-    pant_extra_dibujar(&pe, &ui, m, &dst);
-    int lx = pe.vm_lbtn[2].x + 20, ly = pe.vm_lbtn[2].y + 8;
-    VER(pant_extra_paso(&pe, &ui, m, 16, E_CLIC, E_CLIC, 0, lx, ly, &p1, &p2) == PE_SIGUE);
-    VER(pant_extra_paso(&pe, &ui, m, 16, 0, 0, 0, lx, ly, &p1, &p2) == PE_SIGUE && pe.vm_linea == 2);
-    int plx = pe.vm_ctrl[0].x + 10, ply = pe.vm_ctrl[0].y + 10;
-    VER(pant_extra_paso(&pe, &ui, m, 16, E_CLIC, E_CLIC, 0, plx, ply, &p1, &p2) == PE_SIGUE);
-    VER(pant_extra_paso(&pe, &ui, m, 16, 0, 0, 0, plx, ply, &p1, &p2) == PE_VOZ_WSS && p1 == 2u);
+    extra_esperar(&pe, &ui, m, &dst, NULL);
+    pant_extra_paso(&pe, &ui, m, 16, 0, 0, 0, -1, -1, &p1, &p2);
+    VER(pe.n_chars == 4 && pe.vm_ctrl[0].habilitado && !pe.vm_ctrl[1].habilitado && !pe.vm_ctrl[2].habilitado && !pe.vm_ctrl[3].habilitado);
+    VER(extra_clic(&pe, &ui, m, pe.vm_lbtn[2].x + 20, pe.vm_lbtn[2].y + 8, &p1, &p2) == PE_VOZ_WSS && pe.vm_linea == 2 && p1 == 2u && pe.vm_ctrl[1].habilitado);
+    pe.vm_suena = true;
+    VER(extra_clic(&pe, &ui, m, pe.vm_ctrl[0].x + 10, pe.vm_ctrl[0].y + 10, &p1, &p2) == PE_VOZ_WSS && p1 == 2u);
+    VER(extra_clic(&pe, &ui, m, pe.vm_ctrl[1].x + 10, pe.vm_ctrl[1].y + 10, &p1, &p2) == PE_VOZ_PARAR);
+    /* con el bit 3 hay dos paginas de personajes */
+    m->banderas_extra |= 8u; pant_extra_abrir(&pe, &ui, m, EXTRA_VOZ, 1, false); extra_esperar(&pe, &ui, m, &dst, NULL);
+    VER(pe.n_chars == 8 && pe.char_vis[7] == 22);
+    VER(extra_clic(&pe, &ui, m, pe.btn_char[7].x + 10, pe.btn_char[7].y + 8, &p1, &p2) == PE_VOZ_PARAR); extra_esperar(&pe, &ui, m, &dst, NULL);
+    VER(pe.vm_pag == 1 && pe.n_chars == 7 && pe.char_sel == 16 && pe.char_vis[6] == 23);
     pant_extra_cerrar(&pe);
 
     /* 5) StaffRoll (op 0x91 tipo 0): dibuja y se salta con fade-out de BGM */
@@ -1268,23 +1301,23 @@ static void probar_fase3_inicio(const char *hd) {
     /* 1) Recorrido sin clics de Logo: 1000 ms entra + 3000 ms quieto + 1000 ms sale = 5000 ms */
     PantLogo pl = { 0 };
     uint32_t parar_ms = 0, parar_visto = 0;
-    VER(pant_logo_abrir(&pl, hd) && pl.activo && pl.fase == LOGO_ENTRA);
+    VER(pant_logo_abrir(&pl, hd) && pl.activo && pl.fase == LOGO_CREA);
     int ms = 0;
     for (;;) {
         bool sigue = pant_logo_paso(&pl, 10, 0, 0, 0, true, &parar_ms);
         ms += 10;
         if (parar_ms) parar_visto = parar_ms;
-        if (ms == 500 || ms == 2000) { pant_logo_dibujar(&pl, &dst); VER(contar_no_negros(&dst) > 1000); }
+        if (hd && (ms == 500 || ms == 2000)) { pant_logo_dibujar(&pl, &dst); VER(contar_no_negros(&dst) > 1000); }
         if (!sigue) break;
         VER(ms <= 5500);
     }
-    VER(ms == 5000 && parar_visto == 1000u && !pl.activo && pl.fase == LOGO_FIN);
+    VER(ms > 5000 && ms <= 5100 && parar_visto == 1000u && !pl.activo && pl.fase == LOGO_FIN);
     pant_logo_cerrar(&pl);
 
     /* 2) Un clic cada 10 cuadros: comprobar pantalla/fase exacta despues de CADA clic (ningun clic salta dos fases) */
     enum { S_LOGO = 0, S_ENTRADA = 1, S_VIDEO = 2, S_TITULO = 3 };
     int estado = S_LOGO;
-    VER(pant_logo_abrir(&pl, hd) && pl.fase == LOGO_ENTRA);
+    VER(pant_logo_abrir(&pl, hd) && pl.fase == LOGO_CREA);
     PantEntrada pe = { 0 };
     PantTitulo pt = { 0 };
     UiComun ui = { 0 };
@@ -1319,27 +1352,23 @@ static void probar_fase3_inicio(const char *hd) {
             pant_titulo_paso(&pt, 16, in, fl, 0, mx, my);
         }
 
-        /* Verificar fase exacta tras cada clic (hd real recorre Logo[3 clics] -> Entrada[3 clics] -> Video[1 clic] -> Titulo) */
+        /* Tras cada clic: Logo (entra, quieto, sale), Entrada (entra; al soltar acepta; sale), Video y Titulo */
         if (hace_clic) {
-            if (clics == 1) VER(estado == S_LOGO && pl.fase == LOGO_ESPERA);
-            else if (clics == 2) VER(estado == S_LOGO && pl.fase == LOGO_SALE);
-            else if (clics == 3) VER(hd ? (estado == S_ENTRADA && pe.fase == ENT_ENTRA) : (estado == S_VIDEO));
+            if (clics == 1) VER(estado == S_LOGO && pl.fase == LOGO_CUENTA);
+            else if (clics == 2) VER(estado == S_LOGO && pl.fase == LOGO_VA);
+            else if (clics == 3) VER(estado == S_LOGO && pl.fase == LOGO_FIN);
             else if (hd && clics == 4) VER(estado == S_ENTRADA && pe.fase == ENT_ACTIVA && !pe.aceptada);
-            else if (hd && clics == 5) VER(estado == S_ENTRADA && pe.fase == ENT_ACTIVA && !pe.aceptada); /* apretar no acepta */
-            else if (hd && clics == 6) VER(estado == S_VIDEO); /* clic 6 corto ENT_SALE y paso a Video sin cortarlo */
-            else if (hd && clics == 7) VER(estado == S_TITULO && pt.activo);
+            else if (hd && clics == 5) VER(estado == S_ENTRADA && pe.fase == ENT_FIN);
+            else if (hd && clics == 6) VER(estado == S_TITULO && pt.activo);
         }
-        if (hd && suelta && clics == 5) {
-            /* al soltar el clic 5 sobre el boton de Entrada entra en ENT_SALE */
-            VER(estado == S_ENTRADA && pe.aceptada && pe.fase == ENT_SALE);
-        }
+        if (hd && suelta && clics == 4) VER(estado == S_ENTRADA && pe.aceptada);
+        if (hd && suelta && clics == 5) VER(estado == S_VIDEO);
     }
 
-    /* 3) Ctrl apretado al terminar Logo va directo al titulo (0x450870) */
+    /* 3) Con Ctrl apretado el logo pasa por todos sus estados, uno por cuadro */
     VER(pant_logo_abrir(&pl, hd));
-    VER(pant_logo_paso(&pl, 16, E_CTRL, E_CTRL, 0, true, &parar_ms) && pl.fase == LOGO_ESPERA);
-    VER(pant_logo_paso(&pl, 16, E_CTRL, 0, 0, true, &parar_ms) && pl.fase == LOGO_SALE);
-    VER(!pant_logo_paso(&pl, 16, E_CTRL, 0, 0, true, &parar_ms) && pl.fase == LOGO_FIN);
+    for (int k = LOGO_CREA + 1; k <= LOGO_FIN; k++) VER(pant_logo_paso(&pl, 16, E_CTRL, 0, 0, true, &parar_ms) && (int)pl.fase == k);
+    VER(!pant_logo_paso(&pl, 16, E_CTRL, 0, 0, true, &parar_ms));
     pant_logo_cerrar(&pl);
     pant_entrada_cerrar(&pe);
     pant_titulo_cerrar(&pt);

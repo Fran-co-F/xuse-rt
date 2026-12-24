@@ -77,7 +77,7 @@ typedef struct {
 
 /* Fundido entre pantallas (0x449c40: 300 ms abrir/cerrar, 200 ms historial y cierre si/no) */
 typedef struct {
-    bool activo, capturar;
+    bool activo, capturar, nuevo;        /* nuevo: el primer cuadro despues de crearlo no avanza (0x40aac0) */
     uint32_t t, ms;
     Superficie vieja;
 } UiFundido;

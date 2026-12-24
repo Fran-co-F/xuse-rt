@@ -174,7 +174,7 @@ void ui_fundido_iniciar(UiFundido *f, uint32_t ms) {
     if (ms == 0) { f->activo = f->capturar = false; f->t = f->ms = 0; return; }
     if (!f->vieja.px) sup_crear(&f->vieja, PANT_W, PANT_H, false);
     f->activo = f->vieja.px != NULL;
-    f->capturar = f->activo;
+    f->capturar = f->nuevo = f->activo;
     f->t = 0;
     f->ms = ms;
 }
@@ -192,11 +192,9 @@ bool ui_fundido_paso(UiFundido *f, uint32_t dt, uint32_t input, uint32_t flanco,
         f->capturar = false;
         return true; /* 0x449c40: el clic corta solo el fundido */
     }
-    f->t += dt;
-    if (f->t >= f->ms) {
-        f->activo = false;
-        f->capturar = false;
-    }
+    if (f->nuevo) { f->nuevo = false; return true; }
+    if (f->t >= f->ms) { f->activo = false; return true; }       /* la tarea murio en el cuadro anterior: recien ahora lo ve 0x449c40 */
+    f->t += dt;                                                  /* 0x442b80; el cuadro en que llega ya no la dibuja */
     return true;
 }
 
@@ -210,7 +208,7 @@ void ui_fundido_dibujar(UiFundido *f, Superficie *dst, const Superficie *prev) {
     }
     if (dst->w == PANT_W && dst->h == PANT_H && f->ms > 0) {
         uint32_t t = f->t > f->ms ? f->ms : f->t;
-        fundido_dibujar(dst, &f->vieja, (int)((t << 8) / f->ms));
+        if (t < f->ms) fundido_dibujar(dst, &f->vieja, (int)((t << 8) / f->ms));
     }
 }
 
