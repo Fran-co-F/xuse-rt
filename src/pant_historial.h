@@ -87,7 +87,9 @@ typedef struct {
 
     /* +0x1a0 y +0x1b68: 15 lugares; la linea n va en el n % 15 y se arma una sola vez, en blanco */
     int32_t lugar[HIST_VISIBLES];
-    uint32_t color[HIST_VISIBLES];
+    uint32_t color[HIST_VISIBLES];       /* con el que esta armado */
+    uint32_t quiere[HIST_VISIBLES];      /* el que le toca: se ve recien cuando algo mas obliga a redibujar (0x40a990) */
+    bool sucia; int fila;                /* +0x1ba4: la fila bajo el mouse; cambiar de color solo no redibuja, cambiar de fila si */
     TextoCampo vis[HIST_VISIBLES];
     uint8_t calidad;
 } PantHistorial;
@@ -95,7 +97,7 @@ typedef struct {
 void pant_historial_abrir(PantHistorial *ph, UiComun *u, const Historial *h);
 void pant_historial_cerrar(PantHistorial *ph);
 /* un cuadro. voz_suena: si hay algo sonando en CANAL_VOZ. Devuelve los PH_* que haya que hacer, juntos */
-int pant_historial_paso(PantHistorial *ph, UiComun *u, uint32_t dt, bool efectos, bool rueda_cierra, uint32_t input, uint32_t flanco, int rueda,
+int pant_historial_paso(PantHistorial *ph, uint32_t dt, bool efectos, bool rueda_cierra, uint32_t input, uint32_t flanco, int rueda,
                         int mx, int my, bool voz_suena, uint32_t *voz_out);
 bool pant_historial_vive_escena(const PantHistorial *ph);        /* antes del paso: el juego de atras se mueve en este cuadro */
 bool pant_historial_ve_escena(const PantHistorial *ph);          /* despues del paso: se dibuja la escena y no el fondo quieto */

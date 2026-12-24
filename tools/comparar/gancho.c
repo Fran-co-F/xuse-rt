@@ -30,6 +30,7 @@ typedef struct {
     uint32_t h_capas, h_vars;                /* lo ultimo que se volco */
     uint32_t manual, pasos, entrada, previa, rueda, foto_ya;     /* a mano: corre 'pasos' cuadros con esa entrada y espera (guion.py) */
     uint32_t espia;                          /* anotar los pedidos de sonido */
+    uint32_t mx, my;                         /* donde estaba el mouse en el cuadro anterior */
 } Ctl;
 #define C ((volatile Ctl *)CTL)
 
@@ -158,7 +159,8 @@ void gancho_cuadro(void) {
     if (C->manual) {
         uint32_t v = C->entrada, antes = C->previa; C->pasos--; C->previa = v;
         U32(0x520574) = U32(0x520570) = v & ~antes; U32(0x520578) = antes & ~v; U32(0x52056c) = v;
-        U8(0x51e7a4) = (v & 3) || (!(v & 0xfffefffc) && (U32(0x51fe5c) != C->x || U32(0x51fe60) != C->y));     /* 0x406f30: se movio el mouse */
+        U8(0x51e7a4) = (v & 3) || (!(v & 0xfffefffc) && (C->mx != C->x || C->my != C->y));     /* 0x406f30: se movio el mouse. 0x51fe5c ya lo piso GetCursorPos con el de verdad */
+        C->mx = C->x; C->my = C->y;
         U32(0x51fe5c) = C->x; U32(0x51fe60) = C->y; U32(0x51fbd0) = C->rueda; C->rueda = 0;
         return;
     }

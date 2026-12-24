@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Corre un guion de entrada en el original y guarda las fotos que pide: guion.py ENTRADA.txt CARPETA
-Cada linea: CUADROS ENTRADA(hex) X Y RUEDA [FOTO]. Un boton se activa al soltarlo: apretar 4 cuadros y soltar 4 sin mover. La primera: 'escena N', 'titulo',
+Cada linea: CUADROS ENTRADA(hex) X Y RUEDA [FOTO]. Un boton se activa al soltarlo: apretar 4 cuadros y soltar 4 sin mover. La primera: 'escena N [INSTRUCCION]', 'titulo',
 'entrada' o 'logo' (desde el primer cuadro del programa). 'desbloquear' prende todos los extras. xuse-rt --entrada corre el mismo archivo.
 En CARPETA quedan las fotos (.xrgb, 800x600x4: tienen imagenes del juego, no van al repo) y sonidos.txt (cuadro y pedido, ver Original._sonido)."""
 import os, sys, time
@@ -14,7 +14,7 @@ with o as g:
     if ls[0][0] not in ('entrada', 'logo'):           # 0x44f150: el boton de la pantalla de entrada, y dos clics para cortar hasta el titulo
         for n, e, y in (60, 0, 462), (4, 1, 462), (4, 0, 462), (120, 0, 120), (4, 1, 120), (60, 0, 120), (4, 1, 120), (400, 0, 120): g.paso(n, e, 400, y)
     if ls[0][0] == 'escena':                          # se empieza como un jugador, para que el titulo se cierre bien; gancho_tarea cambia el numero de escena
-        g.ctl('offset', 0); g.ctl('escena', int(ls[0][1])); g.paso(10, 0, 650, 235); g.paso(4, 1, 650, 235); g.paso(4, 0, 650, 235)
+        g.ctl('offset', int(ls[0][2]) * 12 if len(ls[0]) > 2 else 0); g.ctl('escena', int(ls[0][1])); g.paso(10, 0, 650, 235); g.paso(4, 1, 650, 235); g.paso(4, 0, 650, 235)
         while g.ctl('escena') != 0xffffffff: g.paso(1)
     g.leer(); g.sonidos.clear(); g.ctl('espia', 1); c0 = g.ctl('cuadro')
     try:

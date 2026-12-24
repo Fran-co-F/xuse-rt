@@ -39,7 +39,7 @@ int probar(Programa *p, long n, uint32_t semilla) {
         if (i % 75 == 40 && !p->en_video && !p->pausa.pausado && !m->trans && !m->golpe && !m->sacudida && !m->destello && !v->sel.activa) {
             Espejo e0, e1; espejar(p, &e0);
             uint32_t h0 = suma(&p->pant.cuadro);
-            uint32_t modo = dado(&semilla, 7);
+            uint32_t modo = dado(&semilla, 8), pc = m->pc; bool viva = modo == 0 || modo >= 6, vis = v->visible, vis_e = v->wait_visible;     /* en esas la escena sigue moviendose: no se compara la imagen */
             pausas++;
             if (modo == 0) {
                 pausar(p, PANT_OCULTAR);
@@ -67,6 +67,9 @@ int probar(Programa *p, long n, uint32_t semilla) {
                 abrir_opciones(p);
                 for (int f = 0; f < 25 && p->fundido.activo; f++) { p->flanco = p->input = 0; cuadro(p, MS_CUADRO); }
                 p->flanco = p->input = E_ESC; cuadro(p, MS_CUADRO);
+            } else if (modo == 7) {
+                abrir_capitulos(p, false);
+                for (int f = 0; f < 60 && p->cap.fase; f++) { p->flanco = p->input = f == 5 ? E_CLIC_DER : 0; cuadro(p, MS_CUADRO); if (f > 50) mal_pausa++; }
             } else {
                 abrir_historial(p);
                 for (int f = 0; f < 60 && p->p_hist.est != HE_ACTIVO; f++) { p->flanco = p->input = 0; cuadro(p, MS_CUADRO); }
@@ -77,7 +80,7 @@ int probar(Programa *p, long n, uint32_t semilla) {
             p->flanco = p->input = 0;
             espejar(p, &e1);
             uint32_t h1 = suma(&p->pant.cuadro);
-            mal_pausa += p->pausa.pausado || p->fundido.activo || memcmp(&e0, &e1, sizeof e0) != 0 || h0 != h1;
+            mal_pausa += p->pausa.pausado || p->fundido.activo || memcmp(&e0, &e1, sizeof e0) != 0 || (viva ? v->visible != vis || v->wait_visible != vis_e || m->pc != pc : h0 != h1);
         }
         if (i % (v->sel.activa ? 400 : 100) == 99 && p->foto.n && !p->en_video) {       /* guardar, cargar y volver a guardar tiene que dar lo mismo, y la pantalla tambien */
             Bloque uno = { 0 }, dos = { 0 }; cargas++; bool ok = guardar(p, "prueba.xrt"); uno = p->foto; p->foto = (Bloque){ 0 };
@@ -118,7 +121,7 @@ int guion_entrada(Programa *p, const char *ruta) {
     espia.f = fopen(rs, "w"); espia.cuadro = 1; p->z.espia = anotar_sonido;
     while (r == R_CUADRO && fgets(l, sizeof l, f)) {
         long n; unsigned e; int x, y, rueda, esc; char nom[60] = "", c[700]; char *q = strchr(l, '#'); if (q) *q = 0;
-        if (primera) { if (sscanf(l, " escena %d", &esc) == 1) { if (!motor_empezar(&p->m, esc)) { r = R_ERROR; break; } primera = false; } else if (strstr(l, "titulo")) { entrar_titulo(p); primera = false; } else if (strstr(l, "logo")) { entrar_inicio_logo(p); primera = false; } else if (strstr(l, "entrada")) { entrar_inicio(p); primera = false; } continue; }
+        if (primera) { int ins = 0; if (sscanf(l, " escena %d %d", &esc, &ins) >= 1) { if (!motor_empezar(&p->m, esc)) { r = R_ERROR; break; } if (ins) { saltar(&p->m, (uint32_t)esc, (uint32_t)ins * 12u); poner_op(&p->m, p->m.guion); } primera = false; } else if (strstr(l, "titulo")) { entrar_titulo(p); primera = false; } else if (strstr(l, "logo")) { entrar_inicio_logo(p); primera = false; } else if (strstr(l, "entrada")) { entrar_inicio(p); primera = false; } continue; }
         if (strstr(l, "desbloquear")) { desbloquear(p); continue; }
         if (sscanf(l, "%ld %x %d %d %d %59s", &n, &e, &x, &y, &rueda, nom) < 5) continue;
         for (long i = 0; i < n && r == R_CUADRO; i++) {

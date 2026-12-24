@@ -20,6 +20,7 @@
 #include <time.h>
 
 enum { MS_CUADRO = 16, AUTO_BASE = 2500, AUTO_LETRA = 50 };      /* 0x4fb4e8[2]; 0x51ed3c; 0x51ed68 */
+typedef struct { int fase, falta, idx, respuesta; bool forzado; UiFundido fun; CapCartel cartel; } CapSalto;      /* lectura.c: por donde va el salto de capitulos */
 typedef struct {
     Pantalla pant;                                               /* primero: pantalla_trans_* reciben este puntero */
     Motor m; Mezcla z; Video vid;
@@ -31,7 +32,7 @@ typedef struct {
     long elegidas;
     Bloque foto, paso; int foto_esc; uint32_t foto_pc, foto_suma; bool con_suma;           /* la ultima pagina que empezo */
     UiComun ui; ExeDatos exe; UiPausa pausa; UiFundido fundido; PantGuardar p_guardar; PantOpciones p_opciones; PantHistorial p_hist; PantTitulo p_titulo; PantLogo p_logo; PantEntrada p_entrada; PantExtra p_extra; PantCreditos p_creditos; PantCapitulos p_cap;
-    CapHist caphist; AutoPila autopila;
+    CapHist caphist; AutoPila autopila; CapSalto cap;
     int rm_char_volver, extra_char;      /* extra_char (+0x191c): lo comparten las pantallas de Extra */
     uint32_t extra_bgm;                  /* +0x1924: la que suena en Extra */
     int espera_titulo;
@@ -86,7 +87,8 @@ int paso_guardar(Programa *p, uint32_t dt);
 void abrir_historial(Programa *p);
 int paso_historial(Programa *p, uint32_t dt);
 void componer_historial(Programa *p);
-int renglones_rueda(void);                                 /* 0x518a08: lo que diga el sistema */
+int renglones_rueda(void);
+void vivir(Programa *p, uint32_t dt);                                 /* 0x518a08: lo que diga el sistema */
 bool historial_vuelve(Programa *p);                       /* se cerro en el cuadro anterior: este ya es del guion */
 void abrir_capitulos(Programa *p, bool forzado);
 int paso_capitulos(Programa *p, uint32_t dt);

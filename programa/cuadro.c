@@ -50,6 +50,7 @@ int cuadro(Programa *p, uint32_t dt) {
     if (p->en_titulo && p->p_extra.activo) return paso_extra(p, dt);
     if (p->en_titulo && !p->pausa.pausado) return paso_titulo(p, dt);
     /* Si hay una pantalla modal o cartel si/no abierto, el guion queda detenido */
+    if (p->cap.fase) return paso_capitulos(p, dt);
     if (p->pausa.pausado && !(p->pausa.pantalla == PANT_HISTORIAL && historial_vuelve(p))) {
         if (p->pausa.sino.activo) {
             int sr = ui_sino_paso(&p->pausa.sino, p->input, p->flanco, (int)p->mx, (int)p->my);
@@ -66,12 +67,11 @@ int cuadro(Programa *p, uint32_t dt) {
         }
         if (p->pausa.pantalla == PANT_OCULTAR) {
             ui_ocultar_paso(&p->pausa, &p->pant.ven, p->flanco);
-            mezcla_paso(&p->z, dt);
-            m->dt = 0; pantalla_componer(&p->pant, m);
+            vivir(p, dt);                    /* 0x407760 espera sin parar las otras tareas */
+            mezcla_paso(&p->z, dt); pantalla_componer(&p->pant, m);
             return R_CUADRO;
         }
         switch (p->pausa.pantalla) {
-        case PANT_CAPITULOS: return paso_capitulos(p, dt);
         case PANT_HISTORIAL: return paso_historial(p, dt);
         case PANT_OPCIONES: return paso_opciones(p, dt);
         case PANT_GUARDAR: case PANT_CARGAR: return paso_guardar(p, dt);
@@ -85,7 +85,7 @@ int cuadro(Programa *p, uint32_t dt) {
         int acc = ventana_barras_paso(&p->pant.ven, m, &niv); p->opc.barras_fijas = p->pant.ven.barras_fijas;
         if (acc == BARRA_OCULTAR && !m->skip && !m->autom) {
             pausar(p, PANT_OCULTAR);
-            mezcla_paso(&p->z, dt); m->dt = 0; pantalla_componer(&p->pant, m); return R_CUADRO;
+            vivir(p, dt); mezcla_paso(&p->z, dt); pantalla_componer(&p->pant, m); return R_CUADRO;
         }
         if ((acc == BARRA_GUARDAR || acc == BARRA_CARGAR) && m->modo_juego != 1) {
             abrir_guardar(p, acc == BARRA_GUARDAR);
@@ -115,15 +115,17 @@ int cuadro(Programa *p, uint32_t dt) {
             subescena_ir(m, m->guion, niv, false);
             mezcla_paso(&p->z, dt); pantalla_componer(&p->pant, m); return R_CUADRO;
         }
-        if (acc == BARRA_CAPITULO) {
-            abrir_capitulos(p, false);
-            return fin_modal(p, dt);
-        }
+        if (acc == BARRA_CAPITULO) { abrir_capitulos(p, false); return paso_capitulos(p, dt); }
         if (acc != BARRA_NADA) {
             m->flanco &= ~E_CLIC;
             m->input &= ~E_CLIC;
         }
     }
+    if (((p->flanco & 0x80000u) || p->rueda > 0) && !m->trans && !p->pant.ven.sel.activa && en_espera_guion(m)) {       /* D, Backspace, rueda arriba: historial, tambien con skip o auto (0x4a3fd0, 0x477d90) */
+        abrir_historial(p);
+        return fin_modal(p, dt);
+    }
+    if (p->flanco & 0x10000000u && !m->modo_juego && !m->trans && !p->pant.ven.sel.activa && en_espera_guion(m)) { abrir_capitulos(p, false); return paso_capitulos(p, dt); }      /* V: 0x4089c0 */
     /* Disparadores de 0x477d90 cuando no hay skip ni auto ni transicion/seleccion */
     if (!m->skip && !m->autom && !m->trans && !p->pant.ven.sel.activa && en_espera_guion(m)) {
         if (p->flanco & 0x100000u) { /* tecla O: opciones (0x4a3fd0) */
@@ -138,18 +140,9 @@ int cuadro(Programa *p, uint32_t dt) {
             abrir_guardar(p, false);
             return fin_modal(p, dt);
         }
-        if ((p->flanco & 0x80000u) || p->rueda > 0) { /* D / Backspace / rueda arriba: historial (0x476550) */
-            abrir_historial(p);
-            return fin_modal(p, dt);
-        }
-        if (p->flanco & 0x10000000u && m->modo_juego == 0) { /* tecla V: salto de capitulos (0x4089c0) */
-            abrir_capitulos(p, false);
-            return fin_modal(p, dt);
-        }
         if (p->flanco & (E_ESC | E_CLIC_MED | 0x2000000u)) { /* 0x408860: ocultar ventana */
-            pausar(p, PANT_OCULTAR);
-            mezcla_paso(&p->z, dt);
-            m->dt = 0; pantalla_componer(&p->pant, m);
+            pausar(p, PANT_OCULTAR); vivir(p, dt);
+            mezcla_paso(&p->z, dt); pantalla_componer(&p->pant, m);
             return R_CUADRO;
         }
         if (p->flanco & (E_CLIC_DER | 0x2000u)) { /* 0x408830 -> 0x408130: menu contextual */
@@ -170,6 +163,7 @@ int cuadro(Programa *p, uint32_t dt) {
     if (r != R_CUADRO) return r;
     if (p->flanco & 0x20000) { m->skip = !skip; m->autom = false; }                   /* S y A tambien cortan: por eso se mira como estaban antes */
     if (p->flanco & 0x40000) { m->autom = !autom; m->skip = false; p->auto_armado = false; }
+    p->pant.ven.skip = m->skip; p->pant.ven.autom = m->autom;                         /* los botones cambian en este mismo cuadro */
     mezcla_paso(&p->z, dt); if (!p->en_video) pantalla_componer(&p->pant, m);
     return R_CUADRO;
 }

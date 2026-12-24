@@ -1544,7 +1544,7 @@ int ventana_barras_paso(Ventana *v, Motor *m, uint32_t *nivel_out) {
             int cap = v->bar_cap;
             v->bar_cap = -1;
             if (hit == cap) {
-                act = cap;
+                act = cap; v->bar_hover = -1;                /* 0x4989c0: en el cuadro siguiente vuelve a sonar como recien llegado */
                 ven_sonar(v, 1);
             } else {
                 v->bar_hover = hit;

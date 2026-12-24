@@ -119,12 +119,6 @@ void sacar_foto(Programa *p) {
     }
 }
 /* Hooks de historial de capitulos (op 0x36 / 0x39) y autoguardado (0x62 / 0x46) */
-int cb_cap_inicio(void *u) {
-    Programa *p = u;
-    if (partida_tomar(&p->m, &p->z, &p->paso))
-        caphist_empujar(&p->caphist, p->m.cap_nombre, &p->paso);
-    return 0;
-}
 void cb_cap_borrar(void *u) { caphist_limpiar(&((Programa *)u)->caphist); }
 void cb_auto(void *u, uint8_t tipo) {
     Programa *p = u;
