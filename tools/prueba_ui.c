@@ -3,6 +3,7 @@
 #include "../src/pant_guardar.h"
 #include "../src/pant_historial.h"
 #include "../src/pant_opciones.h"
+#include "../src/pant_entrada.h"
 #include "../src/pant_titulo.h"
 #include "../src/pant_ui.h"
 #include "../src/pantalla.h"
@@ -831,24 +832,50 @@ static void probar_titulo(const char *hd, const char *fuente) {
 
     /* 2) Abrir pantalla de titulo y comprobar dibujo + hover + botones */
     PantTitulo pt = { 0 };
-    pant_titulo_abrir(&pt, &ui);
+    uint32_t azar = 1;
+    pant_titulo_abrir(&pt, &ui, &azar);
+    /* la animacion entera son 2000+1000+2000+2000+1100 ms; un clic la corta */
+    long ms = 0; while (!pt.peso_btn[3] || pt.peso_btn[3] < 256) { VER(pant_titulo_paso(&pt, 10, 0, 0, 0, -1, -1) == PT_SIGUE && ms < 9000); ms += 10; if (ms % 500 == 0) pant_titulo_dibujar(&pt, &ui, &s1); }
+    VER(ms >= 8000 && ms <= 8300 && pt.peso_logo == 256 && !pt.amplitud);
+    pant_titulo_abrir(&pt, &ui, &azar);
+    for (int i = 0; i < 12; i++) VER(pant_titulo_paso(&pt, 10, 0, i ? 0 : E_CLIC, 0, 650, 235) == PT_SIGUE);
+    VER(pt.peso_btn[3] == 256 && !pt.saltar && !pt.tr_ms);
+    VER(pant_titulo_paso(&pt, 10, 0, 0, 0, -1, -1) == PT_SIGUE);
     VER(pt.activo && !pt.btn[2].habilitado && pt.btn[2].st == 3);
     if (hd) VER(pt.graf_ok);
     pant_titulo_dibujar(&pt, &ui, &s1);
 
     /* Hover sobre Empezar (650, 235) cambia pixeles */
-    VER(pant_titulo_paso(&pt, 0, 0, 650, 235) == PT_SIGUE && pt.btn[0].st == 1);
+    VER(pant_titulo_paso(&pt, 10, 0, 0, 0, 650, 235) == PT_SIGUE && pt.btn[0].st == 1);
     pant_titulo_dibujar(&pt, &ui, &s2);
     VER(memcmp(s1.px, s2.px, (size_t)PANT_W * PANT_H * 4) != 0);
 
-    /* Clic en Empezar (650, 235), Cargar (650, 265), Opciones (650, 348), Salir (650, 382) */
-    VER(pant_titulo_paso(&pt, E_CLIC, E_CLIC, 650, 235) == PT_EMPEZAR);
-    VER(pant_titulo_paso(&pt, E_CLIC, E_CLIC, 650, 265) == PT_CARGAR);
-    VER(pant_titulo_paso(&pt, E_CLIC, E_CLIC, 650, 348) == PT_OPCIONES);
-    VER(pant_titulo_paso(&pt, E_CLIC, E_CLIC, 650, 382) == PT_SALIR);
+    VER(pant_titulo_paso(&pt, 10, E_CLIC, E_CLIC, 0, 650, 265) == PT_CARGAR);
+    VER(pant_titulo_paso(&pt, 10, E_CLIC_DER, E_CLIC_DER, 0, 650, 348) == PT_OPCIONES);
 
     /* Clic en Extra (650, 315): deshabilitada, no hace nada y mantiene st==3 */
-    VER(pant_titulo_paso(&pt, E_CLIC, E_CLIC, 650, 315) == PT_SIGUE && pt.btn[2].st == 3);
+    VER(pant_titulo_paso(&pt, 10, E_CLIC, E_CLIC, 0, 650, 315) == PT_SIGUE && pt.btn[2].st == 3);
+
+    /* Salir funde 2 s y Empezar dos veces 1 s (con la musica); recien ahi avisan */
+    static const struct { int y, act; uint32_t callar; long ms; } CIERRE[2] = { { 382, PT_SALIR, 2000, 2000 }, { 235, PT_EMPEZAR, 1000, 2000 } };
+    for (int k = 0; k < 2; k++) {
+        pant_titulo_abrir(&pt, &ui, &azar); for (int i = 0; i < 12; i++) pant_titulo_paso(&pt, 10, 0, i ? 0 : E_CLIC, 0, -1, -1);
+        VER(pant_titulo_paso(&pt, 10, E_CLIC, E_CLIC, 0, 650, CIERRE[k].y) == PT_SIGUE);
+        long van = 0; uint32_t callar = 0; int act; while ((act = pant_titulo_paso(&pt, 10, 0, 0, 0, -1, -1)) == PT_SIGUE && van < 5000) { van += 10; if (pt.callar_ms) callar = pt.callar_ms; pt.callar_ms = 0; pant_titulo_dibujar(&pt, &ui, &s1); }
+        VER(act == CIERRE[k].act && callar == CIERRE[k].callar && van >= CIERRE[k].ms && van < CIERRE[k].ms + 100);
+    }
+    if (hd) {                                                    /* la entrada: suma al contador, se acepta con el boton y se va a negro en 1 s */
+        PantEntrada pe = { 0 }; uint64_t vis = 41; azar = 1;
+        VER(pant_entrada_abrir(&pe, hd, &vis, &azar) && vis == 82 && pe.numero == 82);
+        VER(!pant_entrada_paso(&pe, 10, E_CLIC, E_CLIC, 5, 5) && !pe.aceptada); pant_entrada_dibujar(&pe, &s1);
+        VER(!pant_entrada_paso(&pe, 10, E_CLIC, E_CLIC, 400, 462) && pe.aceptada);
+        int van = 0; do { pant_entrada_dibujar(&pe, &s1); van++; } while (van < 200 && !pant_entrada_paso(&pe, 10, 0, 0, 400, 462));
+        pant_entrada_dibujar(&pe, &s1); VER(van == 100); for (int i = 0; i < PANT_W * PANT_H; i++) VER(!(s1.px[i] & 0xffffff));
+        pant_entrada_cerrar(&pe);
+    }
+    Bloque bl = { 0 }; Mezcla mz = { 0 }; uint64_t vi = 0;
+    if (sistema_tomar(m, &mz, &bl)) VER(sistema_agregar_visitas(&bl, 0x100000007u) && sistema_leer_visitas(&bl, &vi) && vi == 0x100000007u);
+    bloque_soltar(&bl);
 
     sup_soltar(&s1); sup_soltar(&s2);
     pant_titulo_cerrar(&pt);

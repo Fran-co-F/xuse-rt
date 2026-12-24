@@ -1,7 +1,7 @@
 # xuse-rt
 
 Reimplementación en C11 del motor Xuse de **最果てのイマ COMPLETE** (2015). Hoy tiene los lectores de archivos y el
-intérprete de guiones, el dibujo (capas, filtros, texto y ventana de diálogo), el sonido, los videos y un programa con ventana, todavía sin título ni menús. Requiere zlib; el programa, además, SDL3, vorbisfile y FreeType, y la fuente `msgothic.ttc`. Necesita los datos del juego original, que no están acá.
+intérprete de guiones, el dibujo (capas, filtros, texto y ventana de diálogo), el sonido, los videos y un programa con ventana, entrada, título, guardar/cargar, opciones e historial. Faltan los extras. Requiere zlib; el programa, además, SDL3, vorbisfile y FreeType, y la fuente `msgothic.ttc`. Necesita los datos del juego original, que no están acá.
 
 ## Módulos (`src/`)
 

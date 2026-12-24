@@ -291,6 +291,19 @@ bool sistema_agregar_opciones(Bloque *b, const OpcionesJuego *o) {
     return cerrar(b);
 }
 
+bool sistema_agregar_visitas(Bloque *b, uint64_t n) {
+    if (!b || !sano(b)) return false;
+    b->n -= 4; uint32_t d[2] = { (uint32_t)n, (uint32_t)(n >> 32) };
+    bloque(b, "sENT", 0, d, 4, 2);
+    return cerrar(b);
+}
+bool sistema_leer_visitas(const Bloque *b, uint64_t *n) {
+    if (!b || !sano(b)) return false;
+    uint32_t c[4], d[2]; const uint8_t *p; size_t off = 0;
+    while (siguiente(b, &off, c, &p)) if (es(c, "sENT", 4) && c[3] >= 2) { memcpy(d, p, sizeof d); *n = d[0] | (uint64_t)d[1] << 32; return true; }
+    return false;
+}
+
 bool sistema_leer_opciones(const Bloque *b, OpcionesJuego *o) {
     if (!b || !o || !sano(b)) return false;
     uint32_t c[4]; const uint8_t *p; size_t off = 0;

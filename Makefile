@@ -100,8 +100,8 @@ build/asan/comparar_fotos: tools/comparar/comparar_fotos.c tools/comparar/fotos.
 
 PANT = src/pantalla.c src/ventana.c src/pant_ui.c src/letra.c src/texto.c $(filter-out src/xarc.c src/bin.c,$(DIBUJO))
 PANT_HDR = src/pantalla.h src/ventana.h src/pant_ui.h src/letra.h src/texto.h src/cp932.h
-PANTALLAS = src/pant_guardar.c src/pant_opciones.c src/pant_historial.c src/pant_titulo.c
-PANTALLAS_HDR = src/pant_guardar.h src/pant_opciones.h src/pant_historial.h src/pant_titulo.h
+PANTALLAS = src/pant_guardar.c src/pant_opciones.c src/pant_historial.c src/pant_titulo.c src/pant_entrada.c
+PANTALLAS_HDR = src/pant_guardar.h src/pant_opciones.h src/pant_historial.h src/pant_titulo.h src/pant_entrada.h
 comparar_traza: $(MOTOR_OBJ) tools/comparar/comparar_traza.c tools/comparar/fotos.h $(PANT_HDR) $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR)
 	$(CC) $(CFLAGS) $(FT_CFLAGS) -o $@ tools/comparar/comparar_traza.c $(PANT) $(MOTOR_OBJ) $(FT_LIBS) -lz -lm
 

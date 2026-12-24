@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Corre un guion de entrada en el original y guarda las fotos que pide: guion.py ENTRADA.txt CARPETA
-Cada linea: CUADROS ENTRADA(hex) X Y RUEDA [FOTO]. Un boton se activa al soltarlo: apretar 4 cuadros y soltar 4 sin mover. La primera: 'escena N' o 'titulo'. xuse-rt --entrada corre el mismo archivo.
+Cada linea: CUADROS ENTRADA(hex) X Y RUEDA [FOTO]. Un boton se activa al soltarlo: apretar 4 cuadros y soltar 4 sin mover. La primera: 'escena N', 'titulo' o 'entrada'. xuse-rt --entrada corre el mismo archivo.
 Las fotos (.xrgb, 800x600x4) tienen imagenes del juego: no van al repo."""
 import os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))

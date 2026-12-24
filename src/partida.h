@@ -63,4 +63,6 @@ typedef struct {
 void opciones_defecto(OpcionesJuego *o);
 bool sistema_agregar_opciones(Bloque *b, const OpcionesJuego *o);
 bool sistema_leer_opciones(const Bloque *b, OpcionesJuego *o);
+bool sistema_agregar_visitas(Bloque *b, uint64_t n);             /* contador de la entrada, 0x51eb50 */
+bool sistema_leer_visitas(const Bloque *b, uint64_t *n);
 #endif
