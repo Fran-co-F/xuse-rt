@@ -168,16 +168,26 @@ Estado del canal (`0x47abb0`): 1 = quieto, 2 = suena, 3 = **(pendiente)**; el te
 
 Implementadas en `src/ops_*.c`. Devuelven 2 salvo que se diga otra cosa.
 
-**Flujo**
-- `10` etiqueta (`0x473d30`): b = id. Marca la etiqueta como vista si `visitada != -1`.
-- `15` saltar (`0x4742c0`): a = índice de la tabla. El destino sale de la base de etiquetas, no del offset de la tabla.
-- `22` llamar (`0x474940`): a = índice. Apila escena y offset **del propio 0x22**; tope 20.
-- `23` retornar (`0x475230`): desapila, vuelve al 0x22 y avanza una.
-- `93` (`0x478830`): prende el bit b (< 600) de `0x51eaa0`, "memoria" vista.
+**Flujo, variables y progreso** (`src/ops_flujo.c`)
+- `00` / `67` nop (`0x473d20`): avanza una instrucción y devuelve **0**.
+- `01` asignar (`0x473de0`): `var[a] = b` (i32; `variable_puntero` `0x473cb0`: bit `0x8000` local, sin él global). Devuelve 2.
+- `02` sumar (`0x473e10`): `var[a] += b` (i32). Devuelve 2.
+- `08` copiar (`0x473f20`): `var[a] = var[(u16)b]`. Devuelve 2.
+- `0d` AND (`0x4740d0`): `var[a] &= var[(u16)b]`. Devuelve 2.
+- `10` etiqueta (`0x473d30`): b = id. Marca la etiqueta como vista si `visitada != -1`. Devuelve 2.
+- `15` saltar (`0x4742c0`): a = índice de la tabla. El destino sale de la base de etiquetas, no del offset de la tabla. Devuelve 2.
+- `16` / `17` / `1a` saltos condicionales (`0x474400`, `0x474460`, `0x474580` -> `0x474340`): a = índice de la tabla; registro `{u32 var_id, i32 valor}` (8 bytes). Comparan `==`, `!=` y `<=` (con signo). Resuelven el destino en ambos casos y **siempre devuelven 0**.
+- `22` llamar (`0x474940`): a = índice. Apila escena y offset **del propio 0x22**; tope 20. Devuelve 2.
+- `23` retornar (`0x475230`): desapila, vuelve al 0x22 y avanza una. Devuelve 2.
+- `30` salto calculado (`0x4751f0` -> `0x474ff0`): registro `{u32 var_id, i32 n, u32 dest[n]}` (`n >= 2`). Si `1 <= *var < n` usa `dest[*var - 1]`; si está fuera de rango usa la última entrada `dest[n - 1]`. Devuelve 2.
+- `93` memoria (`0x478830`): prende el bit b (< 600) de `0x51eaa0`, "memoria" vista. Devuelve 2.
+- `99` bandera extra (`0x478b00`): prende el bit `a & 31` en `0x51eb3c`. Devuelve 2.
+- `9d` CG vista (`0x478b30`): si `b != 0`, prende el bit `b - 1` en `0x51ea18` (`cg_vista`). Devuelve 2.
 
-**Texto** (registro: `{u32 voz, u32 tam, tam bytes}`; con el bit 1 de a, después va un bloque de ruby)
+**Texto y subescenas** (`src/ops_texto.c`; registro de texto: `{u32 voz, u32 tam, tam bytes}`; con el bit 1 de a, después va un bloque de ruby)
 - Los `tam` bytes son `{u32 índice, u32 n, n × {u32 largo, bytes ^ 0x53}}`. El índice sirve para "ya leído".
 - Bits de a: 0 = la cadena 0 es el **nombre del personaje**; 1 = trae bloque de ruby; 4 siempre prendido **(pendiente)**.
+- `3b` etiqueta de estado (`0x478650`): a = largo (tope `0x22`), b = offset del pool. Copia la cadena a `Estado+0x04` (terminada en NUL). Devuelve 2.
 - `40` / `41` (`0x4771c0`, mismo handler; 41 es con voz): si hay voz nueva, corta la anterior en 400 ms; en la misma pasada
   arma el texto (`0x475f40`), espera la escritura (`0x476f50`) y el clic de página (`0x476d20`).
 - El modo de la ventana decide quién espera. Lo fija `4c`: 0 = espera el propio texto y `52`/`53` **no hacen nada**;
@@ -185,9 +195,17 @@ Implementadas en `src/ops_*.c`. Devuelven 2 salvo que se diga otra cosa.
 - Voz: personaje = (voz-1)/100000, con su propio silencio en las opciones (`0x51ed34`); número = (voz-1) % 100000 + 1.
 - En skip o con Ctrl no suena voz. El skip se corta al llegar a un texto no leído, salvo la opción `0x51ed63`.
 - `52` / `53` (`0x476a80`): espera de fin de línea / de página. b = índice de leído, a = ventana de texto.
-- `43` (`0x4772a0`): cierra la ventana. Devuelve 0 si b ≠ 0.
+- `43` (`0x4772a0`): cierra la ventana. Devuelve 0 si b ≠ 0, si no 2.
+- `44` ruby (`0x495c10` -> `0x494a60` / `0x494b10`): registro `{u16 fila, u16 col, u16 largo, u16 modo, u32 extra}` (12 bytes) y si `largo != 0`, `{u32 tam, u8 texto[tam]}`. Ajusta fila/columna 1-based relativas al cursor (`+0x34/+0x36`) y acota `modo` a 0–3. Devuelve 2.
+- `46` hipervínculo (`0x477460` -> `0x492f00`): registro `{u16 fila, u16 col, u16 largo, u32 var_id, i32 índice_tabla, u32 extra}` (18 bytes). Valida el destino en la tabla y la base de etiquetas y registra el enlace en `Estado.texto`. Devuelve 2.
+- `47` volver de subescena (`0x4776c0` -> `0x467560`): falla si profundidad (`0x519588`) == 0; si no, corta voz y transición, desapila el `Estado` padre, espera `0x51ed7c` (100 ms, `0x477680` devuelve 0) y restaura escena/PC (`0x46eda0` -> `0x46e6f0`, devuelve 2). El handler inicial devuelve 2. La apertura vive en `subescena_abrir` (`0x470cc0` -> `0x470990`, copia entera de `Estado`, tope 10).
+- `48` fijar raíz (`0x477900` -> `0x467670` -> `0x463d50`): si profundidad > 0, descarta los estados padres y deja el actual en nivel 0. Devuelve 2.
 - `49` (`0x477990`): `{u16 fila, u16 columna, u16 largo, u16 tamaño, u32 color, u32 color2}`. Fila y columna desde 1, relativas
-  al cursor (+0x34, +0x36). Colores 0xFF000000–0xFF000002 = valores especiales (ninguno, por defecto, parámetro).
+  al cursor (+0x34, +0x36). Colores 0xFF000000–0xFF000002 = valores especiales (ninguno, por defecto, parámetro). Devuelve 2.
+- `4a` fuente por defecto (`0x477af0`): registro `{u16 tam_cod, u32 color1, u32 color2}` (10 bytes). Decodifica tamaño (`0x491d80`, tabla `0x4fa850` = `{0, 25..175}`) si queda en 10–1000 (`Estado+0x58`), y colores (`0x491e30`) a `Estado+0x5c/+0x60/+0x64`. Devuelve 2.
+- `4e` sangría (`0x494750` -> `0x494700`): sin pool; `b = {u16 fila, u16 col}` (1-based, relativas al cursor). Devuelve 2.
+- `4f` aspecto de ventana (`0x477be0` -> `0x467b40`): sin pool; `b` = id de aspecto en `Estado.texto+0x30`. Devuelve 2.
+- `50` posición de ventana (`0x477c90`): sin pool; `b = {i16 x, i16 y}` en `Estado.texto+0x20/+0x24`. Devuelve 2.
 
 **Imagen**
 - `54` fondo (`0x422380`): borra los fondos 1–10. b = índice + 1 (0 = solo borrar), va al id 1 y se marca como CG vista.
@@ -197,6 +215,7 @@ Implementadas en `src/ops_*.c`. Devuelven 2 salvo que se diga otra cosa.
   bit 1 sin fundido, bit 2 conservar el objeto. `módulo` siempre está vacío y lo que sigue a su NUL es basura.
   Si algún registro no tiene el bit 1, y no hay transición, skip ni corte: crea un CrossFade de 500 ms, devuelve **0** para capturar
   la pantalla vieja, aplica los sprites en el cuadro siguiente y espera el final. Si no, los aplica en el acto.
+- `8f` borrar bustups (`0x434900` -> `0x434460`): cancela skip/auto con input y quita todos los bustups (capas 11–110). Devuelve 2.
 - `90` (`0x434960`): `{u16 slot, u32 orden, u32 n}`. Le aplica al bustup el conjunto de filtros n - 1 de la op `88`; n = 0 lo quita.
 - `70` filtro (`0x415a30`): `{u32 id 0–10, u8 mezcla, u24 orden, u32 tipo 0–13, u8, u8, u16, parámetros}`. id 0 borra todos;
   tipo 0 borra ese. Los parámetros se convierten con la tabla `0x5013e4` (una función por tipo; ocupan de 0 a 28 bytes).
@@ -238,21 +257,32 @@ empezar (`0x40aac0`).
   máscara. La mezcla es otra rutina (`0x4296b0`), que redondea distinto de la normal. Máscara 0 y |borde| < 2 no se usan: dan error.
 - `6d`, `6e`, `6f`, `72`, `74` y `77` devuelven 0. Si no hay efectos, o hay skip o corte, avanzan sin crear nada (las `72` y `74` igual cierran).
 
-**Sonido**
+**Sonido** (`src/ops_sonido.c`)
 - `57` BGM (`0x473530`): a = fundido en ms (tope 30.000), b = tema. Se repite. `58` (`0x4735a0`): lo para; b = 0, todo el canal.
+- `59` cruce de BGM (`0x473610`): registro `{i32 ms, u16 viejo, u16 nuevo}` (8 bytes). Tope 30.000 ms (0 en skip, Ctrl o `ms < 1`). Arranca `nuevo` (con repetición) y apaga `viejo` (si `viejo == 0`, apaga 1–23 salvo `nuevo`). Devuelve 2.
 - `5a` SE (`0x4736f0`): `{u32 ms, u8 repetir, u32 n}`, sin alinear (9 bytes). En skip solo arrancan los que se repiten.
 - `5b` (`0x4737a0`): para el SE b con fundido a.
-- En skip o con Ctrl los fundidos de `57`, `58` y `5a` pasan a 0; el de `5b` no.
+- En skip o con Ctrl los fundidos de `57`, `58`, `59` y `5a` pasan a 0; el de `5b` no.
+
+**Capítulos, esperas e interfaz** (`src/ops_sistema.c`)
+- `36` iniciar capítulo (`0x475460` -> `0x4753b0`): registro `{u32 id_etiq, u32 ord_etiq}` (8 bytes). Busca por id (`0x4bd490`) y por orden (`0x4bd400`). En `modo_juego` 1 o 2 solo avanza (devuelve 2). En modo normal exige `cap_id == -1`, marca `etiqueta_vista`, fija `cap_id = ord_etiq`, avanza PC en `accion_sig` y devuelve 2; la continuación `0x4753b0` guarda el punto de historial y devuelve **0**.
+- `37` terminar capítulo (`0x475780`): registro `{u32 id_etiq, u32 ord_etiq}` (8 bytes). En modo normal exige `cap_id != -1`, lo limpia a `-1`, marca `etiqueta_vista` y salta al destino de `ord_etiq` (`0x4bd400`). Devuelve 2.
+- `38` limpiar capítulo (`0x475970`): registro `{u32 id_etiq, u32 ord_etiq}` (8 bytes). Limpia el capítulo activo (`cap_id = -1`) y marca `etiqueta_vista`. Devuelve 2.
+- `39` borrar historial de capítulos (`0x475af0`): sin argumentos. En modo normal exige `cap_id == -1` y limpia la lista de historial (`0x464a40`). Devuelve 2.
+- `62` selección (`0x472d10` -> `0x472ba0` -> `0x472bd0`): a = cantidad de opciones (1–5), b = pool con `a × {u32 largo, bytes ^ 0x53}`. Oculta la ventana, limpia `trans_saltada`, abre la pantalla de selección (`0x47a960`) y devuelve **0**. Al elegirse (`0x4793b0`), guarda el índice 1-based en la variable `"rv"` (`0x8000`, `vars_local[0]`) y avanza (devuelve **0**).
+- `66` esperar tiempo (`0x475cd0` -> `0x475bf0`): sin pool; `b = {u16 ms, u16 cortable}`. El inicio devuelve 2; cada cuadro (`0x475bf0`) cancela skip/auto con input, descuenta `dt`, corta si `cortable != 0` y hay corte o `trans_saltada` (prendiendo `trans_saltada` si fue corte), y avanza al llegar a 0; siempre devuelve **0**.
+- `68` esperar clic (`0x4784b0` -> `0x478370` -> `0x4783a0`): sin pool; si `b == 0` apaga skip y auto; limpia `trans_saltada` y devuelve 2. Pasa por `0x478370` (devuelve **0**) y en `0x4783a0` avanza con entrada de avance, skip o auto (salvo Ctrl mantenido sin flanco cuando `b == 0`); devuelve **0**.
+- `69` esperar fin de SE (`0x473940` -> `0x473810`): sin pool; oculta la ventana, limpia `trans_saltada` y devuelve 2. En `0x473810`, si el canal SE (`0x47abb0`) dejó de sonar avanza; si sigue sonando y hay skip o corte lo detiene (`0x46e3f0`); devuelve **0**.
+- `91` créditos (`0x4788d0` -> `0x454a60` -> `0x4788a0`): `b` = índice de staff roll (0 o 1). Limpia `trans_saltada`, oculta la ventana, cede a `0x454a60` y devuelve **0**; al terminar avanza y devuelve 2.
+- `94` fin de modo extra (`0x4789a0`): en `modo_juego == 0` solo avanza (devuelve 2); en modo 1 o 2 pasa a `0x46f150` / `0x46f320` (`0x450720`, pantalla extra) y devuelve 2.
+- `96` fin del juego (`0x478330` -> `0x45b6f0` -> `0x45b690`): apaga skip/auto, oculta la ventana y pasa a `0x45b6f0` (devuelve 2), que pasa a la pantalla de título `0x45b690` (devuelve 2).
+- `97` video (`0x478ab0` -> `0x409090` -> `0x408ed0` -> `0x478a80`): sin pool; `b = {u16 id, u16 cortable}` (`mv%04u.bin`). Oculta la ventana, limpia `trans_saltada`/skip/auto, arranca el video y devuelve 2; al terminar avanza y devuelve 2.
 
 Además están `4c` (modo de texto, arriba) y `4d` (estilo 0–2 en +0x1c, **pendiente** qué cambia).
 
 ## 7. Lo que se sabe del resto
 
-- `30`–`33`: saltos y llamadas calculadas con una variable (`0x473cb0`: bit 0x8000 = local).
-- `36`/`37`/`38`: empezar, terminar y limpiar capítulo; solo valen en la escena raíz.
-- `46`: hipervínculo en el texto, `{u16 fila, u16 columna, u16 largo, u32 variable, i32 índice de tabla, u32}`. Abre una subescena.
-- `47`: volver de la subescena (profundidad en `0x519588`). `94` y `96`: finales, según `modo_juego` (`0x51ec70`).
-- `4f`/`50`: aspecto y posición de la ventana de texto.
+Las 82 opcodes usadas por el guion están implementadas. Las entradas de `ops_tabla.c` que siguen en `NULL` corresponden a opcodes que el motor define en `0x4fb270` pero el guion de 最果てのイマ COMPLETE nunca usa (0 ocurrencias).
 
 ## 8. Código
 
@@ -260,4 +290,5 @@ Además están `4c` (modo de texto, arriba) y `4d` (estilo 0–2 en +0x1c, **pen
 - Para sumar una op: función en `ops_*.c`, declaración en `ops.h`, puntero en `ops_tabla.c`.
 - Dibujo, sonido y texto se piden por la interfaz `Salida`; el motor no conoce SDL. `src/pantalla.c` compone el cuadro desde `Estado.capas` y se conecta por `trans_capturar` y `trans_nivel`.
 - `tools/prueba_guion.c` tiene dos pruebas sin ventana: cada instrucción implementada por separado, y las 172 escenas con clics simulados.
-  Hoy 147 llegan a su final, 14 son subrutinas (cortan en su `23`) y 11 dan vueltas en la escena 4, que elige el camino con ops de variables que faltan.
+  Hoy 147 llegan a su final, 14 son subrutinas (cortan en su `23`), 2 cierran un capítulo previo en frío (cortan en `37`) y 9 dan vueltas en la escena 4, que espera clics en sus hipervínculos (`46`) para destrabar el bucle de las escenas 21 y 22.
+- `tools/prueba_ops.c` prueba en memoria las ops de los grupos A, B, C y E, incluyendo ambas ramas de cada comparación, `30` fuera de rango, la pila de subescenas hasta el tope, los capítulos `36`–`39` y las ops con pantallas externas.

@@ -4,6 +4,7 @@ corromper
 *.o
 *.tsv
 prueba_guion
+prueba_ops
 comparar_traza
 __pycache__/
 *.trz

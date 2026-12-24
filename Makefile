@@ -12,7 +12,7 @@ ASAN_MOTOR_OBJ = $(MOTOR_SRC:src/%.c=build/asan/%.o) build/asan/cd.o build/asan/
 LIB_OBJ = $(LIB_SRC:src/%.c=build/%.o)
 ASAN_LIB_OBJ = $(LIB_SRC:src/%.c=build/asan/%.o)
 
-all: manifiesto corromper prueba_guion comparar_traza comparar_fotos
+all: manifiesto corromper prueba_guion prueba_ops comparar_traza comparar_fotos
 
 build:
 	mkdir -p build
@@ -68,6 +68,18 @@ build/asan/prueba_guion.o: tools/prueba_guion.c $(MOTOR_HDR) | build/asan
 build/asan/prueba_guion: $(ASAN_MOTOR_OBJ) build/asan/prueba_guion.o
 	$(CC) $(ASAN_FLAGS) -o $@ $^ -lm
 
+build/prueba_ops.o: tools/prueba_ops.c $(MOTOR_HDR) | build
+	$(CC) $(CFLAGS) -c -o $@ $<
+
+prueba_ops: $(MOTOR_OBJ) build/prueba_ops.o
+	$(CC) $(CFLAGS) -o $@ $^ -lm
+
+build/asan/prueba_ops.o: tools/prueba_ops.c $(MOTOR_HDR) | build/asan
+	$(CC) $(ASAN_FLAGS) -c -o $@ $<
+
+build/asan/prueba_ops: $(ASAN_MOTOR_OBJ) build/asan/prueba_ops.o
+	$(CC) $(ASAN_FLAGS) -o $@ $^ -lm
+
 DIBUJO = src/dibujo.c src/escala.c src/trans.c src/lienzo.c src/filtro.c src/png.c src/imagen.c src/gaf.c src/efectos.c src/xarc.c src/bin.c
 DIBUJO_HDR = src/efectos.h src/curva.h src/dibujo.h src/escala.h src/trans.h src/trans_tiempo.h src/lienzo.h src/filtro.h src/png.h src/imagen.h src/gaf.h src/xarc.h
 comparar_fotos: tools/comparar/comparar_fotos.c tools/comparar/fotos.h $(DIBUJO) $(DIBUJO_HDR)
@@ -91,16 +103,18 @@ fotos: comparar_fotos
 comparar: comparar_traza
 	./comparar_traza "$(JUEGO)/HD/CDFiles" $(TRAZAS)/*.trz
 
-test: manifiesto corromper prueba_guion
+test: manifiesto corromper prueba_guion prueba_ops
 	./corromper $(JUEGO)
+	./prueba_ops
 ifdef JUEGO
 	./manifiesto "$(JUEGO)" > /dev/null
 	./prueba_guion "$(JUEGO)/HD/CDFiles" registros
 	./prueba_guion "$(JUEGO)/HD/CDFiles"
 endif
 
-asan: build/asan/manifiesto build/asan/corromper build/asan/prueba_guion
+asan: build/asan/manifiesto build/asan/corromper build/asan/prueba_guion build/asan/prueba_ops
 	./build/asan/corromper $(JUEGO)
+	./build/asan/prueba_ops
 ifdef JUEGO
 	./build/asan/manifiesto "$(JUEGO)" > /dev/null
 	./build/asan/prueba_guion "$(JUEGO)/HD/CDFiles" registros
@@ -108,6 +122,6 @@ ifdef JUEGO
 endif
 
 clean:
-	rm -rf build manifiesto corromper prueba_guion comparar_traza comparar_fotos
+	rm -rf build manifiesto corromper prueba_guion prueba_ops comparar_traza comparar_fotos
 
 .PHONY: all comparar fotos test asan clean
