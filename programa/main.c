@@ -7,6 +7,7 @@
 #include "../src/mezcla.h"
 #include "../src/ops.h"
 #include "../src/pant_guardar.h"
+#include "../src/pant_historial.h"
 #include "../src/pant_opciones.h"
 #include "../src/pant_ui.h"
 #include "../src/pantalla.h"
@@ -30,7 +31,9 @@ typedef struct {
     uint32_t auto_falta, texto_bytes; bool auto_armado;
     long elegidas;
     Bloque foto, paso; int foto_esc; uint32_t foto_pc, foto_suma; bool con_suma;           /* la ultima pagina que empezo */
-    UiComun ui; UiPausa pausa; PantGuardar p_guardar; PantOpciones p_opciones;
+    UiComun ui; UiPausa pausa; PantGuardar p_guardar; PantOpciones p_opciones; PantHistorial p_hist;
+    Historial hist;
+    void (*cb_texto_ev)(void *u, int ev);
     OpcionesJuego opc;
     int ultima_ranura, ultima_guardada;
     char cartel[64]; uint32_t cartel_ms;
@@ -49,7 +52,18 @@ static void s_callar(void *u, int canal, uint32_t n, uint32_t ms) { mezcla_calla
 static bool s_suena(void *u, int canal) { return mezcla_suena(&((Programa *)u)->z, canal); }
 
 /* ---------- texto: lo dibuja ventana.c; aca solo se cuenta para el modo automatico ---------- */
-static void s_texto(void *u, const RegTexto *t) { Programa *p = u; ventana_cb_texto(&p->pant.ven, t); p->textos++; p->texto_bytes += (uint32_t)(t->tam > 4 * (size_t)t->n ? t->tam - 4 * (size_t)t->n : 0); p->auto_armado = false; }
+static void s_texto(void *u, const RegTexto *t) {
+    Programa *p = u;
+    ventana_cb_texto(&p->pant.ven, t);
+    uint32_t voz = t->voz ? t->voz : (p->m.skip ? p->m.est.texto.voz : 0u);
+    historial_agregar(&p->hist, t, voz);
+    p->textos++; p->texto_bytes += (uint32_t)(t->tam > 4 * (size_t)t->n ? t->tam - 4 * (size_t)t->n : 0); p->auto_armado = false;
+}
+static void s_texto_ev(void *u, int ev) {
+    Programa *p = u;
+    if (p->cb_texto_ev) p->cb_texto_ev(&p->pant, ev);
+    if (ev == TX_EV_LIMPIAR) historial_separar(&p->hist);
+}
 static void s_completar(void *u) { Programa *p = u; ventana_cb_texto_completar(&p->pant.ven); p->auto_armado = true; p->auto_falta = 0; }
 /* con auto, el texto recien esta listo cuando paso la espera y callo la voz (0x4770bc: 50 ms por cada dos bytes mas 2500; 0x40aae0) */
 static bool s_listo(void *u) {
@@ -102,6 +116,7 @@ static bool guardar(Programa *p, const char *nombre) {
 static bool poner(Programa *p, const Bloque *b) {
     if (!partida_poner(&p->m, &p->z, b)) return false;
     p->pant.capturar = false; p->pant.pasos = 0; video_cerrar(&p->vid); p->en_video = false; p->auto_armado = false; p->texto_bytes = 0; p->foto_esc = -1;
+    historial_limpiar(&p->hist);                                 /* 0x46bb40 / 0x46ea80 -> 0x420ec0 */
     ui_pausa_salir(&p->pausa, &p->pant.ven);
     ventana_reiniciar(&p->pant.ven, &p->m);                      /* 0x46e6f0 con la pagina vacia: ventanas_ocultar */
     return true;
@@ -173,9 +188,16 @@ static void abrir_opciones(Programa *p) {
     ui_pausa_entrar(&p->pausa, PANT_OPCIONES, &p->pant.ven, &p->pant.cuadro, true);
     pant_opciones_abrir(&p->p_opciones, &p->opc);
 }
+static void abrir_historial(Programa *p) {
+    p->m.skip = p->m.autom = false;                              /* 0x476550 */
+    if (mezcla_suena(&p->z, CANAL_VOZ)) mezcla_callar(&p->z, CANAL_VOZ, 0, 100); /* 0x420840 */
+    ui_pausa_entrar(&p->pausa, PANT_HISTORIAL, &p->pant.ven, &p->pant.cuadro, true);
+    pant_historial_abrir(&p->p_hist, &p->ui, &p->hist);
+}
 static void cerrar_modales(Programa *p) {
     pant_guardar_cerrar(&p->p_guardar);
     pant_opciones_cerrar(&p->p_opciones);
+    pant_historial_cerrar(&p->p_hist);
     ui_pausa_salir(&p->pausa, &p->pant.ven);
 }
 static bool cargar(Programa *p, const char *nombre) { char r[600]; ruta_de(p, r, nombre); return bloque_leer(&p->paso, r) && poner(p, &p->paso); }
@@ -258,6 +280,8 @@ static void componer_modal(Programa *p) {
         pant_guardar_dibujar(&p->p_guardar, &p->ui, &p->pant.cuadro);
     if (p->pausa.pantalla == PANT_OPCIONES)
         pant_opciones_dibujar(&p->p_opciones, &p->ui, &p->pant.cuadro);
+    if (p->pausa.pantalla == PANT_HISTORIAL)
+        pant_historial_dibujar(&p->p_hist, &p->ui, &p->pant.cuadro);
     if (p->pausa.sino.activo) ui_sino_dibujar(&p->pausa.sino, &p->ui, &p->pant.cuadro);
 }
 
@@ -292,6 +316,22 @@ static int cuadro(Programa *p, uint32_t dt) {
             ui_ocultar_paso(&p->pausa, &p->pant.ven, p->flanco);
             mezcla_paso(&p->z, dt);
             m->dt = 0; pantalla_componer(&p->pant, m);
+            return R_CUADRO;
+        }
+        if (p->pausa.pantalla == PANT_HISTORIAL) {
+            uint32_t voz = 0;
+            int acc = pant_historial_paso(&p->p_hist, p->input, p->flanco, p->rueda,
+                                          (int)p->mx, (int)p->my, &voz);
+            if (acc == PH_CERRAR) {
+                if (mezcla_suena(&p->z, CANAL_VOZ)) mezcla_callar(&p->z, CANAL_VOZ, 0, 100); /* 0x420680 */
+                cerrar_modales(p);
+            } else if (acc == PH_VOZ && voz > 0) {
+                if (mezcla_suena(&p->z, CANAL_VOZ)) mezcla_callar(&p->z, CANAL_VOZ, 0, 100);
+                mezcla_sonar(&p->z, CANAL_VOZ, (voz - 1u) % 100000u + 1u, 0, false); /* 0x41f080 */
+            }
+            mezcla_paso(&p->z, dt);
+            if (p->pausa.pausado) componer_modal(p);
+            else { m->dt = 0; pantalla_componer(&p->pant, m); }
             return R_CUADRO;
         }
         if (p->pausa.pantalla == PANT_OPCIONES) {
@@ -352,6 +392,10 @@ static int cuadro(Programa *p, uint32_t dt) {
                 ui_pausa_salir(&p->pausa, &p->pant.ven);
                 m->dt = 0; pantalla_componer(&p->pant, m);
                 abrir_opciones(p);
+            } else if (acc == MENU_HISTORIAL) {
+                ui_pausa_salir(&p->pausa, &p->pant.ven);
+                m->dt = 0; pantalla_componer(&p->pant, m);
+                abrir_historial(p);
             } else if (acc == MENU_OCULTAR) {
                 ui_pausa_salir(&p->pausa, &p->pant.ven);
                 ui_pausa_entrar(&p->pausa, PANT_OCULTAR, &p->pant.ven, &p->pant.cuadro, false);
@@ -380,6 +424,10 @@ static int cuadro(Programa *p, uint32_t dt) {
         }
         if ((acc == BARRA_GUARDAR || acc == BARRA_CARGAR) && m->modo_juego != 1) {
             abrir_guardar(p, acc == BARRA_GUARDAR);
+            mezcla_paso(&p->z, dt); componer_modal(p); return R_CUADRO;
+        }
+        if (acc == BARRA_HISTORIAL) {
+            abrir_historial(p);
             mezcla_paso(&p->z, dt); componer_modal(p); return R_CUADRO;
         }
         if (acc == BARRA_SUB_ATRAS_POP && m->sub_prof > 0) {
@@ -419,6 +467,10 @@ static int cuadro(Programa *p, uint32_t dt) {
         }
         if (p->flanco & 0x400000u && m->modo_juego != 1) { /* tecla C: cargar (0x408950) */
             abrir_guardar(p, false);
+            mezcla_paso(&p->z, dt); componer_modal(p); return R_CUADRO;
+        }
+        if ((p->flanco & 0x80000u) || p->rueda > 0) { /* D / Backspace / rueda arriba: historial (0x476550) */
+            abrir_historial(p);
             mezcla_paso(&p->z, dt); componer_modal(p); return R_CUADRO;
         }
         if (p->flanco & (E_ESC | E_CLIC_MED | 0x2000000u)) { /* 0x408860: ocultar ventana */
@@ -471,7 +523,7 @@ static int probar(Programa *p, long n, uint32_t semilla) {
         if (i % 75 == 40 && !p->en_video && !p->pausa.pausado && !m->trans && !m->golpe && !m->sacudida && !m->destello && !v->sel.activa) {
             Espejo e0, e1; espejar(p, &e0);
             uint32_t h0 = suma(&p->pant.cuadro);
-            uint32_t modo = dado(&semilla, 6);
+            uint32_t modo = dado(&semilla, 7);
             pausas++;
             if (modo == 0) {
                 ui_pausa_entrar(&p->pausa, PANT_OCULTAR, v, &p->pant.cuadro, false);
@@ -494,8 +546,12 @@ static int probar(Programa *p, long n, uint32_t semilla) {
                 abrir_guardar(p, modo == 3);
                 p->flanco = p->input = 0; cuadro(p, MS_CUADRO);
                 p->flanco = p->input = E_ESC; cuadro(p, MS_CUADRO);
-            } else {
+            } else if (modo == 5) {
                 abrir_opciones(p);
+                p->flanco = p->input = 0; cuadro(p, MS_CUADRO);
+                p->flanco = p->input = E_ESC; cuadro(p, MS_CUADRO);
+            } else {
+                abrir_historial(p);
                 p->flanco = p->input = 0; cuadro(p, MS_CUADRO);
                 p->flanco = p->input = E_ESC; cuadro(p, MS_CUADRO);
             }
@@ -546,12 +602,13 @@ int main(int argc, char **argv) {
     if (!(p->tex = SDL_CreateTexture(p->ren, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STREAMING, PANT_W, PANT_H))) return fallo("No se pudo crear la textura.", SDL_GetError());
 
     Salida s = { .sonar = s_sonar, .callar = s_callar, .suena = s_suena, .creditos_abrir = s_creditos, .video_abrir = s_video, .pantalla_activa = s_activa, .pantalla_titulo = s_titulo, .pantalla_extra = s_extra };
-    pantalla_conectar(&p->pant, &s); s.u = p; s.texto = s_texto; s.texto_listo = s_listo; s.texto_completar = s_completar;       /* pant es lo primero de Programa: el mismo puntero sirve para los dos */
+    pantalla_conectar(&p->pant, &s); p->cb_texto_ev = s.texto_evento; s.u = p; s.texto = s_texto; s.texto_listo = s_listo; s.texto_completar = s_completar; s.texto_evento = s_texto_ev;       /* pant es lo primero de Programa: el mismo puntero sirve para los dos */
     if (!mezcla_abrir(&p->z, p->hd, cd) || !motor_abrir(&p->m, guion, &s)) return fallo("No se encontraron los datos del juego.", p->juego);
     p->m.cfg.rueda_avanza = p->m.cfg.voz_sigue = true;           /* 0x46d000 */
     if (!pantalla_abrir(&p->pant, p->hd, &p->m.azar) || !motor_empezar(&p->m, escena)) return fallo("No se pudo empezar.", "");
     ventana_motor(&p->pant.ven, &p->m); if (!poner_fuente(p, fuente)) cartel(p, "Falta la fuente: --fuente msgothic.ttc");
     ui_comun_abrir(&p->ui, p->hd, p->pant.ven.fuente); ui_pausa_iniciar(&p->pausa);
+    historial_limpiar(&p->hist);
     opciones_defecto(&p->opc);
     p->ultima_guardada = -1;
     p->foto_esc = -1; char r[600]; ruta_de(p, r, "sistema.xrt");
@@ -582,7 +639,7 @@ int main(int argc, char **argv) {
         guardar(p, "al_salir.xrt");
     }
     if (p->audio) SDL_DestroyAudioStream(p->audio);
-    p->z.traba = NULL; pant_opciones_cerrar(&p->p_opciones); pant_guardar_cerrar(&p->p_guardar); ui_pausa_cerrar(&p->pausa); ui_comun_cerrar(&p->ui); video_cerrar(&p->vid); mezcla_cerrar(&p->z); pantalla_cerrar(&p->pant); motor_cerrar(&p->m); bloque_soltar(&p->foto); bloque_soltar(&p->paso);
+    p->z.traba = NULL; pant_historial_cerrar(&p->p_hist); pant_opciones_cerrar(&p->p_opciones); pant_guardar_cerrar(&p->p_guardar); ui_pausa_cerrar(&p->pausa); ui_comun_cerrar(&p->ui); video_cerrar(&p->vid); mezcla_cerrar(&p->z); pantalla_cerrar(&p->pant); motor_cerrar(&p->m); bloque_soltar(&p->foto); bloque_soltar(&p->paso);
     if (p->tex_vid) SDL_DestroyTexture(p->tex_vid);
     SDL_DestroyTexture(p->tex); SDL_DestroyRenderer(p->ren); SDL_DestroyWindow(p->ven); SDL_Quit(); return res;
 }

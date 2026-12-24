@@ -1,6 +1,7 @@
 /* prueba_ui.c - pruebas de Fase 3: seleccion 0x62 (Dest2: dibujo, teclado, raton) y clic en hipervinculos 0x46 -> subescena -> 0x47. */
 #include "../src/ops.h"
 #include "../src/pant_guardar.h"
+#include "../src/pant_historial.h"
 #include "../src/pant_opciones.h"
 #include "../src/pant_ui.h"
 #include "../src/pantalla.h"
@@ -679,6 +680,104 @@ static void probar_opciones(const char *hd, const char *fuente) {
     soltar_motor_ui(m, &pant);
 }
 
+/* ---- Fase 5: historial / backlog (LogWnd.004, limite 500, rueda, teclas, barra y voz) ---- */
+static void empujar_reg_xor53(Historial *h, const char *nom, const char *txt, uint32_t voz) {
+    uint8_t buf[512];
+    size_t o = 0;
+    uint32_t n = 0;
+    if (nom) {
+        uint32_t l = (uint32_t)strlen(nom);
+        p32(buf + o, l); o += 4;
+        for (uint32_t i = 0; i < l; i++) buf[o++] = (uint8_t)(nom[i] ^ 0x53u);
+        n++;
+    }
+    if (txt) {
+        uint32_t l = (uint32_t)strlen(txt);
+        p32(buf + o, l); o += 4;
+        for (uint32_t i = 0; i < l; i++) buf[o++] = (uint8_t)(txt[i] ^ 0x53u);
+        n++;
+    }
+    RegTexto r = { .flags = nom ? 1u : 0u, .voz = voz, .indice = 0, .n = n, .cadenas = buf, .tam = o };
+    historial_agregar(h, &r, voz);
+}
+
+static void probar_historial(const char *hd, const char *fuente) {
+    Instr ins[2] = { { 0x05, 0, 10, 1 }, { 0x9f, 0, 0, 2 } };
+    Pantalla pant = { 0 };
+    Motor *m = armar_motor_ui(&pant, hd, fuente, ins, 2, NULL, 0, NULL, 0, NULL, 0);
+    UiComun ui = { 0 };
+    VER(ui_comun_abrir(&ui, hd, pant.ven.fuente));
+    Superficie s1 = { 0 }, s2 = { 0 };
+    VER(sup_crear(&s1, PANT_W, PANT_H, false) && sup_crear(&s2, PANT_W, PANT_H, false));
+
+    /* 1) Tope exacto de 500 lineas (0x4213d0): empujar 520 lineas deja exactamente 500 y descarta las 20 mas viejas */
+    Historial *h = calloc(1, sizeof *h);
+    VER(h != NULL);
+    historial_limpiar(h);
+    for (int i = 0; i < 520; i++) {
+        char tmp[32];
+        snprintf(tmp, sizeof tmp, "L%03d", i);
+        empujar_reg_xor53(h, NULL, tmp, 0);
+    }
+    VER(h->cuenta == HIST_MAX_LINEAS);
+    VER(strcmp((const char *)historial_linea(h, 0)->texto, "L020") == 0);
+    VER(strcmp((const char *)historial_linea(h, 499)->texto, "L519") == 0);
+
+    /* 2) Limpiar al cargar partida (0x420ec0) y agregar 25 lineas con nombre y voz */
+    historial_limpiar(h);
+    VER(h->cuenta == 0);
+    for (int i = 0; i < 20; i++) {
+        char tmp[32];
+        snprintf(tmp, sizeof tmp, "Linea %02d", i);
+        empujar_reg_xor53(h, i == 19 ? "Hablante" : NULL, tmp, i == 19 ? 100042u : 0u);
+    }
+    /* 19 lineas + 2 (nombre + dialogo de la 19) = 21 lineas */
+    VER(h->cuenta == 21);
+    VER(historial_linea(h, 19)->es_nombre && historial_linea(h, 19)->voz == 100042u);
+    VER(historial_linea(h, 20)->voz == 100042u && historial_linea(h, 20)->bloque == historial_linea(h, 19)->bloque);
+
+    /* 3) Abrir pantalla: arranca al final (top = 21 - 15 = 6) */
+    PantHistorial ph = { 0 };
+    pant_historial_abrir(&ph, &ui, h);
+    VER(ph.activo && ph.top == 6);
+    if (hd) VER(ph.graf_ok);
+    pant_historial_dibujar(&ph, &ui, &s1);
+
+    /* Rueda arriba sube 2 lineas; rueda abajo baja 2; rueda abajo en el fondo cierra (0x41f8e0) */
+    uint32_t voz = 0;
+    VER(pant_historial_paso(&ph, 0, 0, 2, -1, -1, &voz) == PH_SIGUE && ph.top == 4);
+    pant_historial_dibujar(&ph, &ui, &s2);
+    VER(memcmp(s1.px, s2.px, (size_t)PANT_W * PANT_H * 4) != 0);
+    VER(pant_historial_paso(&ph, 0, 0, -2, -1, -1, &voz) == PH_SIGUE && ph.top == 6);
+    VER(pant_historial_paso(&ph, 0, 0, -1, -1, -1, &voz) == PH_CERRAR);
+
+    /* 4) Teclas Home / End / Arriba / Abajo y flechas de barra de desplazamiento */
+    VER(pant_historial_paso(&ph, 0, 0x400u, 0, -1, -1, &voz) == PH_SIGUE && ph.top == 0); /* Home */
+    VER(pant_historial_paso(&ph, 0, 0x800u, 0, -1, -1, &voz) == PH_SIGUE && ph.top == 6); /* End */
+    VER(pant_historial_paso(&ph, E_CLIC, E_CLIC, 0, 795, 35, &voz) == PH_SIGUE && ph.top == 5); /* flecha arriba */
+    VER(pant_historial_paso(&ph, E_CLIC, E_CLIC, 0, 795, 562, &voz) == PH_SIGUE && ph.top == 6); /* flecha abajo */
+
+    /* 5) Arrastre del pulgar de la barra de desplazamiento hacia arriba -> top llega a 0 */
+    VER(pant_historial_paso(&ph, E_CLIC, E_CLIC, 0, 795, 500, &voz) == PH_SIGUE && ph.arrastrando);
+    VER(pant_historial_paso(&ph, E_CLIC, 0, 0, 795, 50, &voz) == PH_SIGUE && ph.top == 0);
+    VER(pant_historial_paso(&ph, 0, 0, 0, 795, 50, &voz) == PH_SIGUE && !ph.arrastrando);
+
+    /* 6) Volver al fondo y hacer clic en la ultima fila (fila 14, y = 34 + 14*35 + 10 = 534) -> reproduce voz 100042 */
+    VER(pant_historial_paso(&ph, 0, 0x800u, 0, -1, -1, &voz) == PH_SIGUE && ph.top == 6);
+    VER(pant_historial_paso(&ph, 0, 0, 0, 120, 534, &voz) == PH_SIGUE && ph.hover_fila == 14 && ph.hover_con_voz);
+    pant_historial_dibujar(&ph, &ui, &s2);
+    VER(pant_historial_paso(&ph, E_CLIC, E_CLIC, 0, 120, 534, &voz) == PH_VOZ && voz == 100042u);
+
+    /* 7) Boton Cerrar (750, 588) cierra el historial */
+    VER(pant_historial_paso(&ph, E_CLIC, E_CLIC, 0, 750, 588, &voz) == PH_CERRAR);
+
+    free(h);
+    sup_soltar(&s1); sup_soltar(&s2);
+    pant_historial_cerrar(&ph);
+    ui_comun_cerrar(&ui);
+    soltar_motor_ui(m, &pant);
+}
+
 int main(int argc, char **argv) {
     const char *hd = (argc > 1 && argv[1][0]) ? argv[1] : NULL;
     const char *fuente = (argc > 2 && argv[2][0]) ? argv[2] : NULL;
@@ -689,7 +788,8 @@ int main(int argc, char **argv) {
     probar_barras(hd, fuente);
     probar_guardar(hd, fuente);
     probar_opciones(hd, fuente);
-    printf("prueba_ui OK (seleccion 0x62, hipervinculo 0x46->0x47, si/no, pausa, barras, guardar/cargar y opciones; hd=%s)\n",
+    probar_historial(hd, fuente);
+    printf("prueba_ui OK (seleccion 0x62, hipervinculo 0x46->0x47, si/no, pausa, barras, guardar/cargar, opciones e historial; hd=%s)\n",
            hd ? "real" : "memoria");
     return 0;
 }
