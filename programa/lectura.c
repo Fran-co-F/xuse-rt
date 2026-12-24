@@ -20,13 +20,12 @@ static void vivir(Programa *p, uint32_t dt) {
 }
 /* 0x476550 anota que hay que abrirlo; todo lo demas pasa en los cuadros que siguen (pant_historial_paso) */
 void abrir_historial(Programa *p) {
-    bool menu = p->pausa.pantalla == PANT_MENU;
     if (!p->pausa.pausado) ui_fondo_capturar(&p->pausa.foto, &p->pant.cuadro, 0);
     p->m.skip = p->m.autom = false;
     if (!p->pausa.pausado) { p->pausa.vis_vent = p->pant.ven.visible; p->pausa.vis_wait = p->pant.ven.wait_visible; }
     ui_pausa_entrar(&p->pausa, PANT_HISTORIAL, NULL);
     pant_historial_abrir(&p->p_hist, &p->ui, &p->hist);
-    p->p_hist.desde_menu = menu; p->p_hist.sin_repetir = p->sin_repetir; p->p_hist.lineas_rueda = p->lineas_rueda;
+    p->p_hist.sin_repetir = p->sin_repetir; p->p_hist.lineas_rueda = p->lineas_rueda;
     p->p_hist.ult_mx = (int)p->mx; p->p_hist.ult_my = (int)p->my;
     vivir(p, MS_CUADRO);
 }
