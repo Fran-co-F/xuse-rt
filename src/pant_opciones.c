@@ -152,7 +152,8 @@ static void rotulo(PantOpciones *po, PoControl *k, uint32_t col) {
     UiComun *u = po->u; char t[REC_TEXTO]; int pos;
     ui_sin_amp(k->txt, t, sizeof t, &k->letra, &pos);
     bool varias = k->clase == POC_ROTULO && k->h > 20; int sitio = lugar(po, k); k->tam = TAM;
-    while (!varias && k->clase != POC_PREVIA && k->tam > 12 && ui_texto_ancho(u->fuente, 1, t, k->tam, 400, 6) > sitio) k->tam--;
+    if (k->clase == POC_PREVIA) sitio = k->w;                     /* en el original entran los 30: su letra es mas chica */
+    while (!varias && k->tam > 8 + 4 * (k->clase != POC_PREVIA) && ui_texto_ancho(u->fuente, 1, t, k->tam, 400, 6) > sitio) k->tam--;
     ui_texto_crear(&k->lbl, u->fuente, 1, t, k->tam, 400, col, false, 6, varias ? k->w : 700, 200); k->lbl_col = col;
     k->sub_w = 0;
     if (pos >= 0) { char l[2] = { t[pos], 0 }; k->sub_w = ui_texto_ancho(u->fuente, 1, l, k->tam, 400, 6); t[pos] = 0; k->sub_x = ui_texto_ancho(u->fuente, 1, t, k->tam, 400, 6); }

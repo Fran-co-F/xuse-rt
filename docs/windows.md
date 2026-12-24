@@ -1,7 +1,7 @@
 # xuse-rt on Windows
 
-A single 64-bit program (`xuse-rt.exe` and `SDL3.dll`) for Windows 10 or newer, cross-compiled from Linux with mingw-w64. It is tested with Wine,
-**not on a real Windows** (below, what is left).
+A single 64-bit program (`xuse-rt.exe` and `SDL3.dll`) for Windows 10 or newer, cross-compiled from Linux with mingw-w64. The automatic tests run in Wine, and
+it has been played on Windows (below, what nobody has looked at in detail).
 
 ## Building
 
@@ -54,10 +54,12 @@ without screen, sound or gamepads. A part can be asked for (`python3 -I tools/pr
 Slot saves carry the time, which is also seen on screen: those differences are counted separately, and the two times have to be nearly the
 same. Their thumbnails are compared uncompressed: zlib (Windows) and zlib-ng (Linux) compress differently.
 
-## Left to try on a real Windows
+## Not checked in detail on Windows
+
+The game runs there, with a gamepad too. Nobody has gone through these one by one:
 
 - The window on a screen: opening, F11, changing the size, screens with a scale of 125 % or more, two monitors.
-- Sound through the sound card and videos in sync; gamepad; Japanese keyboard (IME) when typing a save's comment.
+- Sound through the sound card and videos in sync; Japanese keyboard (IME) when typing a save's comment.
 - Bicubic and Anime4K with Windows' Vulkan drivers.
 - "Save the voice" (Windows dialog) and "set it as a system sound" (it writes to the registry; simulated in the tests).
 - That the maths functions of Microsoft's library give the same last decimal as Wine's: some pixel could change by 1.
