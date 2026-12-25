@@ -484,11 +484,11 @@ static void calcular_caja_efecto(int *pad_x, int *pad_y, int *w, int *h, const L
     *h = y1 - y0;
 }
 
-bool letra_construir(Superficie *out, int *out_dx, int *out_dy, int *pad_x, int *pad_y, const LetraGlifo *g, const LetraEstilo *est) {
+static bool construir(Superficie *out, int *out_dx, int *out_dy, int *pad_x, int *pad_y, const LetraGlifo *g, const LetraEstilo *est, bool pintar) {
     *out = (Superficie){ 0 };
     int px = 0, py = 0, w = g->w, h = g->h;
-    if (w > 0 && h > 0 && g->alfa) {
-        calcular_caja_efecto(&px, &py, &w, &h, est);
+    if (w > 0 && h > 0 && g->alfa) { calcular_caja_efecto(&px, &py, &w, &h, est); out->w = w; out->h = h; }
+    if (pintar && out->w) {
         if (!sup_crear(out, w, h, true)) return false;
 
         uint8_t *borde_sol = NULL, *borde_hueco = NULL;
@@ -566,3 +566,5 @@ bool letra_construir(Superficie *out, int *out_dx, int *out_dy, int *pad_x, int 
     if (pad_y) *pad_y = py;
     return true;
 }
+bool letra_construir(Superficie *out, int *out_dx, int *out_dy, int *pad_x, int *pad_y, const LetraGlifo *g, const LetraEstilo *est) { return construir(out, out_dx, out_dy, pad_x, pad_y, g, est, true); }
+bool letra_medir(Superficie *out, int *out_dx, int *out_dy, int *pad_x, int *pad_y, const LetraGlifo *g, const LetraEstilo *est) { return construir(out, out_dx, out_dy, pad_x, pad_y, g, est, false); }

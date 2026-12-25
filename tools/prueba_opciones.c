@@ -162,6 +162,44 @@ static void entran(Programa *p) {
     }
 }
 
+/* ---------- tamano de la letra: se ve al elegirlo, Cancelar lo deshace, y no toca ni el Estado ni las partidas ---------- */
+static void poner_tam(Programa *p, int k, int boton) {           /* k: 0..3; en Android la fila es la misma: va antes de la de Vulkan */
+    static const int T[4] = { 0, 115, 130, 150 }; entrar(p, PO_PROPIA); PantOpciones *po = &p->p_opciones; VER(po->prop[2].n == 4); recordar(p); int era = po->prop[2].valor;
+    tocar_(p, PO_ID_PROPIA + 2, k); VER(p->pant.ven.tam_texto == T[k] && (k == era || !letra || cambio(p) > 20)); entran(p); cerrar(p, boton);
+}
+static uint32_t pagina(Programa *p) { for (int i = 0; i < 400 && !p->pant.ven.rev_completo; i++) nada(p, 1); nada(p, 2); p->m.dt = 0; pantalla_componer(&p->pant, &p->m); p->pant.ven.wait_visible = false; pantalla_componer(&p->pant, &p->m); uint32_t h = suma(&p->pant.cuadro); p->pant.ven.wait_visible = true; return h; }
+static void g_larga(Programa *p) { g_nuevo(); g_fondo(0x406080); op(0x50, -1, 449 << 16 | 53);
+    /* la ventana donde va siempre: mas arriba no podria crecer */
+    for (int i = 0; i < 4; i++) g_texto(0, (uint32_t)i, "AAAA BBBB CCCC DDDD EEEE FFFF GGGG HHHH IIII JJJJ KKKK LLLL MMMM NNNN OOOO PPPP QQQQ RRRR SSSS TTTT");
+    op(0x53, 0, 0); g_correr(p); hasta_esperar(p);
+}
+static void tamano(Programa *p) {
+    Ventana *v = &p->pant.ven; char r[600], s[32]; ruta_de(p, r, "xuse-rt.ini"); static Espejo e0, e1; uint32_t h[4], alto[4];
+    g_larga(p); h[0] = pagina(p); espejar(p, &e0); int lin = (int)texto_lineas_visibles(&v->cuerpo);
+    for (int k = 1; k < 4; k++) {                                /* Cancelar: el mismo cuadro; aceptar: otro, y el mismo Estado */
+        poner_tam(p, k, PO_BTN_CANCELAR); VER(!v->tam_texto && !v->cuerpo.escala && (int)texto_lineas_visibles(&v->cuerpo) == lin); VER(pagina(p) == h[0]);
+        poner_tam(p, k, PO_BTN_OK); h[k] = pagina(p); alto[k] = (uint32_t)v->cuerpo.escala; if (letra) VER(h[k] != h[0] && v->tam_pagina > 100); espejar(p, &e1); VER(!memcmp(&e0.est, &e1.est, sizeof e0.est));
+        VER(ajuste(r, "tam_texto", s, sizeof s) && atoi(s) == v->tam_texto); poner_tam(p, 0, PO_BTN_OK); VER(pagina(p) == h[0] && ajuste(r, "tam_texto", s, sizeof s) && atoi(s) == 100);
+    }
+    if (letra) VER(alto[1] > 110 && alto[2] > 125 && alto[3] == 150);
+    /* guardar con uno y cargar con otro: la misma partida, y la pagina al tamano de ahora. Es la de una escena del juego: las nuestras no se pueden volver a abrir */
+    for (int que = 0; que < 2; que++) {
+        uint32_t f[4]; ventana_tam_texto(v, 0); g_real(p, que ? 100 : 8); p->m.vars_local[7] = 1;
+        for (int i = 0; i < 200 && !(esperando(p) && v->visible && v->cuerpo.n_chars > 20 && p->foto.n && p->foto_esc >= 0); i++) { nada(p, 20); if (esperando(p) && v->cuerpo.n_chars <= 20) { tecla_(p, E_ENTER); hasta_esperar(p); } }
+        VER(esperando(p) && v->cuerpo.n_chars > 20); f[0] = pagina(p); espejar(p, &e0);
+        static const int T[4] = { 100, 115, 130, 150 };
+        for (int a = 0; a < 4; a++) { ventana_tam_texto(v, T[a]); f[a] = pagina(p); espejar(p, &e1); VER(!memcmp(&e0.est, &e1.est, sizeof e0.est)); if (a && letra) VER(f[a] != f[0]); }
+        for (int a = 0; a < 4; a++) for (int b = 0; b < 4; b++) {
+            ventana_tam_texto(v, T[a]); VER(guardar(p, "tam.xrt")); ventana_tam_texto(v, T[b]); VER(cargar(p, "tam.xrt")); hasta_esperar(p); uint32_t g = pagina(p); espejar(p, &e1); VER(g == f[b]); VER(!memcmp(&e0.est, &e1.est, sizeof e0.est));
+        }
+        ventana_tam_texto(v, 0); VER(pagina(p) == f[0]); ruta_de(p, r, "tam.xrt"); remove(r);
+    }
+    /* cambiar a la mitad de la aparicion: sigue desde la misma letra */
+    static const int T[5] = { 130, 0, 150, 115, 0 }; g_nuevo(); g_fondo(0); g_texto(0, 0, "AAAA BBBB CCCC DDDD EEEE FFFF GGGG HHHH IIII JJJJ KKKK LLLL MMMM NNNN OOOO PPPP QQQQ RRRR SSSS TTTT"); op(0x53, 0, 0); g_correr(p); uint32_t era = v->vel_ms; v->vel_ms = 40;
+    for (int i = 0; i < 5; i++) { nada(p, 20); size_t n = v->rev_chr; for (size_t l = 0; l < v->rev_lin; l++) n += texto_chars_en_linea(&v->cuerpo, l); VER(n > 0 && !v->rev_completo); ventana_tam_texto(v, T[i]); size_t q = v->rev_chr; for (size_t l = 0; l < v->rev_lin; l++) q += texto_chars_en_linea(&v->cuerpo, l); VER(q == n); }
+    v->vel_ms = era; hasta_esperar(p); VER(v->rev_completo);
+}
+
 /* ---------- 3: texto ---------- */
 static int cuadros_texto(Programa *p) { g_textos(p, 2, 0); int i = 0; while (i < 3000 && !p->m.texto_espera) { nada(p, 1); i++; } while (i < 3000 && !esperando(p)) { nada(p, 1); i++; } return i; }
 static int cuadros_auto(Programa *p) { g_textos(p, 3, 0); p->m.autom = true; int i = 0; while (i < 3000 && p->m.pc < 3) { nada(p, 1); i++; } p->m.autom = false; return i; }
@@ -424,7 +462,7 @@ int correr(Programa *p) {
     for (int i = 0; i < 9; i++) {
         if (seccion >= 0 && seccion != i) continue;
         int m0 = malas, h0 = hechas;
-        switch (i) { case 0: pagina1(p, son); break; case 1: pagina2(p, son); break; case 2: pagina3(p); break; case 3: pagina4(p); break; case 4: pagina5(p); break; case 5: pagina6(p); break; case 6: cuadro_(p); break; case 7: menus(p); break; default: carteles(p); }
+        switch (i) { case 0: pagina1(p, son); break; case 1: pagina2(p, son); break; case 2: pagina3(p); break; case 3: pagina4(p); break; case 4: pagina5(p); break; case 5: pagina6(p); break; case 6: cuadro_(p); tamano(p); break; case 7: menus(p); break; default: carteles(p); }
         printf("%s: %d comprobaciones, %d mal\n", que[i], hechas - h0, malas - m0); fflush(stdout);
     }
     g_textos(p, 3, 0); hasta_esperar(p); int tocables = 0, grises = 0;

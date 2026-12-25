@@ -106,6 +106,7 @@ The seventh page is not in the original. It holds what goes in `xuse-rt.ini` (`p
 |---|---|---|
 | Image filter | `filtro` | when chosen; cancelling goes back to the previous one |
 | Sharp text | `texto_nitido` | when chosen; cancelling goes back. Only noticeable with the window larger than 800×600 ([sharp text](sharp-text.md)) |
+| Text size | `tam_texto` | when chosen; cancelling goes back ([below](#text-size)) |
 | Draw with Vulkan (only on Android) | `render` | next time the program is opened |
 | Texthooker | `texthooker` | on accepting. The port is the one in the file, or 6677 |
 | Pictures in the texthooker's history | `capturas_historial` | on accepting |
@@ -113,6 +114,31 @@ The seventh page is not in the original. It holds what goes in `xuse-rt.ini` (`p
 | Use mods | `usar_mods` | next time the program is opened |
 
 Each row with arrows goes to the previous value on its left half and to the next one on its right half; with the keyboard, left and right.
+
+### Text size
+
+100, 115, 130 or 150 %, for the dialogue, with its ruby and links, and for the options of a choice. The file takes any number from 100 to 150. At 100 everything is the original's,
+pixel for pixel, and the comparisons against the original are always made there. The game hides the dialogue window while the options are open, so the row shows its own value at that size;
+the open page is made again at once, and is already changed when the dialog closes.
+
+- **The window grows.** The one at the bottom of the screen has room for three lines of 24 pixels and no more. With larger letters it is 26, 79 or 108 pixels taller, upwards, and always the
+  same for each size: neither the window nor the letters jump from one page to the next. The other windows already take most of the screen and stay as they are.
+- **A page that does not fit** at the chosen size gets the largest one that does, never smaller than the original's: first the lines get closer together, then the letters shrink one pixel at a time.
+  Fitting means that no letter is cut, leaves the window or touches the waiting icon.
+- **The size does not change in the middle of a page.** When a page starts, the script is read ahead up to its end (`motor_pagina` in `src/ops_texto.c`), without running it. If there is a
+  condition, a call or a change of window before the end, only what comes before it is known, and text added later could make the page shrink: in the game's script it does not happen.
+- Lines are broken again: between words, and without leaving a closing mark at the start of a line, as in UTF-8 mods. Mods get the same treatment, and a page that does not fit even at
+  100 % is still shrunk down to 60 %.
+- It is not part of the save (`Ventana`, not `Estado`): a save made with one size opens with any other, and the page is made again at the current one.
+- Not enlarged: the name, whose plate is already full with letters of 24; the history, with lines of 20 pixels that hold exactly 72 bytes; saving, menus and options.
+
+`prueba_tamano` (in `make test` and `make asan`) goes through every page of the script at the four sizes and checks all this. Pages that get exactly the chosen size:
+
+| Size | Window at the bottom (44,922 pages) | Tall windows (501 pages) |
+|---|---|---|
+| 115 % | 44,803 (99.7 %) | 321; 64 smaller, 116 as the original |
+| 130 % | 44,684 (99.5 %) | 262; 129 smaller, 110 as the original |
+| 150 % | 44,505 (99.1 %) | 200; 216 smaller, 85 as the original |
 
 ## The dialog
 

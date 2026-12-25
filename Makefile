@@ -136,6 +136,12 @@ prueba_nitido: tools/prueba_nitido.c $(DIBUJO) $(DIBUJO_HDR)
 build/asan/prueba_nitido: tools/prueba_nitido.c $(DIBUJO) $(DIBUJO_HDR) | build/asan
 	$(CC) $(ASAN_FLAGS) -o $@ tools/prueba_nitido.c $(DIBUJO) -lz -lm
 
+prueba_tamano: $(MOTOR_OBJ) tools/prueba_tamano.c $(PANT_HDR) $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR)
+	$(CC) $(CFLAGS) $(FT_CFLAGS) -o $@ tools/prueba_tamano.c $(PANT) $(MOTOR_OBJ) $(FT_LIBS) -lz -lm
+
+build/asan/prueba_tamano: $(ASAN_MOTOR_OBJ) tools/prueba_tamano.c $(PANT_HDR) $(PANT) $(DIBUJO_HDR) $(MOTOR_HDR)
+	$(CC) $(ASAN_FLAGS) $(FT_CFLAGS) -o $@ tools/prueba_tamano.c $(PANT) $(ASAN_MOTOR_OBJ) $(FT_LIBS) -lz -lm
+
 prueba_ui: $(MOTOR_OBJ) tools/prueba_ui.c $(PANT_HDR) $(PANT) $(PANTALLAS_HDR) $(PANTALLAS) src/partida.c src/partida.h $(DIBUJO_HDR) $(MOTOR_HDR)
 	$(CC) $(CFLAGS) $(FT_CFLAGS) -o $@ tools/prueba_ui.c $(PANT) $(PANTALLAS) src/partida.c $(MOTOR_OBJ) $(FT_LIBS) -lz -lm
 
@@ -244,7 +250,7 @@ fotos: comparar_fotos
 comparar: comparar_traza
 	./comparar_traza "$(JUEGO)/HD/CDFiles" $(TRAZAS)/*.trz
 
-test: manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui prueba_lectura prueba_guardar prueba_mineria prueba_paginas prueba_nitido
+test: manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui prueba_lectura prueba_guardar prueba_mineria prueba_paginas prueba_nitido prueba_tamano
 	./corromper $(JUEGO)
 	./prueba_ops
 	./prueba_texto
@@ -260,11 +266,12 @@ ifdef JUEGO
 	./prueba_mineria "$(JUEGO)/HD/CDFiles"
 	./manifiesto "$(JUEGO)" > /dev/null
 	./prueba_paginas "$(JUEGO)/HD/CDFiles"
+	./prueba_tamano "$(JUEGO)/HD" "$(XUSE_FUENTE)"
 	./prueba_guion "$(JUEGO)/HD/CDFiles" registros
 	./prueba_guion "$(JUEGO)/HD/CDFiles"
 endif
 
-asan: build/asan/manifiesto build/asan/corromper build/asan/prueba_guion build/asan/prueba_ops build/asan/prueba_texto build/asan/prueba_ui build/asan/prueba_lectura build/asan/prueba_guardar build/asan/prueba_mineria build/asan/prueba_paginas build/asan/prueba_nitido
+asan: build/asan/manifiesto build/asan/corromper build/asan/prueba_guion build/asan/prueba_ops build/asan/prueba_texto build/asan/prueba_ui build/asan/prueba_lectura build/asan/prueba_guardar build/asan/prueba_mineria build/asan/prueba_paginas build/asan/prueba_nitido build/asan/prueba_tamano
 	./build/asan/corromper $(JUEGO)
 	./build/asan/prueba_ops
 	./build/asan/prueba_texto
@@ -280,12 +287,13 @@ ifdef JUEGO
 	./build/asan/prueba_mineria "$(JUEGO)/HD/CDFiles"
 	./build/asan/manifiesto "$(JUEGO)" > /dev/null
 	./build/asan/prueba_paginas "$(JUEGO)/HD/CDFiles"
+	./build/asan/prueba_tamano "$(JUEGO)/HD" "$(XUSE_FUENTE)" 7
 	./build/asan/prueba_guion "$(JUEGO)/HD/CDFiles" registros
 	./build/asan/prueba_guion "$(JUEGO)/HD/CDFiles"
 endif
 
 clean:
-	rm -rf build manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui prueba_lectura prueba_guardar comparar_traza comparar_fotos xuse-rt prueba_mezcla prueba_partida prueba_video prueba_opciones prueba_mineria prueba_mods prueba_paginas prueba_gestos prueba_fuente prueba_movil prueba_nitido
+	rm -rf build manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui prueba_lectura prueba_guardar comparar_traza comparar_fotos xuse-rt prueba_mezcla prueba_partida prueba_video prueba_opciones prueba_mineria prueba_mods prueba_paginas prueba_gestos prueba_fuente prueba_movil prueba_nitido prueba_tamano
 
 .PHONY: probar_vivo probar_vivo_asan probar_mods probar_mods_asan probar_opciones probar_opciones_asan all programa probar_programa probar_mineria comparar fotos test asan clean
 

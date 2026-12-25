@@ -111,13 +111,13 @@ static void cerrar_propia(Programa *p, int b) {
 }
 static void propias(Programa *p) {
     char r[600], f[96]; ruta_de(p, r, "xuse-rt.ini"); SDL_RemovePath(r); propias_iniciar(46713, 16); textos(p, 150); PantOpciones *po = &p->p_opciones; snprintf(f, sizeof f, "%s", ampliar_nombre(-1));
-    abrir_propia(p); VER(po->n_prop == 6 && ampliar_cuantos() >= 2); tocar_propia(p, 0, false); VER(strcmp(f, ampliar_nombre(-1))); tocar_propia(p, 0, true); VER(!strcmp(f, ampliar_nombre(-1)));          /* se ve al elegirlo */
+    abrir_propia(p); VER(po->n_prop == 7 && ampliar_cuantos() >= 2); tocar_propia(p, 0, false); VER(strcmp(f, ampliar_nombre(-1))); tocar_propia(p, 0, true); VER(!strcmp(f, ampliar_nombre(-1)));          /* se ve al elegirlo */
     VER(texto_nitido() && po->prop[1].valor == 1); tocar_propia(p, 1, false); VER(!texto_nitido());
-    tocar_propia(p, 0, false); tocar_propia(p, 2, false); tocar_propia(p, 4, false); tocar_propia(p, 5, false); cerrar_propia(p, PO_BTN_CANCELAR); VER(!strcmp(f, ampliar_nombre(-1)) && !texthooker_activo() && texto_nitido() && !existe(p, "xuse-rt.ini"));
-    abrir_propia(p); tocar_propia(p, 1, false); tocar_propia(p, 0, false); snprintf(f, sizeof f, "%s", ampliar_nombre(-1)); tocar_propia(p, 2, false); tocar_propia(p, 3, false); tocar_propia(p, 4, false); tocar_propia(p, 5, false); cerrar_propia(p, PO_BTN_OK);
+    tocar_propia(p, 0, false); tocar_propia(p, 3, false); tocar_propia(p, 5, false); tocar_propia(p, 6, false); cerrar_propia(p, PO_BTN_CANCELAR); VER(!strcmp(f, ampliar_nombre(-1)) && !texthooker_activo() && texto_nitido() && !existe(p, "xuse-rt.ini"));
+    abrir_propia(p); tocar_propia(p, 1, false); tocar_propia(p, 0, false); snprintf(f, sizeof f, "%s", ampliar_nombre(-1)); tocar_propia(p, 3, false); tocar_propia(p, 4, false); tocar_propia(p, 5, false); tocar_propia(p, 6, false); cerrar_propia(p, PO_BTN_OK);
     VER(texthooker_activo()); VER(valor_ini(p, "texthooker", -1) == 46713 && valor_ini(p, "capturas_historial", -1) == 32 && valor_ini(p, "usar_mods", -1) == 0 && valor_ini(p, "texto_nitido", -1) == 0 && !texto_nitido()); char s[96]; VER(ajuste(r, "filtro", s, sizeof s) && !strcmp(s, f));
-    abrir_propia(p); VER(po->prop[2].valor == 1 && po->prop[4].valor == 0 && po->prop[5].valor == 0 && !p->continuar); int x, y; pant_opciones_boton(po, PO_BTN_DEFECTO, &x, &y); tocar(p, x, y); VER(!strcmp(ampliar_nombre(-1), "lineal") && po->prop[3].valor == 3 && po->prop[4].valor == 1 && po->prop[5].valor == 1 && po->prop[1].valor == 1 && texto_nitido());
-    tocar_propia(p, 2, false); cerrar_propia(p, PO_BTN_OK); VER(!texthooker_activo() && valor_ini(p, "texthooker", -1) == 0 && valor_ini(p, "capturas_historial", -1) == 16 && valor_ini(p, "usar_mods", -1) == 1);
+    abrir_propia(p); VER(po->prop[3].valor == 1 && po->prop[5].valor == 0 && po->prop[6].valor == 0 && !p->continuar); int x, y; pant_opciones_boton(po, PO_BTN_DEFECTO, &x, &y); tocar(p, x, y); VER(!strcmp(ampliar_nombre(-1), "lineal") && po->prop[4].valor == 3 && po->prop[5].valor == 1 && po->prop[6].valor == 1 && po->prop[1].valor == 1 && texto_nitido());
+    tocar_propia(p, 3, false); cerrar_propia(p, PO_BTN_OK); VER(!texthooker_activo() && valor_ini(p, "texthooker", -1) == 0 && valor_ini(p, "capturas_historial", -1) == 16 && valor_ini(p, "usar_mods", -1) == 1);
     abrir_propia(p); cuadros(p, 1); long claros = 0; for (int k = 0; k < PANT_W * PANT_H; k++) claros += (p->pant.cuadro.px[k] & 0xff) > 240; VER(claros > 500); cerrar_propia(p, PO_BTN_CANCELAR); opciones_defecto(&p->opc);
 }
 static void partida(Programa *p, int n) {
@@ -237,14 +237,15 @@ static void enlace(Programa *p) {
     escena(p, 100, 0); p->m.vars_local[7] = 1; const Ventana *v = &p->pant.ven; int i = 0, k = -1, x = 0, y = 0;
     for (; i < 60 && k < 0; i++) { cuadros(p, 20); if (v->visible && esperando(p) && v->cuerpo.n_enlaces) k = 0; else tocar(p, 400, 300); }
     VER(k >= 0); if (k < 0) return;
-    x = v->win_x + 28 + (v->cuerpo.enlaces[0].rx0 + v->cuerpo.enlaces[0].rx1) / 2; y = v->win_y + 21 + (v->cuerpo.enlaces[0].ry0 + v->cuerpo.enlaces[0].ry1) / 2;
+    int ox, oy; ventana_origen(v, &ox, &oy); x = ox + (v->cuerpo.enlaces[0].rx0 + v->cuerpo.enlaces[0].rx1) / 2; y = oy + (v->cuerpo.enlaces[0].ry0 + v->cuerpo.enlaces[0].ry1) / 2;
     cuadros(p, 10); int n = p->m.est.n_pila; uint32_t pc = p->m.pc; int esc = p->m.esc.id; tocar(p, x, y); cuadros(p, 60); VER(p->m.est.n_pila > n || p->m.esc.id != esc || p->m.pc != pc);
 }
 /* la partida de verdad, solo con toques: que avance por textos, enlaces y elecciones, y pase por el titulo */
 
 int correr(Programa *p) {
     VER(SDL_SetWindowSize(p->ven, TEL_W, TEL_H) && SDL_SyncWindow(p->ven)); cuadros(p, 2); p->sin_titulo = false; p->pant.ven.vel_ms = 0;
-    juego(p); menu(p); titulo(p); propias(p); continuar_(p); unir(p); barras(p); fondo(p); guardar_con_dedos(p); elegir_(p); enlace(p); partida(p, 2500); return 0;
+    juego(p); menu(p); titulo(p); propias(p); continuar_(p); unir(p); barras(p); fondo(p); guardar_con_dedos(p); elegir_(p); enlace(p);
+    ventana_tam_texto(&p->pant.ven, 150); textos(p, 5); hasta_esperar(p); elegir_(p); enlace(p); partida(p, 1200); ventana_tam_texto(&p->pant.ven, 100); partida(p, 2500); return 0;
 }
 int main(int argc, char **argv) {
     if (argc < 3) return 2;

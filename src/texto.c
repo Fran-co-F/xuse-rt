@@ -11,6 +11,7 @@
 struct TextoChar {
     uint32_t u;              /* +0x0c, aca en Unicode (10 = '\n') */
     bool utf8;               /* vino en UTF-8 */
+    bool medir;              /* sin imagen: solo su tamano */
     int escala;              /* la de texto_ajustar; 0 = 100 */
     int fuente_id;           /* +0x118 */
     int tam;                 /* +0x11c */
@@ -88,7 +89,7 @@ static bool construir_char(Fuente *f, TextoChar *c) {
     }
     c->cell_inc = g.cell_inc;
     c->tx = g.ox; c->ty = g.oy; c->tw = g.w; c->th = g.h;
-    if (!letra_construir(&c->img, &c->dx, &c->dy, &c->pad_x, &c->pad_y, &g, &c->est))
+    if (!(c->medir ? letra_medir : letra_construir)(&c->img, &c->dx, &c->dy, &c->pad_x, &c->pad_y, &g, &c->est))
         return false;
     c->img_ok = true;
     return true;
@@ -168,7 +169,7 @@ bool texto_agregar(TextoCampo *tc, const uint8_t *s, size_t len, int fuente_id, 
         TextoChar c;
         memset(&c, 0, sizeof c);
         c.u = ch;
-        c.utf8 = cad.utf8;
+        c.utf8 = cad.utf8; c.medir = tc->medir;
         c.fuente_id = fuente_id;
         c.tam = tam;
         c.peso = peso;
@@ -287,16 +288,34 @@ bool texto_aplicar_formato(TextoCampo *tc, uint16_t fila, uint16_t col, uint16_t
     return true;
 }
 
-static int alto_armado(TextoCampo *tc) {
-    int h = 0; texto_armar(tc);
-    for (size_t l = 0; l < tc->n_vis; l++) h += tc->lineas_vis[l].alto + (l ? tc->esp_y : 0);
+int texto_alto(TextoCampo *tc) { int h = 0; texto_armar(tc); for (size_t l = 0; l < tc->n_vis; l++) h += tc->lineas_vis[l].alto; return h; }
+static int alto_armado(TextoCampo *tc) { int h = texto_alto(tc); return tc->n_vis ? h + ((int)tc->n_vis - 1) * tc->esp_y : h; }
+int texto_alto_ruby(const TextoCampo *tc) {
+    int h = 0; for (size_t r = 0; r < tc->n_rubys; r++) for (size_t k = 0; k < tc->rubys[r].n_chars; k++) if (tc->rubys[r].chars[k].celda_h > h) h = tc->rubys[r].chars[k].celda_h;
     return h;
+}
+static bool toca(const TextoChar *c, Recorte r) { int x = c->pos_x + c->dx, y = c->pos_y + c->dy; return c->u != '\n' && c->img.w > 0 && x < r.x1 && y < r.y1 && x + c->img.w > r.x0 && y + c->img.h > r.y0; }
+bool texto_toca(TextoCampo *tc, Recorte r) {
+    texto_armar(tc);
+    for (size_t i = 0; i < tc->n_chars; i++) if (toca(&tc->chars[i], r)) return true;
+    for (size_t i = 0; i < tc->n_rubys; i++) for (size_t k = 0; k < tc->rubys[i].n_chars; k++) if (tc->rubys[i].base_idx[k] >= 0 && toca(&tc->rubys[i].chars[k], r)) return true;
+    return false;
 }
 static void escalar(TextoCampo *tc, int pct) {
     tc->escala = pct;
     for (size_t i = 0; i < tc->n_chars; i++) { tc->chars[i].escala = pct; construir_char(tc->fuente, &tc->chars[i]); }
     for (size_t r = 0; r < tc->n_rubys; r++) for (size_t k = 0; k < tc->rubys[r].n_chars; k++) { tc->rubys[r].chars[k].escala = pct; construir_char(tc->fuente, &tc->rubys[r].chars[k]); }
     tc->sucio_armado = tc->sucio_enlaces = tc->sucio_caja = true;
+}
+void texto_escalar(TextoCampo *tc, int pct) {
+    if (pct == 100) pct = 0;
+    if (!pct && !tc->escala) return;
+    escalar(tc, pct); tc->cortar = false;
+    for (size_t r = 0; r < tc->n_rubys; r++) {                   /* el ancho, como en 0x48b3f0 */
+        int acc = 0, rem = 0; TextoRuby *q = &tc->rubys[r];
+        for (size_t k = 0; k < q->n_chars; k++) { acc += q->chars[k].celda_w + rem; rem = q->chars[k].cell_inc - q->chars[k].celda_w; }
+        q->ancho_total = acc;
+    }
 }
 bool texto_ajustar(TextoCampo *tc, int minimo) {
     if (!tc) return true;
@@ -378,7 +397,7 @@ bool texto_agregar_ruby(TextoCampo *tc, uint16_t fila, uint16_t col, uint16_t la
     Cadena cad = cad_abrir(ruby, len, 0);
     for (uint32_t ch; cad_letra(&cad, &ch); ) {
         TextoChar *rc = &r.chars[r.n_chars];
-        rc->u = ch;
+        rc->u = ch; rc->medir = tc->medir;
         rc->fuente_id = fuente_id;
         rc->tam = tam;
         rc->peso = peso;
@@ -622,7 +641,7 @@ static bool armar_lineas(TextoCampo *tc) {
                     fila_log++;
                     break;
                 }
-                int w = c->celda_w;
+                int w = c->celda_w; bool pal = c->utf8 || tc->escala > 100;       /* corta por palabras */
                 int h = c->celda_h;
                 if (tc->banderas & 0x200u) {
                     w += c->est.borde_x;
@@ -630,12 +649,12 @@ static bool armar_lineas(TextoCampo *tc) {
                 }
                 int sig_x = x + w + tc->esp_x;
                 if (tc->ancho > 0 && sig_x > tc->ancho && n != 0) {
-                    if (c->utf8 && c->u == ' ') sig_x = tc->ancho, w = 0;       /* el espacio del final no pasa al otro renglon */
+                    if (pal && c->u == ' ') sig_x = tc->ancho, w = 0;       /* el espacio del final no pasa al otro renglon */
                     else {
-                        if (c->utf8) for (size_t j = buscar_corte(tc->chars, ini, sang_col > en_fila_log - n ? sang_col - (en_fila_log - n) : 0, i); i > j; ) {
+                        if (pal) for (size_t j = buscar_corte(tc->chars, ini, sang_col > en_fila_log - n ? sang_col - (en_fila_log - n) : 0, i); i > j; ) {
                             i--; n--; en_fila_log--; x -= tc->chars[i].ancho_vis + tc->esp_x;
                         }
-                        if (c->utf8) for (size_t q = alto_l = 0; q < n; q++) {
+                        if (pal) for (size_t q = alto_l = 0; q < n; q++) {
                             const TextoChar *d = &tc->chars[ini + q]; int hq = d->celda_h + (tc->banderas & 0x200u ? d->est.borde_y * 2 : 0); if (hq > alto_l) alto_l = hq;
                         }
                         corto = true;

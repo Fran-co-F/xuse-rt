@@ -105,6 +105,7 @@ Ruby, links and formats say row, column and length, counted in letters from 1. A
 One line fits in 4000 bytes, a choice option in 1000, a ruby in 90 and a title in 120. In UTF-8 an accented letter takes 2 bytes and a Japanese one takes 3.
 
 If a page does not fit in the window it is shrunk down to 60 %. If it still does not fit, the rest is not drawn. `armar` warns about those pages.
+With a larger [text size](options.md#text-size) in the options the page takes the largest one that fits.
 
 ### Checking
 

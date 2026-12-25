@@ -113,13 +113,14 @@ while the save screen is open is not shown until it is opened again. Tell Syncth
 The folder holds `ranura_01.xrt` to `ranura_50.xrt` (the slots), `rapida.xrt` (quick save), `al_salir.xrt` (made when quitting) and `sistema.xrt` (options, read text and
 unlocked extras).
 
-**`xuse-rt.ini`**, in the same folder, holds what the original does not have. The filter, the sharp text, the texthooker, its pictures, the continue button, the mods and Vulkan are also in the game's options, on the
+**`xuse-rt.ini`**, in the same folder, holds what the original does not have. The filter, the sharp text, the text size, the texthooker, its pictures, the continue button, the mods and Vulkan are also in the game's options, on the
 `xuse-rt` page. Lines are `key=value`, and missing ones keep their default:
 
 | Key | Option | Default | |
 |---|---|---|---|
 | `filtro` | `--filtro NAME` | `lineal` | image filter: `lineal`, `cercano`, `bicubico` or a shader's name |
 | `texto_nitido` | | `1` | the letters are drawn at the resolution of the window, without the filter ([sharp text](sharp-text.md)); `0` turns it off |
+| `tam_texto` | | `100` | size of the dialogue and of the choices, from 100 to 150 % ([text size](options.md#text-size)) |
 | `shaders` | `--shaders FOLDER` | | another folder with mpv shaders |
 | `texthooker` | `--texthooker PORT` | `6677` | port for the text; 0 turns it off. On Android it is off by default |
 | `capturas_historial` | `--capturas N` | `16` | pages kept with their picture, 0 to 64 |

@@ -72,7 +72,8 @@ typedef struct {
     TextoSangria *sangrias;
     size_t n_sangrias, cap_sangrias;
 
-    int escala;              /* por ciento que dejo texto_ajustar; 0 = no hizo falta */
+    int escala;              /* por ciento que dejo texto_ajustar o texto_escalar; 0 = el tamano que vino */
+    bool medir;              /* solo para medir: las letras que se agregan no se pintan */
     bool cortar;             /* no dibujar fuera del campo */
     bool sucio_armado;       /* bit 0 de +0xb8 */
     bool sucio_enlaces;      /* bit 1 de +0xb8 */
@@ -104,6 +105,13 @@ void texto_reestilar(TextoCampo *tc, uint8_t calidad, bool sombra);
 /* Solo si hay letras en UTF-8 (cadena.h) y no entran en el alto del campo: achica todas hasta `minimo` por ciento de su tamano. false si ni asi entran;
  * lo que sobra no se dibuja fuera del campo. Los textos del juego no se tocan. */
 bool texto_ajustar(TextoCampo *tc, int minimo);
+
+/* Todas las letras y los rubys a pct por ciento; 0 = como vinieron. Agrandado, el corte de renglon es el de los textos en UTF-8: sin partir palabras
+ * ni dejar un signo que cierra al principio. */
+void texto_escalar(TextoCampo *tc, int pct);
+int texto_alto(TextoCampo *tc);                  /* de los renglones, sin el espacio entre ellos */
+int texto_alto_ruby(const TextoCampo *tc);       /* del ruby mas alto, 0 si no hay */
+bool texto_toca(TextoCampo *tc, Recorte r);      /* si alguna letra dibujada cae en r (coordenadas del campo) */
 
 /* 0x493d30 + 0x48e730: sangria de la fila logica fila a la columna col (0-based). */
 bool texto_poner_sangria(TextoCampo *tc, uint16_t fila, uint16_t col);

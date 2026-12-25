@@ -184,9 +184,9 @@ int guion_entrada(Programa *p, const char *ruta) {
             r = cuadro(p, MS_CUADRO); mineria_paso(p); medir_texto(p); mezcla_sacar(&p->z, a, sizeof a / 8); espia.cuadro++;
         }
         if (nom[0]) { snprintf(c, sizeof c, "%.500s%s.xrgb", p->datos, nom); SDL_SaveFile(c, p->pant.cuadro.px, (size_t)PANT_W * PANT_H * 4); }
-        const Ventana *v = &p->pant.ven;
+        const Ventana *v = &p->pant.ven; int ox, oy; ventana_origen(v, &ox, &oy);
         for (int i = 0; nom[0] && v->visible && i < (int)v->cuerpo.n_enlaces; i++)       /* donde apretar para seguirlos */
-            printf("%s: enlace en %d,%d\n", nom, v->win_x + 28 + (v->cuerpo.enlaces[i].rx0 + v->cuerpo.enlaces[i].rx1) / 2, v->win_y + 21 + (v->cuerpo.enlaces[i].ry0 + v->cuerpo.enlaces[i].ry1) / 2);
+            printf("%s: enlace en %d,%d\n", nom, ox + (v->cuerpo.enlaces[i].rx0 + v->cuerpo.enlaces[i].rx1) / 2, oy + (v->cuerpo.enlaces[i].ry0 + v->cuerpo.enlaces[i].ry1) / 2);
     }
     if (espia.f) fclose(espia.f);
     p->z.espia = NULL; espia.f = NULL;

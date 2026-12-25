@@ -43,6 +43,7 @@ typedef struct {
     WaitCfg waits[6];    /* +0x68..+0xaf */
 } AspectoSkin;
 
+enum { CRECE_115 = 26, CRECE_130 = 79, CRECE_150 = 108 };        /* lo minimo para que 99 de cada 100 paginas entren al tamano pedido (tools/prueba_tamano.c) */
 static const AspectoSkin ASPECTOS[9] = {
     { true,  {0,0,0,0}, {28,21,28,0}, -21, -33, {284,0,0,0}, {24,11,10,0}, 24, 600, 10, 600, 12, 0, 24, 600, 0, 0,
       { {545,6,-27,-38}, {545,4,-32,-40}, {545,1,-27,-38}, {545,0,-62,-40}, {545,2,-62,-40}, {545,3,-62,-40} } },
@@ -95,6 +96,17 @@ static const struct { int dx, dy, w, h, cel_fg, cel_bg; } BLOG_BTN[3] = {
 };
 static const int DIGIT_W[10] = { 9, 5, 7, 6, 9, 6, 7, 7, 8, 8 };
 
+/* ---- tamano de la letra elegido por el jugador ---- */
+
+/* La caja de abajo (la que lleva nombre) no tiene lugar para tres renglones mas grandes: crece hacia arriba, siempre lo mismo para cada tamano, asi ni la
+ * caja ni la letra saltan de una pagina a otra. Las otras ventanas ya ocupan casi toda la pantalla. */
+int ventana_crece(const Ventana *v) {
+    int asp = v->aspecto; if (v->tam_texto <= 100 || asp < 0 || asp > 8 || !ASPECTOS[asp].has_name) return 0;
+    int n = v->tam_texto <= 115 ? CRECE_115 : v->tam_texto <= 130 ? CRECE_130 : CRECE_150, tope = v->win_y + ASPECTOS[asp].name_dy - 36;       /* sin tapar las barras de arriba */
+    return n < tope ? n : tope > 0 ? tope : 0;
+}
+static int caja_y(const Ventana *v) { return v->win_y - ventana_crece(v); }
+
 /* ---- carga de recursos desde wnd.arc ---- */
 
 static bool cargar_gaf_celdas(const char *hd, const char *nom, Superficie *dst, int n) {
@@ -123,13 +135,26 @@ static bool asegurar_ui(Ventana *v) {
     return true;
 }
 
+/* la caja mas alta: los bordes como son y el medio, que es liso, estirado */
+static void estirar_skin(Ventana *v) {
+    const Superficie *s = &v->skin_main; int mas = ventana_crece(v), h = s->h + mas; enum { ARRIBA = 30, ABAJO = 24 };
+    if (!mas || !s->px || s->h <= ARRIBA + ABAJO) { sup_soltar(&v->skin_alta); return; }
+    if (v->skin_alta.px && v->skin_alta.h == h && v->skin_alta.w == s->w) return;
+    sup_soltar(&v->skin_alta); if (!sup_crear(&v->skin_alta, s->w, h, s->alfa != NULL)) return;
+    for (int y = 0; y < h; y++) {
+        int q = y < ARRIBA ? y : y >= h - ABAJO ? y - mas : ARRIBA + (y - ARRIBA) * (s->h - ARRIBA - ABAJO) / (h - ARRIBA - ABAJO);
+        size_t w = (size_t)s->w; memcpy(v->skin_alta.px + (size_t)y * w, s->px + (size_t)q * w, w * sizeof *s->px);
+        if (s->alfa) memcpy(v->skin_alta.alfa + (size_t)y * w, s->alfa + (size_t)q * w, w);
+    }
+}
+
 /* 0x4a0690 + 0x49c060: carga TextWndN.004 y precompone caja principal (0@0x80 + 1@0x100) y nombre (2@0x80 + 3@0x100) */
 static bool asegurar_skin(Ventana *v) {
     int asp = v->aspecto;
     if (asp < 0 || asp > 8) asp = 0;
-    if (v->skin_cargado == asp && v->skin_main.px) return true;
+    if (v->skin_cargado == asp && v->skin_main.px) { estirar_skin(v); return true; }
 
-    sup_soltar(&v->skin_main);
+    sup_soltar(&v->skin_main); sup_soltar(&v->skin_alta);
     sup_soltar(&v->skin_name);
     v->skin_cargado = asp;
 
@@ -161,6 +186,7 @@ static bool asegurar_skin(Ventana *v) {
         sup_soltar(&c2); sup_soltar(&c3);
     }
     free(buf);
+    estirar_skin(v);
     return v->skin_main.px != NULL;
 }
 
@@ -192,7 +218,7 @@ static void limpiar_pendientes(Ventana *v) {
 static void reiniciar_campos(Ventana *v) {
     texto_limpiar(&v->cuerpo);
     texto_limpiar(&v->nombre);
-    v->con_nombre = false;
+    v->con_nombre = false; v->tam_sabido = false;
     v->name_chars = 0;
     v->rev_lin = 0;
     v->rev_chr = 0;
@@ -248,7 +274,7 @@ void ventana_cerrar(Ventana *v) {
     texto_soltar(&v->blog_texto);
     texto_soltar(&v->cap_texto);
     for (int i = 0; i <= MAX_SUBESCENAS; i++) texto_soltar(&v->blog_item_txt[i]);
-    sup_soltar(&v->skin_main);
+    sup_soltar(&v->skin_main); sup_soltar(&v->skin_alta);
     sup_soltar(&v->skin_name);
     for (int i = 0; i < 7; i++) sup_soltar(&v->wait_cel[i]);
     for (int i = 0; i < 10; i++) sup_soltar(&v->tray_cel[i]);
@@ -299,13 +325,18 @@ static LetraEstilo hacer_estilo(uint32_t color, uint32_t sombra_color, bool somb
     return e;
 }
 
+static int tam_cuerpo(const Ventana *v) {
+    const AspectoSkin *sk = &ASPECTOS[(v->aspecto >= 0 && v->aspecto <= 8) ? v->aspecto : 0];
+    uint32_t f_tam = (v->motor && v->motor->est.fuente_tam) ? v->motor->est.fuente_tam : 100u;
+    return (int)((sk->body_size * f_tam) / 100u);
+}
 static void actualizar_geometria_cuerpo(Ventana *v) {
     int asp = (v->aspecto >= 0 && v->aspecto <= 8) ? v->aspecto : 0;
     const AspectoSkin *sk = &ASPECTOS[asp];
     int mw = v->skin_main.px ? v->skin_main.w : 800;
     int mh = v->skin_main.px ? v->skin_main.h : 200;
     int bw = mw - sk->body_m[2] - sk->body_m[0];
-    int bh = mh - sk->body_m[3] - sk->body_m[1];
+    int bh = mh + ventana_crece(v) - sk->body_m[3] - sk->body_m[1];
     if (bw < 1) bw = 1;
     if (bh < 1) bh = 1;
     v->cuerpo.ancho = bw;
@@ -382,9 +413,11 @@ static void adv_paso(Ventana *v, uint32_t dt) {
     }
 }
 
+static size_t rev_letras(Ventana *v);
+static bool pagina_ajustar(Ventana *v, size_t n);
 /* ---- WaitIcon posicion y paso (0x4a1940, 0x4a15a0, 0x4a56a0, 0x4a5850) ---- */
 
-static bool wait_calcular_pos(Ventana *v, int mode, int *ox, int *oy) {
+static bool wait_calcular_pos(Ventana *v, TextoCampo *cuerpo, int mode, int *ox, int *oy) {
     if (mode < 0 || mode >= 6) return false;
     int asp = (v->aspecto >= 0 && v->aspecto <= 8) ? v->aspecto : 0;
     const AspectoSkin *sk = &ASPECTOS[asp];
@@ -409,11 +442,11 @@ static bool wait_calcular_pos(Ventana *v, int mode, int *ox, int *oy) {
         break;
     case 1: { /* 0x4a1740: ventana principal */
         int mw = v->skin_main.px ? v->skin_main.w : 0;
-        int mh = v->skin_main.px ? v->skin_main.h : 0;
+        int mh = v->skin_main.px ? v->skin_main.h + ventana_crece(v) : 0, wy = caja_y(v);
         switch (anc & 0xf0u) {
-        case 0x00: by = v->win_y; break;
-        case 0x10: by = v->win_y + (mh >> 1); break;
-        case 0x20: by = v->win_y + mh; break;
+        case 0x00: by = wy; break;
+        case 0x10: by = wy + (mh >> 1); break;
+        case 0x20: by = wy + mh; break;
         default: return false;
         }
         switch (anc & 0xf00u) {
@@ -426,9 +459,9 @@ static bool wait_calcular_pos(Ventana *v, int mode, int *ox, int *oy) {
     }
     case 2: { /* 0x4a1820 + 0x4867b0 + 0x48f690: final del ultimo caracter */
         int rx0, ry0, rx1, ry1;
-        if (!texto_ultimo_char_rect(&v->cuerpo, &rx0, &ry0, &rx1, &ry1)) return false;
+        if (!texto_ultimo_char_rect(cuerpo, &rx0, &ry0, &rx1, &ry1)) return false;
         int tx = v->win_x + sk->body_m[0];
-        int ty = v->win_y + sk->body_m[1];
+        int ty = caja_y(v) + sk->body_m[1];
         rx0 += tx; rx1 += tx; ry0 += ty; ry1 += ty;
         bx = rx1;
         switch (anc & 0xf0u) {
@@ -494,7 +527,7 @@ static void wait_paso(Ventana *v, const Motor *m) {
                 wait_poner(v, 7, 0, 0);
             } else {
                 int nx = 0, ny = 0;
-                if (wait_calcular_pos(v, v->wait_pend_mode, &nx, &ny))
+                if (wait_calcular_pos(v, &v->cuerpo, v->wait_pend_mode, &nx, &ny))
                     wait_poner(v, v->wait_pend_mode, nx, ny);
             }
         }
@@ -574,6 +607,7 @@ void ventana_cb_aspecto(void *u, int32_t aspecto) {
             asegurar_ui(v);
             asegurar_skin(v);
             actualizar_geometria_cuerpo(v);
+            v->tam_sabido = false; if (v->tam_texto > 100) pagina_ajustar(v, rev_letras(v));
             wait_configurar(v);
         }
         v->wait_sucio = true;
@@ -675,7 +709,7 @@ void ventana_cb_evento(void *u, int ev) {
 
 void ventana_origen(const Ventana *v, int *x, int *y) {
     const AspectoSkin *sk = &ASPECTOS[(v->aspecto >= 0 && v->aspecto <= 8) ? v->aspecto : 0];
-    *x = v->win_x + sk->body_m[0]; *y = v->win_y + sk->body_m[1];
+    *x = v->win_x + sk->body_m[0]; *y = caja_y(v) + sk->body_m[1];
 }
 
 void ventana_rehacer(Ventana *v) {
@@ -692,65 +726,12 @@ void ventana_reiniciar(Ventana *v, const Motor *m) {
     v->blog_texto_ok = v->cap_texto_ok = false;
 }
 
-/* 0x4a1ed0 + 0x486100 + 0x4869a0 + 0x4868d0 */
-void ventana_cb_texto(void *u, const RegTexto *r) {
-    Ventana *v = u;
-    if (!r) return;
-
-    /* Sincronizar estado vivo del motor antes de construir glifos */
-    if (v->motor) {
-        v->aspecto = v->motor->est.texto.aspecto;
-        v->win_x = v->motor->est.texto.win_x;
-        v->win_y = v->motor->est.texto.win_y;
-        v->estilo = v->motor->est.texto.estilo;
-    }
-    asegurar_ui(v);
-    asegurar_skin(v);
-    actualizar_geometria_cuerpo(v);
-
-    if (v->pendiente_limpiar) {
-        reiniciar_campos(v);
-        v->pendiente_limpiar = false;
-    }
-    if (!v->texto_creado) {
-        v->texto_creado = true;
-        v->texto_nuevo = true;
-        v->texto_dibujo_listo = false; /* 0x485f10 -> tarea_enlazar(0) */
-    }
-
-    int asp = (v->aspecto >= 0 && v->aspecto <= 8) ? v->aspecto : 0;
-    const AspectoSkin *sk = &ASPECTOS[asp];
-    wait_configurar(v);
-    uint32_t f_tam = (v->motor && v->motor->est.fuente_tam) ? v->motor->est.fuente_tam : 100u;
+/* las cadenas de r desde la k y lo pendiente, al final del cuerpo */
+static void cuerpo_agregar(Ventana *v, const RegTexto *r, uint32_t k, size_t off) {
+    const AspectoSkin *sk = &ASPECTOS[(v->aspecto >= 0 && v->aspecto <= 8) ? v->aspecto : 0];
     uint32_t c1 = v->motor ? v->motor->est.fuente_color1 : 0xffffffu;
     uint32_t c2 = v->motor ? v->motor->est.fuente_color2 : 0u;
-    int body_tam = (int)((sk->body_size * f_tam) / 100u);
-
-    size_t off = 0;
-    uint32_t k = 0;
-
-    v->con_nombre = (r->flags & 1u) != 0;
-    if (v->con_nombre && k < r->n && r->tam - off >= 4) {
-        uint32_t len = le32(r->cadenas + off);
-        const uint8_t *enc = r->cadenas + off + 4;
-        off += 4u + (size_t)len;
-        k++;
-
-        uint8_t dec[CAD_MAX];
-        size_t dl = cad_copiar((char *)dec, sizeof dec, enc, len, 0x53u);
-        v->name_chars = (int)cad_contar(dec, dl, 0, NULL);
-
-        texto_limpiar(&v->nombre);
-        v->nombre.ancho = 800;
-        v->nombre.alto = 600;
-        v->nombre.esp_x = sk->name_char_sp;
-        v->nombre.esp_y = sk->name_line_sp;
-        LetraEstilo nest = hacer_estilo(0xffffffu, 0u, v->sombra, v->calidad, (int16_t)sk->name_size);
-        if (dl > 0) texto_agregar(&v->nombre, dec, dl, 0, sk->name_size, sk->name_weight, &nest, TX_ALIN_DEFECTO);
-        int nx1 = 0;                                             /* en UTF-8 el cartel se hace por lo que mide, no por la cantidad de letras */
-        if (cad_es_utf8(dec, dl, 0) && texto_rectangulo(&v->nombre, NULL, NULL, &nx1, NULL) && nx1 > 0) v->name_chars = (nx1 + 24) / 25;
-    }
-
+    int body_tam = tam_cuerpo(v);
     LetraEstilo best = hacer_estilo(c1, c2, v->sombra, v->calidad, (int16_t)body_tam);
     bool primera = true;
     for (; k < r->n && r->tam - off >= 4; k++) {
@@ -802,8 +783,141 @@ void ventana_cb_texto(void *u, const RegTexto *r) {
         texto_poner_sangria(&v->cuerpo, v->pend_sang[i].fila, v->pend_sang[i].col);
     }
     limpiar_pendientes(v);
+}
 
-    if (!texto_ajustar(&v->cuerpo, 60) && v->motor) aviso("escena %d: linea %u: el texto no entra en la ventana", v->motor->est.escena, (unsigned)v->motor->esc.codigo[v->motor->pc].linea);
+/* ---- el tamano de la pagina ---- */
+
+enum { ABAJO = 20 };                                             /* del campo, lo que tapan el borde de la ventana y el icono */
+/* con los renglones asi, todo queda adentro de la ventana y nada toca el icono de espera */
+static bool pagina_libre(Ventana *v, TextoCampo *tc) {
+    const AspectoSkin *sk = &ASPECTOS[(v->aspecto >= 0 && v->aspecto <= 8) ? v->aspecto : 0];
+    int x0, y0, x1, y1, ox, oy; if (!texto_rectangulo(tc, &x0, &y0, &x1, &y1)) return false;
+    if (x0 < -4 || x1 > tc->ancho + 4 || y0 < 6 - sk->body_m[1] || y1 > tc->alto - ABAJO) return false;
+    ventana_origen(v, &ox, &oy);
+    for (int i = 1; i < 6; i++) {
+        int x, y; if (!wait_calcular_pos(v, tc, i, &x, &y)) continue;
+        int sp = sk->waits[i].sprite; Recorte q = { x - ox, y - oy, x - ox + WAIT_W[sp], y - oy + WAIT_H[sp] };
+        if (texto_toca(tc, q)) return false;
+        if ((sk->waits[i].anchor & 15) == 2 && (x + WAIT_W[sp] > v->win_x + v->skin_main.w || q.y1 > tc->alto)) return false;
+    }
+    return true;
+}
+/* Entra con la letra a pct? Si hace falta los renglones se juntan, pero no menos de un sexto de la letra, ni menos que el ruby */
+static bool pagina_cabe(Ventana *v, TextoCampo *tc, int pct, int tam) {
+    int sp = ASPECTOS[(v->aspecto >= 0 && v->aspecto <= 8) ? v->aspecto : 0].line_sp; texto_escalar(tc, pct);
+    int n = (int)texto_lineas_visibles(tc), ruby = texto_alto_ruby(tc), max = sp > ruby ? sp : ruby, min = tam / 6 < sp ? tam / 6 : sp; if (ruby > min) min = ruby;
+    if (n > 1) { int e = (tc->alto - ABAJO - 3 - texto_alto(tc)) / (n - 1); if (e < max) max = e; } else min = max;
+    for (int e = max; e >= min; e--) { tc->esp_y = e; tc->sucio_armado = true; if (pagina_libre(v, tc)) return true; }
+    return false;
+}
+static void sonda_texto(void *u, const RegTexto *r) {
+    size_t off = 0; uint32_t k = 0; if (r->flags & 1u && r->n && r->tam >= 4) { off = 4u + (size_t)le32(r->cadenas); k = 1; }
+    cuerpo_agregar(u, r, k, off);
+}
+static void sonda_nada(void *u) { (void)u; }
+static void sonda_ventana(void *u, bool vis) { (void)u; (void)vis; }
+/* El tamano se decide con la pagina entera, tambien con lo que todavia no se mostro: asi no cambia a la mitad. Deja el espacio entre renglones en *esp */
+static int pagina_tam(Ventana *v, int *esp) {
+    if (v->tam_sabido) { *esp = v->tam_esp; return v->tam_pagina; }
+    Ventana *s = calloc(1, sizeof *s); if (!s) return 0;
+    s->fuente = v->fuente; s->calidad = v->calidad; s->sombra = v->sombra; s->aspecto = v->aspecto; s->motor = v->motor;
+    texto_iniciar(&s->cuerpo, v->fuente, v->cuerpo.ancho, v->cuerpo.alto, v->cuerpo.esp_x, v->cuerpo.esp_y); s->cuerpo.medir = true;
+    Salida sal = { .u = s, .ventana = sonda_ventana, .texto = sonda_texto, .texto_completar = sonda_nada, .texto_evento = ventana_cb_evento, .fuente = ventana_cb_fuente,
+                   .ruby = ventana_cb_ruby, .hipervinculo = ventana_cb_hipervinculo, .sangria = ventana_cb_sangria };
+    int que = v->motor && !v->pendiente_limpiar ? motor_pagina(v->motor, &sal) : 0; if (que == 2) v->tam_dudosas++;
+    /* sin pagina que mirar, o si no es la misma, lo que hay */
+    v->tam_sabido = que == 1; TextoCampo *tc = que && s->cuerpo.n_chars >= v->cuerpo.n_chars ? &s->cuerpo : &v->cuerpo;
+    int base = tam_cuerpo(v), r = 0; if (base < 1) base = 1;
+    for (int t = base * v->tam_texto / 100; t > base; t--) {
+        int pct = (t * 100 + base - 1) / base; if (pagina_cabe(v, tc, pct, t)) { r = pct; *esp = tc->esp_y; break; }
+    }
+    if (tc == &v->cuerpo) texto_escalar(tc, 0);
+    limpiar_pendientes(s); texto_soltar(&s->cuerpo); free(s); return r;
+}
+/* las letras que ya se escribieron, para seguir desde la misma si cambian los renglones */
+static size_t rev_letras(Ventana *v) { if (v->estilo == 2) return 0; size_t n = v->rev_chr; for (size_t l = 0; l < v->rev_lin; l++) n += texto_chars_en_linea(&v->cuerpo, l); return n; }
+static void rev_volver(Ventana *v, size_t n) {
+    size_t nl = texto_lineas_visibles(&v->cuerpo), l = 0; while (l + 1 < nl && n > texto_chars_en_linea(&v->cuerpo, l)) n -= texto_chars_en_linea(&v->cuerpo, l++);
+    v->rev_lin = l; v->rev_chr = n;
+}
+/* false si ni achicado entra (solo pasa con los textos de un mod) */
+static bool pagina_ajustar(Ventana *v, size_t n) {              /* n: rev_letras de antes de tocar el cuerpo */
+    TextoCampo *tc = &v->cuerpo; const AspectoSkin *sk = &ASPECTOS[(v->aspecto >= 0 && v->aspecto <= 8) ? v->aspecto : 0];
+    if (v->tam_texto <= 100 && tc->escala <= 100) { v->tam_pagina = 0; return texto_ajustar(tc, 60); }
+    bool bien = true; int esp = sk->line_sp, pct = v->tam_texto > 100 && tc->n_chars ? pagina_tam(v, &esp) : 0;
+    texto_escalar(tc, pct); tc->esp_y = pct ? esp : sk->line_sp; tc->sucio_armado = true; v->tam_pagina = pct; v->tam_esp = esp;
+    if (!pct) bien = texto_ajustar(tc, 60);
+    if (n && v->estilo != 2) rev_volver(v, n);
+    return bien;
+}
+
+static void sel_medir(Ventana *v);
+void ventana_tam_texto(Ventana *v, int pct) {
+    pct = pct <= 100 ? 0 : pct > 150 ? 150 : pct; if (pct == v->tam_texto) return;
+    size_t n = v->tam_texto > 100 || pct ? rev_letras(v) : 0; v->tam_texto = pct; v->wait_sucio = true; v->tam_sabido = false;
+    if (v->texto_creado) { asegurar_skin(v); actualizar_geometria_cuerpo(v); pagina_ajustar(v, n); if (v->rev_completo) adv_completar(v); }
+    if (v->sel.activa) sel_medir(v);
+    int x, y; if (v->texto_creado && v->wait_mode > 0 && wait_calcular_pos(v, &v->cuerpo, v->wait_mode, &x, &y)) { v->wait_x = x; v->wait_y = y; }
+}
+
+/* 0x4a1ed0 + 0x486100 + 0x4869a0 + 0x4868d0 */
+void ventana_cb_texto(void *u, const RegTexto *r) {
+    Ventana *v = u;
+    if (!r) return;
+
+    /* Sincronizar estado vivo del motor antes de construir glifos */
+    if (v->motor) {
+        v->aspecto = v->motor->est.texto.aspecto;
+        v->win_x = v->motor->est.texto.win_x;
+        v->win_y = v->motor->est.texto.win_y;
+        v->estilo = v->motor->est.texto.estilo;
+    }
+    asegurar_ui(v);
+    asegurar_skin(v);
+    actualizar_geometria_cuerpo(v);
+
+    if (v->pendiente_limpiar) {
+        reiniciar_campos(v);
+        v->pendiente_limpiar = false;
+    }
+    if (!v->texto_creado) {
+        v->texto_creado = true;
+        v->texto_nuevo = true;
+        v->texto_dibujo_listo = false; /* 0x485f10 -> tarea_enlazar(0) */
+    }
+
+    int asp = (v->aspecto >= 0 && v->aspecto <= 8) ? v->aspecto : 0;
+    const AspectoSkin *sk = &ASPECTOS[asp];
+    wait_configurar(v);
+
+    size_t off = 0;
+    uint32_t k = 0;
+
+    v->con_nombre = (r->flags & 1u) != 0;
+    if (v->con_nombre && k < r->n && r->tam - off >= 4) {
+        uint32_t len = le32(r->cadenas + off);
+        const uint8_t *enc = r->cadenas + off + 4;
+        off += 4u + (size_t)len;
+        k++;
+
+        uint8_t dec[CAD_MAX];
+        size_t dl = cad_copiar((char *)dec, sizeof dec, enc, len, 0x53u);
+        v->name_chars = (int)cad_contar(dec, dl, 0, NULL);
+
+        texto_limpiar(&v->nombre);
+        v->nombre.ancho = 800;
+        v->nombre.alto = 600;
+        v->nombre.esp_x = sk->name_char_sp;
+        v->nombre.esp_y = sk->name_line_sp;
+        LetraEstilo nest = hacer_estilo(0xffffffu, 0u, v->sombra, v->calidad, (int16_t)sk->name_size);
+        if (dl > 0) texto_agregar(&v->nombre, dec, dl, 0, sk->name_size, sk->name_weight, &nest, TX_ALIN_DEFECTO);
+        int nx1 = 0;                                             /* en UTF-8 el cartel se hace por lo que mide, no por la cantidad de letras */
+        if (cad_es_utf8(dec, dl, 0) && texto_rectangulo(&v->nombre, NULL, NULL, &nx1, NULL) && nx1 > 0) v->name_chars = (nx1 + 24) / 25;
+    }
+
+    size_t n = v->tam_texto > 100 ? rev_letras(v) : 0;
+    cuerpo_agregar(v, r, k, off);
+    if (!pagina_ajustar(v, n) && v->motor) aviso("escena %d: linea %u: el texto no entra en la ventana", v->motor->est.escena, (unsigned)v->motor->esc.codigo[v->motor->pc].linea);
     v->rev_completo = false;
     v->rev_retardo = 2; /* 0x486100 */
     if (v->vel_ms == 0 || v->estilo == 1) adv_completar(v);
@@ -820,16 +934,18 @@ void ventana_cb_texto_completar(void *u) {
 
 /* ---- seleccion de opciones (op 0x62, Dest2.cpp: 0x47a960, 0x4796d0, 0x4793b0, 0x47a900) ---- */
 
+enum { SEL_TAM_MAX = 34 };                                       /* lo que entra en el boton, de 41 de alto */
 static void sel_construir_texto(Ventana *v, SelItem *it, int color_st) {
     it->color_st = color_st;
     texto_limpiar(&it->campo);
-    LetraEstilo est = hacer_estilo(color_st ? 0x80ffffu : 0xffffffu, 0u, false, v->calidad, 24);
+    int tam = v->sel.tam;
+    LetraEstilo est = hacer_estilo(color_st ? 0x80ffffu : 0xffffffu, 0u, false, v->calidad, (int16_t)tam);
     if (it->texto_len > 0)
-        texto_agregar(&it->campo, it->texto_raw, it->texto_len, 0, 24, 600, &est, TX_ALIN_DEFECTO);
+        texto_agregar(&it->campo, it->texto_raw, it->texto_len, 0, tam, 600, &est, TX_ALIN_DEFECTO);
     texto_armar(&it->campo);
     if (!it->sombra.n_chars) {
-        est = hacer_estilo(0u, 0u, false, v->calidad, 24);
-        if (it->texto_len > 0) texto_agregar(&it->sombra, it->texto_raw, it->texto_len, 0, 24, 600, &est, TX_ALIN_DEFECTO);
+        est = hacer_estilo(0u, 0u, false, v->calidad, (int16_t)tam);
+        if (it->texto_len > 0) texto_agregar(&it->sombra, it->texto_raw, it->texto_len, 0, tam, 600, &est, TX_ALIN_DEFECTO);
         texto_armar(&it->sombra);
     }
 }
@@ -860,6 +976,31 @@ static void sel_armar_skins(Ventana *v) {
         }
         (void)sl_l;
     }
+}
+
+/* 0x47a960: el tamano de los botones sale del texto mas largo; con la letra agrandada, la mas grande con la que entran todas las opciones en un renglon */
+static void sel_medir(Ventana *v) {
+    int max_w = 0, tam = v->tam_texto > 100 ? 24 * v->tam_texto / 100 : 24;
+    if (tam > SEL_TAM_MAX) tam = SEL_TAM_MAX;
+    for (; ; tam--) {
+        v->sel.tam = tam; max_w = 0;
+        for (int i = 0; i < v->sel.n; i++) {
+            SelItem *it = &v->sel.items[i]; int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+            texto_limpiar(&it->sombra); sel_construir_texto(v, it, it->color_st);
+            if (texto_rectangulo(&it->campo, &x0, &y0, &x1, &y1) && x1 > max_w) max_w = x1;
+            if (tam > 24 && texto_lineas_visibles(&it->campo) > 1) max_w = 0x26b;
+        }
+        if (tam <= 24 || max_w + 0x78 <= 0x26b) break;
+    }
+    int bw = max_w + 0x78;
+    if (bw < 0x94) bw = 0x94; /* 2 * 0x4a */
+    if (bw > 0x26b) bw = 0x26b;
+    v->sel.btn_w = bw;
+    v->sel.btn_h = 0x29;
+    int tot_h = v->sel.btn_h + (v->sel.n > 1 ? (v->sel.n - 1) * 0x31 : 0);
+    v->sel.base_x = 400 - (bw >> 1);
+    v->sel.base_y = 300 - (tot_h >> 1);
+    sel_armar_skins(v);
 }
 
 static bool sel_anim_item(SelItem *it, uint32_t dt) { /* 0x479ef0 */
@@ -902,7 +1043,6 @@ void ventana_cb_sel_abrir(void *u, uint16_t n, const uint8_t *datos, size_t tam)
     v->sel.sel_nuevo = true; /* 0x47a960 -> tarea_enlazar(0) */
     v->sel.estado = 1;
     v->sel.n = (int)n;
-    int max_w = 0;
     size_t off = 0;
     for (int i = 0; i < (int)n && tam - off >= 4; i++) {
         uint32_t len = le32(datos + off);
@@ -911,23 +1051,11 @@ void ventana_cb_sel_abrir(void *u, uint16_t n, const uint8_t *datos, size_t tam)
         SelItem *it = &v->sel.items[i];
         it->texto_len = cad_copiar((char *)it->texto_raw, sizeof it->texto_raw, enc, len, 0x53u);
         texto_iniciar(&it->campo, v->fuente, 0x26b, 0x29, 0, 0); texto_iniciar(&it->sombra, v->fuente, 0x26b, 0x29, 0, 0);
-        sel_construir_texto(v, it, 0);
-        int x0 = 0, y0 = 0, x1 = 0, y1 = 0;
-        if (texto_rectangulo(&it->campo, &x0, &y0, &x1, &y1) && x1 > max_w)
-            max_w = x1;
         it->btn_st = 0;
         it->scale_x = 0;
         it->alfa = 0x100;
     }
-    int bw = max_w + 0x78;
-    if (bw < 0x94) bw = 0x94; /* 2 * 0x4a */
-    if (bw > 0x26b) bw = 0x26b;
-    v->sel.btn_w = bw;
-    v->sel.btn_h = 0x29;
-    int tot_h = v->sel.btn_h + (v->sel.n > 1 ? (v->sel.n - 1) * 0x31 : 0);
-    v->sel.base_x = 400 - (bw >> 1);
-    v->sel.base_y = 300 - (tot_h >> 1);
-    sel_armar_skins(v);
+    sel_medir(v);
 }
 
 static void sel_paso(Ventana *v, uint32_t dt) { /* 0x47a900: estados 1..10 */
@@ -1119,7 +1247,7 @@ int ventana_cb_enlace_clic(void *u, const Motor *m, uint16_t *indice_tabla, uint
     int asp = (v->aspecto >= 0 && v->aspecto <= 8) ? v->aspecto : 0;
     const AspectoSkin *sk = &ASPECTOS[asp];
     int lx = m->mx - (v->win_x + sk->body_m[0]);
-    int ly = m->my - (v->win_y + sk->body_m[1]);
+    int ly = m->my - (caja_y(v) + sk->body_m[1]);
     int idx = (m->mx >= 0 && m->my >= 0) ? texto_enlace_en(&v->cuerpo, lx, ly) : -1;
     for (size_t i = 0; i < v->cuerpo.n_enlaces; i++) {
         int st = ENLACE_NORMAL;
@@ -1315,8 +1443,9 @@ void ventana_dibujar(Ventana *v, Superficie *dst, int id) {
             if (it->scale_x >= 0x10000 && it->alfa > 0) {
                 int c_want = (st == 1 || st == 2) ? 1 : 0;
                 if (it->color_st != c_want) sel_construir_texto(v, it, c_want);
-                if (v->sombra) texto_dibujar(&it->sombra, dst, bx + 0x3d, by + 8, it->alfa, NULL);     /* 0x51ed41 */
-                texto_dibujar(&it->campo, dst, bx + 0x3c, by + 7, it->alfa, NULL);
+                int ty = by + 7 - (s->tam - 24) / 2;
+                if (v->sombra) texto_dibujar(&it->sombra, dst, bx + 0x3d, ty + 1, it->alfa, NULL);     /* 0x51ed41 */
+                texto_dibujar(&it->campo, dst, bx + 0x3c, ty, it->alfa, NULL);
             }
         }
         return;
@@ -1330,16 +1459,16 @@ void ventana_dibujar(Ventana *v, Superficie *dst, int id) {
     case VEN_MARCO: /* 0x4a1b70 */
         asegurar_skin(v);
         if (v->skin_main.px)
-            dibujar_4slice(dst, &v->skin_main, v->win_x, v->win_y, v->skin_main.w, v->skin_main.h, sk->main_sl);
+        { const Superficie *s = v->skin_alta.px ? &v->skin_alta : &v->skin_main; dibujar_4slice(dst, s, v->win_x, caja_y(v), s->w, s->h, sk->main_sl); }
         if (sk->has_name && v->con_nombre && v->skin_name.px) {
             int nw = sk->name_m[0] + sk->name_m[2] + v->name_chars * 25; /* 0x4a1ed0 */
-            dibujar_4slice(dst, &v->skin_name, v->win_x + sk->name_dx, v->win_y + sk->name_dy, nw, 0x1e0, sk->name_sl);
+            dibujar_4slice(dst, &v->skin_name, v->win_x + sk->name_dx, caja_y(v) + sk->name_dy, nw, 0x1e0, sk->name_sl);
         }
         break;
 
     case VEN_CUERPO: { /* 0x486d00 -> 0x4866a0 */
         int bx = v->win_x + sk->body_m[0];
-        int by = v->win_y + sk->body_m[1];
+        int by = caja_y(v) + sk->body_m[1];
         if (v->rev_completo)
             texto_dibujar(&v->cuerpo, dst, bx, by, 0x100, NULL);
         else
@@ -1350,7 +1479,7 @@ void ventana_dibujar(Ventana *v, Superficie *dst, int id) {
     case VEN_NOMBRE: /* 0x486d00 (nombre siempre entero) */
         if (sk->has_name && v->con_nombre) {
             int nx = v->win_x + sk->name_dx + sk->name_m[0];
-            int ny = v->win_y + sk->name_dy + sk->name_m[1];
+            int ny = caja_y(v) + sk->name_dy + sk->name_m[1];
             texto_dibujar(&v->nombre, dst, nx, ny, 0x100, NULL);
         }
         break;
