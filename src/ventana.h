@@ -81,6 +81,7 @@ typedef struct {
     int capturado;                   /* -1 o 0..n-1: boton apretado, actua al soltar (0x499660) */
     int elegido;                     /* -1 o 0..n-1 */
     int btn_w, btn_h;                /* +0x48, +0x4c (148..619, 41) */
+    int tam;                         /* de la letra: 24, o mas si el jugador la agrando y entran todas */
     int base_x, base_y;              /* centrado en 800x600 */
     int blink_cnt, blink_ms;         /* +0x5fc (11), +0x600 (50 ms) */
     int ult_mx, ult_my;
@@ -98,6 +99,12 @@ typedef struct {
     uint8_t calidad;                 /* DAT_0051ed40 = 6 */
     bool sombra;                     /* DAT_0051ed41 = 1 */
     uint32_t vel_ms;                 /* DAT_0051ed38 = 20 */
+
+    /* Tamano de la letra que eligio el jugador (el original no tiene): por ciento, 0 = 100. No va en Estado: la partida es la misma con cualquiera */
+    int tam_texto;
+    int tam_pagina, tam_esp;         /* el de la pagina abierta (0 = 100) y el espacio entre renglones */
+    bool tam_sabido;                 /* se miro la pagina entera: el resto de sus textos van igual */
+    int tam_dudosas;                 /* cuantas veces no se pudo mirar hasta el final */
 
     /* Estado de ventana de dialogo (TextWindow + AdvText) */
     bool visible;                    /* ventanas visibles (ventanas_ocultar / 0x40 / 0x52 / 0x53) */
@@ -171,6 +178,7 @@ typedef struct {
     /* Superficies cacheadas de wnd.arc */
     int skin_cargado;                /* -1 si ninguno, 0..8 */
     Superficie skin_main;            /* TextWndN celdas 0@0x80 + 1@0x100 */
+    Superficie skin_alta;            /* la misma, ventana_crece pixeles mas alta */
     Superficie skin_name;            /* TextWndN celdas 2@0x80 + 3@0x100 */
     bool ui_cargada;
     Superficie wait_cel[7];          /* WaitIcon.004 celdas 0..6 */
@@ -186,6 +194,9 @@ bool ventana_abrir(Ventana *v, const char *hd, const char *ruta_fuente);
 void ventana_cerrar(Ventana *v);
 bool ventana_fuente(Ventana *v, const char *ruta_fuente);
 void ventana_origen(const Ventana *v, int *x, int *y);             /* donde empieza el texto en la pantalla */
+/* cambia el tamano de la letra (100..150) y rehace lo que esta a la vista */
+void ventana_tam_texto(Ventana *v, int pct);
+int ventana_crece(const Ventana *v);                               /* cuanto mas alta es la caja con ese tamano; crece hacia arriba */
 void ventana_reiniciar(Ventana *v, const Motor *m);               /* se cargo una partida: nada a la vista y la pagina vacia */
 void ventana_motor(Ventana *v, const Motor *m);
 /* 0x49c060 + 0x486300: cambio la opacidad, el suavizado o la sombra; se rehace la caja y el texto que ya esta en pantalla */
