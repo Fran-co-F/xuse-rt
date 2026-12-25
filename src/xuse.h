@@ -227,6 +227,7 @@ struct Motor {
     void (*cap_borrar_cb)(void *u);      /* opcional: 0x475af0 op 0x39 borra historial de capitulos */
     void (*auto_cb)(void *u, uint8_t tipo); /* opcional: 0x467c60 autoguardado (1=eleccion, 4=enlace) */
     void (*no_leido_cb)(void *u);        /* opcional: 0x4761d6 el skip se corto en un texto no leido */
+    void (*op_cb)(struct Motor *m);      /* opcional: cada instruccion que esta por correr, desde poner_op (programa/vivo.c) */
     void *hooks_u;
     Partes *partes; uint32_t n_partes;   /* los .ap ya leidos */
     uint32_t azar;                       /* estado de rand(); ver azar() */

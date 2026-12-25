@@ -7,6 +7,7 @@
  *   --fuente ARCHIVO  msgothic.ttc, la fuente del original; se recuerda para la proxima vez
  *   --texthooker PUERTO, --capturas N, --filtro NOMBRE, --shaders CARPETA    por esta vez, en lugar de lo que diga xuse-rt.ini (docs/texthooker.md)
  *   --mods CARPETA    los mods de esa carpeta y no los de siempre (docs/mods.md)     --mods-registro    que archivo se lee cada vez
+ *   --vivo CARPETA    ademas ese mod, y obedece por la entrada estandar a tools/vivo.py (vivo.c)
  *   --probar-filtros ANCHOxALTO    dibuja sin ventana con cada filtro; solo imprime numeros
  *   --medir-texto ANCHOxALTO       con --prueba o --entrada: compara el texto aparte (letras.h) con el del cuadro; solo imprime numeros */
 #include "programa.h"
@@ -18,6 +19,7 @@
 #include "mods.h"
 #include "pruebas_mineria.h"
 #include "texthooker.h"
+#include "vivo.h"
 #include <SDL3/SDL_main.h>
 
 Programa P;
@@ -45,7 +47,7 @@ static const char *al_lado(void) {
     snprintf(r, sizeof r, "%.590s", b); snprintf(hd, sizeof hd, "%sHD/CDFiles", r); return SDL_GetPathInfo(hd, &i) && i.type == SDL_PATHTYPE_DIRECTORY ? r : NULL;
 }
 int main(int argc, char **argv) {
-    Programa *p = &P; const char *juego = getenv("JUEGO"), *fuente = getenv("XUSE_FUENTE"), *entrada = NULL; const char *filtro = NULL, *shaders = NULL, *mods = NULL; bool mods_reg = false; int puerto = -1, capturas = -1, fw = 0, fh = 0; bool con_texto = false; bool seguir = false, con_escena = false, pro_f4 = false; long prueba = 0; int escena = 0; unsigned instr = 0; uint32_t semilla = 1;
+    Programa *p = &P; const char *juego = getenv("JUEGO"), *fuente = getenv("XUSE_FUENTE"), *entrada = NULL; const char *filtro = NULL, *shaders = NULL, *mods = NULL, *vivo = NULL; bool mods_reg = false; int puerto = -1, capturas = -1, fw = 0, fh = 0; bool con_texto = false; bool seguir = false, con_escena = false, pro_f4 = false; long prueba = 0; int escena = 0; unsigned instr = 0; uint32_t semilla = 1;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--seguir")) seguir = true;
         else if (!strcmp(argv[i], "--fuente") && i + 1 < argc) fuente = argv[++i];
@@ -60,6 +62,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(argv[i], "--filtro") && i + 1 < argc) filtro = argv[++i];
         else if (!strcmp(argv[i], "--shaders") && i + 1 < argc) shaders = argv[++i];
         else if (!strcmp(argv[i], "--mods") && i + 1 < argc) mods = argv[++i];
+        else if (!strcmp(argv[i], "--vivo") && i + 1 < argc) { vivo = argv[++i]; con_escena = true; }
         else if (!strcmp(argv[i], "--mods-registro")) mods_reg = true;
         else if (!strcmp(argv[i], "--probar-filtros") && i + 1 < argc && sscanf(argv[i + 1], "%dx%d", &fw, &fh) == 2 && fw > 0 && fh > 0) { i++; prueba = 1; p->prueba = true; }
         else if (!strcmp(argv[i], "--medir-texto") && i + 1 < argc && sscanf(argv[i + 1], "%dx%d", &fw, &fh) == 2 && fw > 0 && fh > 0) { i++; con_texto = true; p->prueba = true; if (!prueba) prueba = 1; }
@@ -88,7 +91,7 @@ int main(int argc, char **argv) {
 
     Salida s = { .sonar = s_sonar, .callar = s_callar, .suena = s_suena, .creditos_abrir = s_creditos, .video_abrir = s_video, .pantalla_activa = s_activa, .pantalla_titulo = s_titulo, .pantalla_extra = s_extra };
     pantalla_conectar(&p->pant, &s); s.u = p; s.texto = s_texto; s.texto_listo = s_listo; s.texto_completar = s_completar;       /* pant es lo primero de Programa: el mismo puntero sirve para los dos */
-    mods_cargar(p, mods, mods_reg);
+    mods_cargar(p, mods, mods_reg); if (vivo) mods_uno(vivo);
     if (!mezcla_abrir(&p->z, p->hd, cd) || !motor_abrir(&p->m, guion, &s)) return fallo("No se encontraron los datos del juego.", p->juego);
     p->m.cfg.rueda_avanza = p->m.cfg.voz_sigue = true;           /* 0x46d000 */
     if (!pantalla_abrir(&p->pant, p->hd, &p->m.azar) || !motor_empezar(&p->m, escena)) return fallo("No se pudo empezar.", "");
@@ -126,6 +129,7 @@ int main(int argc, char **argv) {
     if (puerto && texthooker_abrir(puerto, capturas, &p->z, p->datos) && prueba) prueba_texthooker_empezar(p);
     int res = 0, c = R_CUADRO;
     if (con_texto) medir_texto_empezar();
+    if (vivo && !vivo_abrir(p, escena)) return fallo("No se pudo empezar.", "");
     if (fw && !con_texto) res = probar_filtros(p);
     else if (pro_f4) res = probar_fase4(p);
     else if (entrada) res = guion_entrada(p, entrada);
@@ -135,14 +139,15 @@ int main(int argc, char **argv) {
         while (c == R_CUADRO) {
             uint64_t t = SDL_GetTicks(); uint32_t dt = t - antes > 100 ? 100 : (uint32_t)(t - antes); antes = t;                  /* 0x519098, con tope */
             if (!eventos(p)) break;
-            c = vuelta(p, dt); mineria_paso(p); mostrar(p); SDL_RenderPresent(p->ren);
+            c = vivo ? vivo_vuelta(p, dt) : vuelta(p, dt); mineria_paso(p); mostrar(p); SDL_RenderPresent(p->ren);
             if (!AGRANDABLE && !agrandable) agrandable = SDL_SetWindowResizable(p->ven, true);       /* ya aparecio */
             uint32_t falta = falta_cuadro(p, SDL_GetTicks() - t); if (falta) SDL_Delay(falta);
             /* sin audio nadie saca muestras y las voces no terminarian nunca */
             if (!p->audio) { static float b[4410 * 2]; mezcla_sacar(&p->z, b, dt * 441 / 10); }
         }
         if (c == R_ERROR) res = fallo("El guion se detuvo por un error. La partida de antes de salir quedo guardada.", "");
-        if (!p->en_titulo) guardar(p, "al_salir.xrt");
+        if (vivo) {}                                             /* editando no se guarda nada */
+        else if (!p->en_titulo) guardar(p, "al_salir.xrt");
         else guardar_sistema(p);
     }
     if (prueba && texthooker_activo()) prueba_texthooker_terminar(p);

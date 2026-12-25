@@ -23,6 +23,7 @@ static void raiz(const char *dir) {
     }
     SDL_free(v);
 }
+void mods_uno(const char *dir) { if (es(dir, SDL_PATHTYPE_DIRECTORY)) un_mod(dir); }
 void mods_cargar(const Programa *p, const char *suelta, bool registro) {
     char ini[600], a[500] = "", r[700]; ruta_de(p, ini, "xuse-rt.ini");
     if (!p->prueba) {

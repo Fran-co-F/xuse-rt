@@ -4,6 +4,7 @@
                                              Con --crudo, una instruccion por renglon, con su numero y todos sus campos. armar entiende las dos formas
     guion.py armar    CARPETA JUEGO MOD      escribe en MOD (mods/20-mio) solo los .cd que cambiaron; con --original, falla si algo no sirve para el motor original
     guion.py donde    CARPETA JUEGO LUGAR    N, N.etiqueta o N."Titulo": lo que hay que darle a xuse-rt --escena
+    guion.py vivo     CARPETA JUEGO MOD      el juego abierto al lado del editor: muestra cada cambio al toque (vivo.py)
     guion.py probar   JUEGO                  desarmar + armar = los mismos bytes en todas las escenas; solo imprime numeros
 JUEGO es la carpeta que tiene HD, o una con archivos .cd.
 
@@ -1012,6 +1013,16 @@ class Armador:
             q = e.reg[nom]; b = q[3] if len(q) > 3 and q[3] is not None else nombre_bytes(nom, s.original)
             regs.append([b, struct.pack('<IIIi', p * 12, orden[nom], q[0], q[2])])
         return tabla, bytes(cod), bytes(pool), regs
+    def registros(s, e, estaban, r):
+        """los de esta escena para 0.cd: cada uno donde estaba y los nuevos al final"""
+        por = {u32(q[1], 8): q for q in r[2:]}; lista = []
+        for x, q in estaban:
+            i = u32(q, 8)
+            if i == 0: lista.append(next(z for z in r[:2] if z[0] == x) if x in (b'\0', b'_begin\0') else [x, q])
+            elif i in por: lista.append(por.pop(i))
+        lista = (lista or r[:2]) + list(por.values()); nombres = [x for x, _ in lista]
+        if len(set(nombres)) != len(nombres): s.errores.append(f'{e.archivo}:1: dos etiquetas quedan con el mismo nombre')
+        return lista
 
 
 def crudos(x):                                                      # los bytes de cada texto de una instruccion del juego
@@ -1147,6 +1158,21 @@ def leer_carpeta(txt, j):
     return r
 
 
+def archivo_cd(n, b, partes, regs):
+    """el .cd entero de una escena, a partir de lo que devolvio enlazar"""
+    tabla, cod, pool = partes
+    def lugar(s, i): return next((u32(r, 0) for _, r in regs[s] if u32(r, 8) == i), 0)
+    viejo = {struct.unpack_from('<II', b.cd.d, 0x130 + 12 * i): u32(b.cd.d, 0x138 + 12 * i) for i in range((b.cd.c0 - 0x130) // 12)} if b else {}
+    cuerpo = b''.join(struct.pack('<III', s, i, lugar(s, i)) for s, i in tabla) + cod + pool; quieto = b and cod == bytes(b.cd.cab[b.cd.c0:]) and pool == bytes(b.cd.pool)
+    if quieto: cuerpo = b''.join(struct.pack('<III', s, i, viejo.get((s, i), 0)) for s, i in tabla) + cod + pool      # el motor no lee esa posicion (0x470830): no vale la pena rehacer la escena por eso
+    medidas = struct.pack('<III', len(tabla), len(cod), len(pool))
+    if b: cab = bytes(b.cd.d[:0x124]); firmado = b.cd.firmado
+    else:
+        nom = (f'mod{n:04d}'.encode()).ljust(0x104, b'\0'); firmado = True
+        cab = hashlib.md5(CLAVE + struct.pack('<I', n)).digest() + hashlib.md5(cuerpo).digest() + bytes(c ^ 0x16 for c in nom)      # 0x4ba190; la segunda huella solo distingue archivos
+    d = cab + medidas + cuerpo; return d + (hashlib.md5(d).digest() if firmado else b.cd.cola)
+
+
 def armar(txt, juego, mod, original=False, escribir=True):
     """(archivos escritos, avisos, {numero: (antes, ahora)}, {escena: Escena})"""
     j = Juego(juego); nuevas = leer_carpeta(txt, j); a = Armador(j, original); base = {n: j.escena(n) if n in j.archivos else None for n in nuevas}
@@ -1160,26 +1186,9 @@ def armar(txt, juego, mod, original=False, escribir=True):
     regs = [list(v) for v in j.etq]; regs += [[] for _ in range(max([*nuevas, *j.nums]) + 1 - len(regs))]; partes = {}
     for n, e in nuevas.items():
         tabla, cod, pool, r = a.enlazar(e, base[n], ids); partes[n] = tabla, cod, pool
-        por = {u32(q[1], 8): q for q in r[2:]}; lista = []          # en 0.cd, cada uno donde estaba y los nuevos al final
-        for x, q in regs[n]:
-            i = u32(q, 8)
-            if i == 0: lista.append(next(z for z in r[:2] if z[0] == x) if x in (b'\0', b'_begin\0') else [x, q])
-            elif i in por: lista.append(por.pop(i))
-        regs[n] = (lista or r[:2]) + list(por.values()); bytes_ = [x for x, _ in regs[n]]
-        if len(set(bytes_)) != len(bytes_): a.errores.append(f'{e.archivo}:1: dos etiquetas quedan con el mismo nombre')
+        regs[n] = a.registros(e, regs[n], r)
     if a.errores: raise Mal('\n'.join(a.errores[:200]))
-    def lugar(s, i): return next((u32(r, 0) for _, r in regs[s] if u32(r, 8) == i), 0)
-    sal = {}
-    for n, (tabla, cod, pool) in partes.items():
-        b = base[n]; viejo = {struct.unpack_from('<II', b.cd.d, 0x130 + 12 * i): u32(b.cd.d, 0x138 + 12 * i) for i in range((b.cd.c0 - 0x130) // 12)} if b else {}
-        cuerpo = b''.join(struct.pack('<III', s, i, lugar(s, i)) for s, i in tabla) + cod + pool; quieto = b and cod == bytes(b.cd.cab[b.cd.c0:]) and pool == bytes(b.cd.pool)
-        if quieto: cuerpo = b''.join(struct.pack('<III', s, i, viejo.get((s, i), 0)) for s, i in tabla) + cod + pool      # el motor no lee esa posicion (0x470830): no vale la pena rehacer la escena por eso
-        medidas = struct.pack('<III', len(tabla), len(cod), len(pool))
-        if b: cab = bytes(b.cd.d[:0x124]); firmado = b.cd.firmado
-        else:
-            nom = (f'mod{n:04d}'.encode()).ljust(0x104, b'\0'); firmado = True
-            cab = hashlib.md5(CLAVE + struct.pack('<I', n)).digest() + hashlib.md5(cuerpo).digest() + bytes(c ^ 0x16 for c in nom)      # 0x4ba190; la segunda huella solo distingue archivos
-        d = cab + medidas + cuerpo; sal[n] = d + (hashlib.md5(d).digest() if firmado else b.cd.cola)
+    sal = {n: archivo_cd(n, base[n], q, regs) for n, q in partes.items()}
     sal[-1] = T.etiquetas_armar(regs); revisar(a, j, nuevas, base, regs, sal)
     cambios = {n: (j.archivos.get(n), d) for n, d in sal.items()}; k = 0
     if escribir:
@@ -1252,6 +1261,10 @@ def probar(juego):
 
 
 def main(a):
+    if a[:1] == ['vivo']:
+        import vivo
+        try: return vivo.main(a[1:])
+        except (Mal, OSError) as e: print(e, file=sys.stderr); return 1
     original, crudo = '--original' in a, '--crudo' in a; a = [x for x in a if x not in ('--original', '--crudo')]
     try:
         if len(a) in (3, 4) and a[0] == 'desarmar': n, c, raras = desarmar(a[1], a[2], a[3] if len(a) > 3 else None, crudo); print(f"{n} escenas en {a[2]}" + (f", {c['crudo']} instrucciones crudas" if c['crudo'] else '')); return 0

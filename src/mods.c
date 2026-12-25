@@ -24,6 +24,8 @@ static bool normal(char o[LARGO], const char *s) {
 }
 bool mods_agregar(const char *rel, const char *ruta) {
     char n[LARGO]; if (!normal(n, rel)) return false;
+    size_t k = n_ent; while (k > 0 && strcmp(ent[k - 1].nombre, n)) k--;
+    if (k && !strcmp(ent[k - 1].ruta, ruta)) { atomic_store(&ent[k - 1].malo, false); return true; }        /* el mismo otra vez, que cambio (programa/vivo.c) */
     if (n_ent == cap_ent) { size_t c = cap_ent ? cap_ent * 2 : 64; Entrada *e = realloc(ent, c * sizeof *e); if (!e) return false; ent = e; cap_ent = c; }
     size_t a = strlen(n) + 1, b = strlen(ruta) + 1; char *m = malloc(a + b); if (!m) return false;
     memcpy(m, n, a); memcpy(m + a, ruta, b); ent[n_ent].nombre = m; ent[n_ent].ruta = m + a; atomic_init(&ent[n_ent].malo, false); n_ent++; return true;

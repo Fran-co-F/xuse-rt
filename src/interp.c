@@ -46,6 +46,7 @@ void poner_op(Motor *m, Tarea *t) {
     if (i && i->op < 0x9e) m->usos[i->op]++;
     m->pasos++;
     if (m->cobertura && i) bit_poner(m->cobertura, leido_num(m->esc.id, m->pc));
+    if (m->op_cb) m->op_cb(m);
 }
 void siguiente_op(Motor *m, Tarea *t) { if (++m->pc >= m->esc.n_instr) m->pc = 0; poner_op(m, t); }       /* 0x4729c0: despues de la ultima, la primera (medido en la 168) */
 
