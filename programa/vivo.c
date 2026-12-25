@@ -9,14 +9,16 @@
  *   archivo NOMBRE<tab>RUTA     hay un archivo del mod, nuevo o cambiado    mapa A:B:N ...    en la proxima recarga, las N instrucciones desde A pasaron a B
  *   recargar ESC I ANTES MODO   0.cd y esa escena cambiaron: mostrar la I (ANTES: cual era, o -1). MODO: 1 el texto entero y sin voz, 2 no moverse, 4 con voz igual
  *   ir ESC I MODO               avanzar         elegir K (desde 1)          var NUMERO VALOR             cartel TEXTO    numeros    estado    foto RUTA    salir
+ *   miniatura CLASE N W H RUTA    pelicula TIPO W H CUADROS RUTA    oir CANAL N (0 0: nada, y sigue lo de antes)        la galeria (muestras.c)
  * Avisos, en la salida estandar:
  *   @listo    @en ESC I ESPERA    @var NUMERO VALOR    @eleccion N    @fin ESC I    @error ESC I    @llego ESC I COMO MS (como: 0 jugando, 1 forzando
  *   los if, 2 de un salto, 3 no se pudo, 4 desde otra etiqueta por la que se entra)    @visto (ese lugar ya se dibujo)    @estado ...    @foto 1
- *   @suena CANAL N SE_REPITE (lo que pide el guion)    @numeros CLASE A-B ... y @propios CLASE N ...: que imagenes y sonidos existen, y cuales trajo un mod */
+ *   @suena CANAL N SE_REPITE (lo que pide el guion)    @numeros CLASE A-B ... y @propios CLASE N ...: que imagenes y sonidos existen, y cuales trajo un mod    @muestra 0|1 */
 #include "vivo.h"
 #include "../src/mods.h"
 #include "../src/ops.h"
 #include "../src/xarc.h"
+#include "muestras.h"
 #include <unistd.h>
 
 enum { ELECCION, ENLACE, VARIABLE };
@@ -447,8 +449,17 @@ static void estado(void) {                                       /* para las pru
     decir("estado %d %u vars %08x capas %08x texto %08x bucles %08x modulos %08x imagen %08x prof %u pila %d", p->m.esc.id, p->m.pc, h[0], h[1], h[2], h[3], h[4], im, e.prof, e.est.n_pila);
 }
 
+/* escuchar algo suelto: lo que se repite se calla y despues vuelve */
+static void oir(int canal, uint32_t n) {
+    static Bucle antes[MEZCLA_VOCES]; static size_t n_antes; static int de = -1; Mezcla *z = &V.p->z;
+    if (de < 0 && !n) return;
+    if (de < 0) n_antes = mezcla_bucles(z, antes, MEZCLA_VOCES);
+    for (int c = 0; c < N_CANALES; c++) mezcla_callar(z, c, 0, 0);
+    de = n ? canal : -1;
+    if (n) mezcla_sonar(z, canal, n, 0, false); else for (size_t i = 0; i < n_antes; i++) mezcla_sonar(z, (int)antes[i].canal, antes[i].n, 0, true);
+}
 static bool orden(char *s) {                                     /* false: salir */
-    Motor *m = &V.p->m; int esc, antes, modo, k; unsigned pc, id; int v;
+    Motor *m = &V.p->m; int esc, antes, modo, k = 0, an, al; unsigned pc, id; int v; char clase[4];
     if (!strncmp(s, "archivo ", 8)) { char *t = strchr(s, '\t'); if (t) { *t = 0; mods_agregar(s + 8, t + 1); if (!strstr(s + 8, ".cd")) imagenes_olvidar(); } }
     else if (!strncmp(s, "mapa", 4)) {
         V.n_mapa = 0; size_t cap = 0; free(V.mapa); V.mapa = NULL;
@@ -466,6 +477,9 @@ static bool orden(char *s) {                                     /* false: salir
     else if (!strcmp(s, "numeros")) numeros();
     else if (!strcmp(s, "estado")) estado();
     else if (!strncmp(s, "foto ", 5)) decir("foto %d", SDL_SaveFile(s + 5, V.p->pant.cuadro.px, (size_t)PANT_W * PANT_H * 4));
+    else if (sscanf(s, "miniatura %3s %u %d %d %n", clase, &id, &an, &al, &k) == 4) decir("muestra %d", muestra_imagen(V.p, clase, id, an, al, s + k));
+    else if (sscanf(s, "pelicula %d %d %d %d %n", &v, &an, &al, &esc, &k) == 4) decir("muestra %d", muestra_trans(V.p, v, an, al, esc, s + k));
+    else if (sscanf(s, "oir %d %u", &k, &id) == 2 && k >= 0 && k < N_CANALES) oir(k, id);
     else if (!strcmp(s, "salir")) return false;
     return true;
 }

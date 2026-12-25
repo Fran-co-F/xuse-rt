@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """El editor en vivo entero (guion.py vivo) con el juego y sin ventana: escenas inventadas que se editan con el juego abierto. Despues de cada cambio, el juego
 tiene que estar en el renglon debido y con el mismo estado (variables, capas, texto, musica e imagen) que otro juego que jugo la version nueva desde el principio.
-    JUEGO=... python3 tools/probar_vivo.py [./xuse-rt] [principal] [vistas] [larga] [fuente]    solo imprime numeros"""
+    JUEGO=... python3 tools/probar_vivo.py [./xuse-rt] [principal] [vistas] [larga] [fuente] [galeria]    solo imprime numeros"""
 import shutil, http.client, json, os, struct, sys, tempfile, threading, time, zlib
 for k in ('DISPLAY', 'WAYLAND_DISPLAY'): os.environ.pop(k, None)
 os.environ.update(SDL_VIDEO_DRIVER='dummy', SDL_AUDIO_DRIVER='dummy', SDL_RENDER_DRIVER='software', SDL_JOYSTICK_DISABLE_UDEV='1', SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT='0x0000/0x0000')
@@ -277,6 +277,15 @@ def larga(d):
         k = getattr(z, 'llegadas', 0); t0 = time.perf_counter(); err = z.cambio(n, '\n'.join(r)); t1 = time.perf_counter(); ver(not err, 'larga: un texto'); esperar(lambda: z.llegadas > k and z.t0 is None, 10); v.append((time.perf_counter() - t0) * 1000); medio.append((t1 - t0) * 1000); comos.append(z.como); quieto(z); ver(z.donde[0] == n and z.linea(*z.donde) == l, f'larga: esta en {z.donde}, renglon {z.linea(*z.donde)} y va {l}')
     print(f"  la mas larga: {len(e.ins)} instrucciones; editar al 10, 50 y 97 %: {', '.join(f'{x:.0f}' for x in v)} ms (de eso, armar: {', '.join(f'{x:.0f}' for x in medio)}); formas de llegar {comos}"); z.v.cerrar()
 
+def galeria(d):                                                     # las muestras no tocan lo que el juego muestra, y al dejar de escuchar vuelve la musica
+    z = Sesion(d + '/galeria', JUEGO, d + '/mod_galeria', EXE, d + '/datos_galeria'); z.abrir_juego(z.del_juego); quieto(z); ver(esperar(lambda: 'bm' in z.numeros and 'pal' in z.numeros), 'los numeros'); a = estado(z); w, h, c = V.PELI
+    z.v.decir('oir 0 3'); b = estado(z); ver(b['bucles'] != a['bucles'], 'escuchar una pista calla la de la escena'); z.v.decir('oir 1 1', 'oir 0 0'); ver(estado(z) == a, 'y despues vuelve')
+    malas = [t for i, t in enumerate(V.G.NOMBRE_TRANS) if (lambda q: not q or len({q[k * w * h * 4:(k + 1) * w * h * 4] for k in range(c)}) < 5)(z.muestra(f'pelicula {i} {w} {h} {c}', w * h * c * 4))]; ver(not malas, f'transiciones que no se mueven: {malas}')
+    for clase in ('bg', 'bu'):
+        v = [x for p, q in z.numeros[clase] for x in range(p, q + 1) if x]; v = v[::max(1, len(v) // 60)]; ver(all(z.muestra(f'miniatura {clase} {x} 160 120', 160 * 120 * 4) for x in v), f'{clase}: {len(v)} miniaturas')
+    for o in ('miniatura bg 99999999 160 120', 'miniatura xx 1 160 120', 'miniatura bg 1 9000 120', 'pelicula 49 160 120 20', 'pelicula -1 160 120 20', 'pelicula 1 160 120 1'): ver(z.muestra(o, 1) is None, f'{o}: no')
+    ver(estado(z) == a, 'nada de eso cambia el juego'); z.v.cerrar()
+
 def fuente(d):                                                      # sin --datos ni XUSE_FUENTE, como se abre a mano: la fuente es la que ya usa el juego
     global Z
     casa = d + '/casa'; os.makedirs(casa + '/xuse-rt'); f = os.environ.pop('XUSE_FUENTE'); antes = os.environ.get('XDG_DATA_HOME'); os.environ['XDG_DATA_HOME'] = casa; im = []
@@ -298,6 +307,6 @@ with tempfile.TemporaryDirectory(prefix='vivo') as d:
         global Z
         viejo(s, *a); Z = s
     Sesion.__init__ = nuevo
-    for f in (principal, vistas, larga, fuente):
+    for f in (principal, vistas, larga, fuente, galeria):
         if not SOLO or f.__name__ in SOLO: f(d); limpio(Z)
 print(f'{bien} bien, {mal} mal'); sys.exit(mal > 0)

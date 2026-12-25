@@ -202,6 +202,8 @@ def ensayo(e, i):
 
 
 # ---- lo que se puede probar en un renglon desde la pagina: {at: [desde, hasta), label, value, y uno de: numbers (clase), options, range [de, a, paso], color}
+PELI = [160, 120, 20]                                               # ancho, alto y cuadros de la muestra de una transicion
+BORROSA = 12                                                         # ancho de las imagenes del juego en la galeria mientras van borrosas
 MS = [0, 5000, 50]; RANGOS = {('bg', 'overlay'): [0, 3, 1], ('bg', 'transition'): MS, ('music', 'fade'): MS, ('music stop', 'fade'): MS, ('music change', 'fade'): MS, ('sound', 'fade'): MS, ('sound stop', 'fade'): MS, ('wait', 'ms'): MS,
     ('shake', 'speed'): [0, 1000, 10], ('shake', 'x'): [0, 100, 1], ('shake', 'y'): [0, 100, 1], ('punch', 'ms'): [50, 3000, 50], ('punch', 'type'): [0, 8, 1], ('fadeout', 'ms'): MS, ('fadeout white', 'ms'): MS, ('transition', 'ms'): MS,
     ('transition mask', 'ms'): MS, ('transition mask', 'edge'): [-100, 100, 1], ('blur', 'x'): [1, 6, 1], ('blur', 'y'): [1, 6, 1], ('hue', 'hue'): [0, 255, 1], ('hue', 'saturation'): [-256, 256, 4], ('brightness', 'amount'): [-255, 255, 5],
@@ -347,7 +349,23 @@ class Sesion:
         s.abierta = abierta if abierta in s.t.texto else max(s.t.texto); s.donde = None; s.espera = False; s.eleccion = 0; s.var = {}; s.t0 = None; s.fallo_en = None; s.recordar(open=s.abierta)
         s.firmas = s.mirar(); s.nuevas_firmas = {}; s.numeros, s.propios, s.sueltos, s.sueltos_antes = {}, {}, s.mirar_mod(), {}; d = datos or s.priv; os.makedirs(d, exist_ok=True)
         if not datos: heredar(d)
-        ent = dict(os.environ); s.v = Ventana([programa, '--vivo', os.path.abspath(mod), '--datos', d, '--texthooker', '0', juego], ent, s.aviso, os.path.join(s.priv, 'log.txt'))
+        s.traba_muestras = threading.Lock(); s.muestras = queue.Queue(); ent = dict(os.environ); s.v = Ventana([programa, '--vivo', os.path.abspath(mod), '--datos', d, '--texthooker', '0', juego], ent, s.aviso, os.path.join(s.priv, 'log.txt'))
+    # -- la galeria: el juego deja los pixeles en un archivo. De a una, y sin la traba, que la necesitan los avisos
+    def muestra(s, orden, tam):
+        with s.traba_muestras:
+            f = os.path.join(s.priv, 'sample.raw')
+            while not s.muestras.empty(): s.muestras.get()
+            with s.traba:
+                if not s.v.viva(): return None
+                s.v.decir(f'{orden} {f}')
+            try:
+                if not s.muestras.get(timeout=10): return None
+                with open(f, 'rb') as a: d = a.read()
+                return d if len(d) == tam else None
+            except (queue.Empty, OSError): return None
+            finally:
+                try: os.remove(f)
+                except OSError: pass
     def recordar(s, **k):
         s.memo.update(k)
         try: poner(s.f_memo, json.dumps(s.memo).encode())
@@ -379,8 +397,9 @@ class Sesion:
             elif x[0] == 'listo': s.v.decir('numeros')
             elif x[0] == 'numeros' and x[1] == 'fin': s.contar(numbers=True)
             elif x[0] in ('numeros', 'propios'): getattr(s, x[0])[x[1]] = [[int(k) for k in t.split('-')] for t in x[2:]]
+            elif x[0] == 'muestra': s.muestras.put(x[1] == '1')
             elif x[0] == 'visto' and s.t0: s.ms = round((time.perf_counter() - s.t0) * 1000); s.t0 = None; s.contar(took=s.ms)
-            elif x[0] == 'cerrado': s.donde = None; s.contar(closed=True)
+            elif x[0] == 'cerrado': s.muestras.put(False); s.donde = None; s.contar(closed=True)
             s.ultimo = x
     # -- cambios
     def cambio(s, n, t, cursor=None, seguir='edit', origen=None):
@@ -514,7 +533,15 @@ class Pedido(http.server.BaseHTTPRequestHandler):
                 z.abierta = n; z.recordar(open=n)
                 s.responder(200, dict(text=z.t.texto[n], hash=huella(z.t.texto[n]), errors=[dict(line=l, text=m) for l, m in z.t.err.get(n, ())], warnings=[dict(line=l, text=m) for l, m in z.t.av.get(n, ())], vars=z.variables(n), at=z.lugar()))
         elif que == 'numbers':
-            with z.traba: s.responder(200, dict(all=z.numeros, own=z.propios, warned=bool(z.memo.get('warned_pictures'))))
+            with z.traba: s.responder(200, dict(all=z.numeros, own=z.propios, transitions=G.NOMBRE_TRANS, film=PELI, blur=z.memo.get('blur', True), warned=bool(z.memo.get('warned_pictures'))))
+        elif que == 'picture':                                      # BGRX, de w x h
+            c, n, w, h = a.get('kind'), *(int(a[k]) if a.get(k, '').isdigit() else -1 for k in ('n', 'w', 'h'))
+            if c not in ('bg', 'bu') or n < 0 or not 0 < w <= 800 or not 0 < h <= 600: s.responder(400, dict(error='bad request')); return
+            with z.traba: mio = any(x <= n <= y for x, y in z.propios.get(c, ())); puede = mio or z.memo.get('warned_pictures') or w <= BORROSA      # tan chica no muestra nada: para verla borrosa no hace falta permiso
+            d = z.muestra(f'miniatura {c} {n} {w} {h}', w * h * 4) if puede else None; s.responder(200, d, 'application/octet-stream') if d else s.responder(404 if puede else 409, dict(error='no picture' if puede else 'warning'))
+        elif que == 'film':                                         # los cuadros de una transicion, uno debajo del otro
+            n = a.get('type'); d = z.muestra(f"pelicula {G.NOMBRE_TRANS.index(n)} {PELI[0]} {PELI[1]} {PELI[2]}", PELI[0] * PELI[1] * PELI[2] * 4) if n in G.NOMBRE_TRANS else None
+            s.responder(200, d, 'application/octet-stream') if d else s.responder(404, dict(error='no film'))
         elif que == 'events': s.eventos(z)
         else: s.responder(404, dict(error='not found'))
     def eventos(s, z):
@@ -559,8 +586,11 @@ class Pedido(http.server.BaseHTTPRequestHandler):
             if que == 'new_var': z.nueva_variable(str(a['name'])); return
             if que == 'new_scene': return dict(n=z.nueva())
             if que == 'follow': z.recordar(follow='stay' if a['value'] == 'stay' else 'edit'); return
+            if que == 'blur': z.recordar(blur=bool(a['value'])); return
             if que == 'warned': z.recordar(warned=True); return
             if que == 'warned_pictures': z.recordar(warned_pictures=True); return
+            if que == 'listen':                                     # n 0: callarlo, y sigue la musica que habia
+                n = int(a['n']); assert 0 <= n < 1 << 31; z.v.decir(f"oir {dict(bm=0, k=1, bv=2)[a['kind']] if n else 0} {n}"); return
             if que == 'fields': return dict(fields=campos(str(a['text']), bool(a.get('list'))))
             return 404, dict(error='not found')
 

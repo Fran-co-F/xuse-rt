@@ -35,6 +35,7 @@ leads to: empty it and write your own there.
 |---|---|
 | typing | saves the file, builds that scene and shows the edited line. *After an edit, show: where the game was* keeps the game where it is |
 | Play from this line: Ctrl+Enter, or a click on a line number | takes the game to that line and plays it, also if it was already there: the transition moves again and the sound is heard again |
+| Preview and add… | a gallery to look at and listen to everything there is, and put it in the scene: see [below](#pictures-sounds-and-effects) |
 | Try on line N | appears when the cursor is on a line with a picture, a sound, an effect or a duration: see [below](#pictures-sounds-and-effects) |
 | Next, Alt+N | what a click in the game does. In a choice there is also a button for each option |
 | Restart scene, Alt+R | from the beginning, with the variables as they were on entering |
@@ -60,6 +61,12 @@ Every line is run by the game itself, so all of them can be seen and heard, not 
 | `music`, `sound` | the sound. The music from before that line is also there |
 | a text with `voice=` | the voice, when its number changes or when you play the line. Changing the words does not repeat it |
 
+**Preview and add…** opens a gallery: backgrounds and characters as thumbnails, every type of transition moving, and music, sounds and voices to listen to (the game
+plays them, and the scene's music comes back afterwards). Choose one to see it larger.
+The game's own pictures are **blurred**, so that they do not spoil the story: *Show this one* uncovers the one you chose, and *Blur the game's pictures* turns it off for all, and is remembered.
+The ones you added are never blurred. *Add after line N* writes the lines it needs below the cursor, and *Use it on line N*
+changes the line you are on. On a `bg` line, a transition is put around that background. A double click does the same as the button.
+
 With the cursor on one of these lines, **Try on line N** has a control for each value, and the game shows each change at once:
 
 - a picture, track, sound or voice: the arrows go to the previous or next number that exists, or type one. It counts the files of the mods too.
@@ -68,8 +75,8 @@ With the cursor on one of these lines, **Try on line N** has a control for each 
 
 What you try stays written in the script. **Esc**, while still in that panel, puts back what the line said when you started, and Ctrl+Z undoes it in one step.
 
-The game has no names for its pictures and sounds that could be shown without spoiling it, so there are only numbers, and no thumbnails. The first time you
-are about to go through the game's own, a notice asks: they show things from later in the story. With *Only mine*, the arrows stay on the files of your mods.
+The pictures and sounds have only numbers, not names. The first time you are about to go through the game's own, a notice asks, because they show things from later in
+the story. With *Only mine*, the arrows and the gallery stay on the files of your mods.
 
 **Your own pictures and sounds** can be added with the game open: put `bg/9000.png` or `bm/900.ogg` in the mod's folder ([formats](mods.md#what-can-be-replaced)) and it can be used within
 a second. Saving a picture again changes it in the window too. A sound that changed is heard the next time it starts.

@@ -48,6 +48,15 @@ aside table { width: 100%; border-collapse: collapse; } aside td { padding: .15r
 aside form { display: flex; gap: .3rem; margin-top: .5rem; } aside form input { flex: 1; min-width: 0; } aside p { color: var(--dim); font-size: .85rem; margin: .4rem 0; }
 #rows > div { display: grid; grid-template-columns: 1fr auto 5rem auto; gap: .3rem; align-items: center; margin: .3rem 0; } #rows label { overflow: hidden; text-overflow: ellipsis; } #rows input, #rows select { min-width: 0; width: 100%; font-variant-numeric: tabular-nums; }
 #rows > .r { grid-template-columns: 1fr 5rem; } #rows > .r [type=range] { grid-column: 1 / -1; padding: 0; } #rows > .o { grid-template-columns: 1fr auto auto; } #rows > .o select { grid-column: 1 / -1; grid-row: 2; } #rows button { padding: .25rem .5rem; } #rows [type=color] { padding: 2px; height: 2rem; } #tryno:empty { display: none; } #tryno { color: var(--bad); }
+aside .wide { width: 100%; }
+#g { width: min(1100px, 94vw); height: min(780px, 92vh); max-width: none; padding: 0; } #g[open] { display: grid; grid-template: auto 1fr auto / 1fr 21rem; }
+#g > .top { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: flex-start; gap: .3rem; align-items: center; margin: 0; padding: .6rem .75rem; border-bottom: 1px solid var(--line); background: var(--side); } #g .sp { flex: 1; }
+#g [aria-pressed=true] { background: var(--acc); border-color: var(--acc); color: var(--bg); } #gn { width: 6.5rem; }
+#gl { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: .5rem; align-content: start; overflow: auto; margin: 0; padding: .75rem; justify-content: stretch; }
+#gl button { display: grid; gap: .2rem; padding: .25rem; content-visibility: auto; contain-intrinsic-size: auto 122px; font-variant-numeric: tabular-nums; font-size: .85rem; } #gl.solo button { contain-intrinsic-size: auto 32px; padding: .35rem; }
+#gl canvas { width: 100%; aspect-ratio: 4 / 3; background: var(--side); border-radius: 3px; display: block; } #gl canvas, #gb { filter: none; } #g .bor { filter: blur(5px); clip-path: inset(0); } #gb.bor { filter: blur(14px); } #gl [aria-current=true] { border-color: var(--acc); outline: 2px solid var(--acc); }
+#gv { display: flex; flex-direction: column; justify-content: flex-start; gap: .6rem; margin: 0; padding: .75rem; border-left: 1px solid var(--line); background: var(--side); overflow: auto; } #gv canvas { width: 100%; aspect-ratio: 4 / 3; border-radius: 4px; background: var(--bg); } #gv p { margin: 0; color: var(--dim); font-size: .85rem; }
+@media (max-width: 760px) { #g[open] { grid-template: auto 1fr auto / 1fr; } #gv { border-left: 0; border-top: 1px solid var(--line); max-height: 45vh; } #gv canvas { max-width: 16rem; } }
 #errs { list-style: none; margin: 0; padding: 0; } #errs button { text-align: left; width: 100%; border: 0; background: none; padding: .2rem 0; color: var(--bad); } #errs .w button { color: var(--warn); }
 footer { grid-column: 1 / -1; display: flex; gap: 1.5rem; padding: .3rem .75rem; border-top: 1px solid var(--line); background: var(--side); color: var(--dim); font-variant-numeric: tabular-nums; }
 #picks { display: contents; }
@@ -73,6 +82,7 @@ dialog { max-width: 26rem; border: 1px solid var(--line); border-radius: 8px; ba
 <aside>
   <div id="probs" hidden><h2>Problems</h2><ul id="errs"></ul></div>
   <div id="try" hidden><h2 id="tryt">Try on this line</h2><div id="rows"></div><p id="tryno" role="status"></p><p>The game shows each change, and it stays written. <kbd>Esc</kbd> puts back what was there.</p></div>
+  <p><button id="gal" class="wide" title="See the pictures and transitions, hear the music, and add one to the scene">Preview and add…</button></p>
   <h2>Variables of this scene</h2>
   <table id="vars"></table>
   <form id="addvar"><input id="vname" placeholder="name" aria-label="Variable name" required><button>Add</button></form>
@@ -81,6 +91,11 @@ dialog { max-width: 26rem; border: 1px solid var(--line); border-radius: 8px; ba
 <footer><span id="where">Game: starting</span><span id="saved"></span><span id="took"></span><span id="snd"></span></footer>
 <dialog id="ask"><form method="dialog"><strong>This scene is part of the story</strong><p>Opening it shows its text, and that spoils the game if you have not played it. This is asked only once.</p><div><button value="no">Go back</button><button value="yes">Open it</button></div></form></dialog>
 <dialog id="ask2"><form method="dialog"><strong>These are the game's own pictures and sounds</strong><p>Going through them shows things from later in the story. Files that you added to the mod are not asked about. This is asked only once.</p><div><button value="no">Only mine</button><button value="yes">Go through all</button></div></form></dialog>
+<dialog id="g" aria-labelledby="gt">
+  <div class="top"><strong id="gt">Preview</strong><span id="gc"></span><span class="sp"></span><label id="gbl"><input id="gt2" type="checkbox"> Blur the game's pictures</label><label>Number <input id="gn" type="number" min="0"></label><button id="gx">Close</button></div>
+  <div id="gl"></div>
+  <div id="gv"><canvas id="gb" width="640" height="480"></canvas><strong id="gq"></strong><p id="gi" role="status"></p><button id="gm">Show this one</button><button id="gs">Play again</button><button id="gu" class="main"></button><button id="ga" class="main"></button></div>
+</dialog>
 <script>
 'use strict';
 const $ = id => document.getElementById(id), ta = $('ta'), YO = Math.random().toString(36).slice(2), ROW = 21;
@@ -213,7 +228,7 @@ $('addvar').onsubmit = async e => {
 /* ---- probar en el renglon del cursor: numeros, tipos y duraciones */
 let campos = [], deCampos = '', reloj = 0, numeros = { all: {}, own: {}, warned: false }, listas = {};
 const DEL_JUEGO = ['bg', 'bu', 'bm', 'k', 'bv'], QUE = { bg: 'background', bu: 'sprite', bm: 'track', k: 'sound', bv: 'voice', mask: 'mask', pal: 'palette' };
-async function traerNumeros() { numeros = await pedir('numbers'); listas = {}; }
+async function traerNumeros() { numeros = await pedir('numbers'); listas = {}; chicas.clear(); if ($('g').open) verGaleria(); }
 function lista(c, solo) { const k = c + (solo ? '!' : ''); return listas[k] ??= ((solo ? numeros.own : numeros.all)[c] || []).flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i)); }
 function mirarCampos() { clearTimeout(reloj); reloj = setTimeout(verCampos, 100); }
 document.addEventListener('selectionchange', () => { if (document.activeElement === ta && !callado) mirarCampos(); });
@@ -273,6 +288,103 @@ $('try').addEventListener('keydown', e => {
 });
 $('try').addEventListener('focusout', e => { if (e.relatedTarget && !$('try').contains(e.relatedTarget) && !callado && e.relatedTarget !== ta) terminar(); }); ta.addEventListener('pointerdown', () => terminar()); ta.addEventListener('keydown', () => terminar());
 function terminar() { if (prob !== null) { const t = prob; prob = null; escribir(t); guardar(); } sesion = null; }
+/* ---- donde y con que numero se agrega */
+const SANGRIA = t => t.match(/^\s*/)[0], ABRE = /^\s*(?:choice|sprites|else|if .*|elif .*|layer animate .*)\s*:?\s*$|^\s+"(?:[^"\\]|\\.)*":\s*$/, OPCION = /^\s+"(?:[^"\\]|\\.)*"\s*->/;
+/* donde entra lo nuevo si el cursor esta en el renglon n: {tras: el renglon de arriba, san: la sangria} */
+function lugarNuevo(n) {
+  const de = i => lineas[i - 1] ?? '', lleno = i => de(i).trim() !== ''; let a = n; while (a > 1 && !lleno(a)) a--;
+  const cabeza = i => { const k = SANGRIA(de(i)).length; let c = i - 1; while (c > 0 && (!lleno(c) || SANGRIA(de(c)).length >= k)) c--; return k ? c : 0; };
+  if (OPCION.test(de(a)) || /^\s*choice:/.test(de(a))) { const c = OPCION.test(de(a)) ? cabeza(a) : a; return { tras: c - 1, san: SANGRIA(de(c)) }; }      /* antes de la eleccion */
+  let l = /^\s*(sprites:|layer animate )/.test(de(a)) ? a : cabeza(a); if (!l || !/^\s*(sprites:|layer animate )/.test(de(l))) l = 0;
+  if (l) { let f = l; for (let i = l + 1; i <= lineas.length && (!lleno(i) || SANGRIA(de(i)).length > SANGRIA(de(l)).length); i++) if (lleno(i)) f = i; if (f > l || /sprites:/.test(de(l))) return { tras: f, san: SANGRIA(de(l)) }; }      /* despues de la lista entera */
+  if (/^\s*(goto|return|back|end (game|replay))\b/.test(de(a))) return { tras: a - 1, san: SANGRIA(de(a)) };      /* de ahi no se sigue para abajo */
+  let san = SANGRIA(de(a)) + (ABRE.test(de(a)) ? '    ' : ''); if (a !== n) { let b = n; while (b < lineas.length && !lleno(b)) b++; if (lleno(b) && !ABRE.test(de(a)) && SANGRIA(de(b)).length < san.length) san = SANGRIA(de(b)); }
+  return { tras: n, san };
+}
+/* un numero para empezar: uno de esta escena, si se puede distinto del ultimo de arriba; si no hay, el primero que exista */
+async function numeroDe(c, re, tras, distinto) {
+  const v = lineas.map((t, i) => [t.match(re), i + 1]).filter(x => x[0]).map(([m, i]) => [+m[1], i]).filter(x => x[0] > 0), ultimo = (v.filter(x => x[1] <= tras).pop() || [0])[0], otro = v.find(x => x[0] !== ultimo); if (otro) return otro[0];
+  if (ultimo && !distinto) return ultimo;
+  const h = lista(c).filter(x => x > 0 && x !== ultimo), s = h.find(x => x > ultimo) ?? h[0]; if (s === undefined) return ultimo || null; if (await permiso(c, s)) return s; return lista(c, true).find(x => x !== ultimo) ?? (ultimo || null);
+}
+const BG = /^\s*bg (\d+)/, BM = /^\s*music (?:change \d+ )?(\d+)\b/;
+const VOZ = /^(\s*(?:(?:[^\s"':]+|"(?:[^"\\]|\\.)*")\s*:\s*)?(?:"(?:[^"\\]|\\.)*"\s*)+)(.*)$/;
+/* los renglones para agregar v, de la clase c; con reemplazo, en lugar del renglon del cursor */
+async function renglonesDe(c, v, d, aca) {
+  if (c === 'bg') return { nuevos: [`bg ${v} transition=500`] };
+  if (c === 'bu') { const u = lineas.map(t => +(t.match(/^\s*sprite (\d+) /) || [])[1] || 0); return { nuevos: [`sprite ${Math.min(100, Math.max(0, ...u) + 1)} ${v} at=400,300`] }; }
+  if (c === 'bm') return { nuevos: [lineas.slice(0, d.tras).some(t => BM.test(t)) ? `music change 1000 ${v}` : `music ${v}`] };
+  if (c === 'k') return { nuevos: [`sound ${v}`] };
+  if (c === 'bv') { const m = aca.match(VOZ); if (!m || /\bvoice=/.test(m[2]) || /^\s*(caption|chapter)\b/.test(aca)) return null; return { nuevos: [(m[1].trimEnd() + ` voice=${v} ` + m[2]).trim()], reemplazo: true }; }
+  const m = aca.match(/^\s*bg (\S+)(?: transition=(\d+))?\s*$/); if (m) return { nuevos: [`transition ${v} ${m[2] || 800}`, `bg ${m[1]}`, 'wait transition'], reemplazo: true };      /* la de ese fondo */
+  const n = await numeroDe('bg', BG, d.tras, true); return n && { nuevos: [`transition ${v} 800`, `bg ${n}`, 'wait transition'] };      /* con un fondo distinto, que si no no se ve */
+}
+async function agregar(c, v) {
+  terminar(); await vaciar(); if (choque) return; const n = renglon(), aca = lineas[n - 1] ?? '', d = lugarNuevo(n), base = ta.value, q = await renglonesDe(c, v, d, aca); if (!q || ta.value !== base) return;
+  const r = [...lineas], i = q.reemplazo ? n - 1 : d.tras, san = q.reemplazo ? SANGRIA(aca) : d.san; r.splice(i, q.reemplazo ? 1 : 0, ...q.nuevos.map(x => san + x)); const t = r.join('\n'), s = { base, linea: i + 1, ultimo: t };
+  cambiarTexto(t); ponerCursor(i + 1); tocado = Date.now(); sesion = s; await guardar(); deCampos = ''; await verCampos(true); sesion = s; const f = campos.findIndex(x => x.numbers || x.options); $('c' + Math.max(0, f))?.focus();
+}
+/* ---- la galeria: las imagenes y las transiciones las dibuja el juego, y los sonidos salen de el */
+const CLASES = [['bg', 'Backgrounds'], ['bu', 'Characters'], ['tr', 'Transitions'], ['bm', 'Music'], ['k', 'Sounds'], ['bv', 'Voices']], UNO = { ...QUE, tr: 'transition' }, chicas = new Map(), pelis = new Map();
+let clase = 'bg', elegida = null, sonando = false, cola = [], trayendo = 0, campo = null, soloMias = false;
+async function pixeles(url, w, h) { const r = await fetch(url); if (!r.ok) throw new Error(r.status); const b = new Uint8ClampedArray(await r.arrayBuffer()); for (let i = 0; i < b.length; i += 4) { const x = b[i]; b[i] = b[i + 2]; b[i + 2] = x; b[i + 3] = 255; } return new ImageData(b, w, h); }
+const borrosa = (c, v) => numeros.blur !== false && !lista(c, true).includes(+v);
+async function imagen(c, v, w, h, tapada) {
+  if (!tapada) return pixeles(`picture?kind=${c}&n=${v}&w=${w}&h=${h}`, w, h);
+  const q = document.createElement('canvas'); q.width = 12; q.height = 9; q.getContext('2d').putImageData(await pixeles(`picture?kind=${c}&n=${v}&w=12&h=9`, 12, 9), 0, 0);
+  const g = document.createElement('canvas'), x = g.getContext('2d'); g.width = w; g.height = h; x.imageSmoothingQuality = 'high'; x.drawImage(q, 0, 0, w, h); return x.getImageData(0, 0, w, h);
+}
+function traer(clave, hacer) { cola.push([clave, hacer]); tirar(); }
+function tirar() { while (trayendo < 2 && cola.length) { const [e, f] = cola.pop(); if (!e.isConnected) { e.pedida = false; continue; } trayendo++; f().catch(() => {}).finally(() => { trayendo--; tirar(); }); } }      /* primero lo ultimo que aparecio a la vista */
+async function pelicula(v) { if (!pelis.has(v)) { const [w, h, n] = numeros.film; pelis.set(v, pixeles('film?type=' + v, w, h * n).catch(e => { pelis.delete(v); throw e; })); } return pelis.get(v); }
+const ojo = new IntersectionObserver(es => { for (const x of es) { const b = x.target; b.aLaVista = x.isIntersecting; if (!x.isIntersecting || b.pedida) continue; b.pedida = true; const v = b.dataset.v, c = b.firstChild, cx = c.getContext('2d');
+  if (clase === 'tr') traer(b, async () => { b.peli = await pelicula(v); }); else { const k = clase, tapada = borrosa(k, v), cl = k + v + (tapada ? '~' : ''), y = chicas.get(cl); c.className = tapada ? 'bor' : ''; if (y) cx.putImageData(y, 0, 0); else traer(b, async () => { const d = await imagen(k, v, 160, 120, tapada); chicas.set(cl, d); if (chicas.size > 1500) chicas.delete(chicas.keys().next().value); cx.putImageData(d, 0, 0); }); } } }, { root: $('gl'), rootMargin: '200px' });
+/* las transiciones se mueven solas, todas a la vez: 20 cuadros y un rato quieta */
+let animando = 0;
+function animar(t) {
+  animando = 0; if (!$('g').open || clase !== 'tr') return; const [w, h, n] = numeros.film, quietas = matchMedia('(prefers-reduced-motion: reduce)').matches, k = quietas ? n >> 1 : Math.min(n - 1, Math.max(0, Math.floor(t / 60) % (n + 14) - 4));
+  for (const b of $('gl').children) if (b.peli && b.aLaVista && b.k !== k) { b.k = k; b.firstChild.getContext('2d').putImageData(b.peli, 0, -k * h, 0, k * h, w, h); }
+  if (elegida && elegida.peli) { const c = $('gb'), m = animar.c ??= Object.assign(document.createElement('canvas'), { width: w, height: h }); m.getContext('2d').putImageData(elegida.peli, 0, -k * h, 0, k * h, w, h); c.getContext('2d').drawImage(m, 0, 0, c.width, c.height); }
+  animando = requestAnimationFrame(animar);
+}
+const callar = () => { if (sonando) { sonando = false; pedir('listen', { kind: 'bm', n: 0 }).catch(() => {}); } };
+function valores() { return clase === 'tr' ? numeros.transitions : lista(clase, soloMias).filter(v => v > 0 || clase !== 'bg'); }
+async function verGaleria(cual) {
+  callar(); elegida = null; cola = []; ojo.disconnect(); soloMias = false; const c = clase; if (c !== 'tr' && c !== 'bg' && c !== 'bu') { const j = lista(c).find(v => !lista(c, true).includes(v)); if (j !== undefined && !await permiso(c, j)) soloMias = true; if (c !== clase || !$('g').open) return; }
+  const v = valores(), g = $('gl'), dibujo = ['bg', 'bu', 'tr'].includes(c); g.className = dibujo ? '' : 'solo'; for (const b of $('gc').children) b.setAttribute('aria-pressed', b.dataset.c === c); $('gn').parentNode.hidden = c === 'tr'; $('gbl').hidden = c !== 'bg' && c !== 'bu'; $('gt2').checked = numeros.blur !== false; $('gb').className = '';
+  g.replaceChildren(...v.map(x => { const b = document.createElement('button'); b.type = 'button'; b.dataset.v = x; if (dibujo) { const q = document.createElement('canvas'); q.width = 160; q.height = 120; b.append(q); } b.append(String(x)); return b; })); if (dibujo) for (const b of g.children) ojo.observe(b);
+  campo = campos.find(f => c === 'tr' ? f.label === 'type' : f.numbers === c); const dado = cual ?? (campo ? String(c === 'bv' ? clip(campo, +campo.value) : campo.value) : null), b = dado !== null && [...g.children].find(x => x.dataset.v === dado);
+  $('gb').hidden = !dibujo; $('gb').getContext('2d').clearRect(0, 0, 640, 480); $('gq').textContent = ''; $('gi').textContent = v.length ? dibujo ? 'Choose one to see it larger.' : 'Choose one to hear it.' : soloMias ? 'The mod has none of its own yet.' : 'Reading the list…'; for (const x of ['gs', 'gu', 'ga', 'gm']) $(x).hidden = true;
+  if (b) { b.scrollIntoView({ block: 'center' }); if (dibujo) mostrar(b); else b.setAttribute('aria-current', 'true'); } else g.scrollTop = 0;
+  if (c === 'tr' && !animando) animando = requestAnimationFrame(animar);
+}
+async function mostrar(b) {
+  for (const x of $('gl').querySelectorAll('[aria-current]')) x.removeAttribute('aria-current'); b.setAttribute('aria-current', 'true'); elegida = b; const v = b.dataset.v, c = clase, n = renglon(), d = lugarNuevo(n);
+  $('gq').textContent = c === 'tr' ? v : `${UNO[c][0].toUpperCase()}${UNO[c].slice(1)} ${v}`; const q = await renglonesDe(c, v, d, lineas[n - 1] ?? '').catch(() => null); if (elegida !== b) return;
+  $('gm').hidden = true; $('gi').textContent = q ? `${q.reemplazo ? `Line ${n} becomes` : 'Writes'}: ${c === 'bv' ? `… voice=${v}` : q.nuevos.join(' / ')}` : c === 'bv' ? 'To add a voice, first put the cursor on a line with text.' : ''; $('gs').hidden = !['bm', 'k', 'bv'].includes(c);
+  $('gu').hidden = !campo; $('gu').textContent = `Use it on line ${n}`; $('ga').hidden = !q || (!!campo && !!q.reemplazo); $('ga').textContent = q && q.reemplazo ? `Use it on line ${n}` : `Add after line ${d.tras}`; $('ga').className = campo ? '' : 'main';
+  if (c === 'bg' || c === 'bu') grande(b, borrosa(c, v) && !b.destapada);
+  else if (c === 'tr') b.peli ??= await pelicula(v).catch(() => null); else escuchar();
+}
+async function grande(b, tapada) {
+  const c = clase, v = b.dataset.v; $('gm').hidden = !tapada;
+  try { const g = await imagen(c, v, 640, 480, tapada); if (elegida === b) { $('gb').className = tapada ? 'bor' : ''; $('gb').getContext('2d').putImageData(g, 0, 0); } } catch (_) { if (elegida === b) $('gi').textContent = 'The game could not show it. Is its window open?'; }
+}
+$('gm').onclick = async () => { const b = elegida; if (b && await permiso(clase, +b.dataset.v)) { b.destapada = true; if (elegida === b) grande(b, false); } };
+$('gt2').onchange = async () => {
+  const si = $('gt2').checked; if (!si) { const c = clase, j = lista(c).find(v => !lista(c, true).includes(v)); if (j !== undefined && !await permiso(c, j)) { $('gt2').checked = true; return; } }
+  numeros.blur = si; await pedir('blur', { value: si }); verGaleria(elegida ? elegida.dataset.v : undefined);
+};
+function escuchar() { sonando = true; pedir('listen', { kind: clase, n: +elegida.dataset.v }).catch(e => $('gi').textContent = e.message); }
+const cerrarGaleria = async hacer => { const b = elegida, c = clase, f = campo; if (b && c !== 'tr' && !await permiso(c, +b.dataset.v)) return; callar(); $('g').close(); if (b) await hacer(b, c, f); };
+$('gc').append(...CLASES.map(([c, t]) => { const b = Object.assign(document.createElement('button'), { type: 'button', textContent: t, onclick: () => { clase = c; verGaleria(); } }); b.dataset.c = c; return b; }));
+$('gl').onclick = e => { const b = e.target.closest('button'); if (b) mostrar(b); }; $('gs').onclick = escuchar; $('gx').onclick = () => $('g').close();
+$('gl').ondblclick = e => { if (e.target.closest('button')) ($('gu').hidden ? $('ga') : $('gu')).click(); };
+$('gu').onclick = () => cerrarGaleria(async (b, c, f) => { const v = +b.dataset.v; if (c === 'tr') aplicar(f, b.dataset.v); else { const x = c === 'bv' ? +f.value - clip(f, +f.value) + v : v; f.ver(x); aplicar(f, x); } deCampos = ''; const s = sesion; await verCampos(true); sesion = s; $('rows').querySelector('input, select')?.focus(); });
+$('ga').onclick = () => cerrarGaleria((b, c) => agregar(c, b.dataset.v));
+$('gn').onchange = () => { const v = $('gn').value; if (v === '') return; const h = valores(), k = h.includes(+v) ? +v : h.find(x => x > +v) ?? h.at(-1), b = k !== undefined && $('gl').querySelector(`[data-v="${k}"]`); if (b) { b.scrollIntoView({ block: 'center' }); mostrar(b); if (k !== +v) $('gq').textContent += ` (there is no ${v})`; } };
+$('g').addEventListener('close', () => { callar(); cola = []; ojo.disconnect(); $('gl').replaceChildren(); ta.focus(); });
+$('gal').onclick = async () => { await verCampos(true); const f = campos.find(x => x.numbers && UNO[x.numbers] && x.numbers !== 'mask' && x.numbers !== 'pal' || x.label === 'type'); if (f) clase = f.numbers || 'tr'; $('g').showModal(); verGaleria(); };
 /* ---- botones y teclas */
 const ir = async n => { await vaciar(); tocado = 0; pedir('go', { n: abierta, line: n }); };
 $('go').onclick = () => ir(renglon()); $('next').onclick = () => pedir('next', {}); $('again').onclick = async () => { await vaciar(); pedir('restart', { n: abierta }); };
