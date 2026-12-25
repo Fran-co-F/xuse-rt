@@ -94,7 +94,7 @@ class Taller:
         e = G.Escena(n); e.archivo = s.archivo(n); e.texto = t; e.ins, e.etq, err = s.lector.escena(n, s.renglones(t), e.archivo); return e, s.partir(err)
     def recuperar(s, n):                                            # al abrir, una escena con errores: vale la del juego, o una que no hace nada
         b = s.base(n); t = f'scene {n}\nwait click\ngoto scene {n}\n'
-        if b: t = '\n'.join(G.Escritor(s.n).escena(b)) + '\n'
+        if b: t = G.Escritor(s.n).escena(b)
         s.etiquetar(n, t); e, err = s.leer_escena(n, t); a = G.Armador(s.j); a.heredar(e, b); s.ids[n] = {'': 0, **{x: q[0] for x, q in e.reg.items()}}; s.e[n] = e
         assert not err, err
     def enlazar(s, n, e):
@@ -245,10 +245,11 @@ def practica(j, n):
     """la escena para empezar, con un fondo, una musica y una figura de las primeras del juego (nada de mas adelante)"""
     fondos, musica, figura = [], None, None
     for k in j.nums:
-        for x in G.Escritor(j.nombres).escena(j.escena(k)):
+        for x in G.Escritor(j.nombres).escena(j.escena(k)).split('\n'):
             m = re.match(r'\s*(bg|music|sprite \d+) (\d+)\b', x)
             if not m: continue
             q = int(m.group(2))
+            if m.group(1) == 'bg' and not q: continue               # la 0 es negra
             if m.group(1) == 'bg': fondos += [q] if q not in fondos else []
             elif m.group(1) == 'music': musica = q if musica is None else musica
             elif figura is None: figura = q
@@ -305,7 +306,7 @@ class Sesion:
             elif x[0] == 'eleccion': s.eleccion = int(x[1]); s.contar(at=s.lugar())
             elif x[0] == 'var': s.var[int(x[1])] = int(x[2]); s.contar(var=dict(id=int(x[1]), name=s.t.n.variable(int(x[1])), value=int(x[2])))
             elif x[0] in ('fin', 'error'): s.fallo_en = x[0]; s.contar(stopped=x[0], scene=int(x[1]), line=s.linea(int(x[1]), int(x[2])))
-            elif x[0] == 'llego': s.contar(arrived=['ok', 'forced', 'jump', 'failed'][int(x[3])], scene=int(x[1]), line=s.linea(int(x[1]), int(x[2])))
+            elif x[0] == 'llego': s.contar(arrived=['ok', 'forced', 'jump', 'failed', 'entry'][int(x[3])], scene=int(x[1]), line=s.linea(int(x[1]), int(x[2])))
             elif x[0] == 'visto' and s.t0: s.ms = round((time.perf_counter() - s.t0) * 1000); s.t0 = None; s.contar(took=s.ms)
             elif x[0] == 'cerrado': s.donde = None; s.contar(closed=True)
             s.ultimo = x

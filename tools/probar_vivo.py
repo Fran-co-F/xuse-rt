@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""El editor en vivo entero (guion.py vivo) con el juego y sin ventana: escenas inventadas que se editan con el juego abierto. Despues de cada cambio, el juego
+tiene que estar en el renglon debido y con el mismo estado (variables, capas, texto, musica e imagen) que otro juego que jugo la version nueva desde el principio.
+    JUEGO=... python3 tools/probar_vivo.py [./xuse-rt]    solo imprime numeros"""
+import http.client, json, os, sys, tempfile, threading, time
+for k in ('DISPLAY', 'WAYLAND_DISPLAY'): os.environ.pop(k, None)
+os.environ.update(SDL_VIDEO_DRIVER='dummy', SDL_AUDIO_DRIVER='dummy', SDL_RENDER_DRIVER='software', SDL_JOYSTICK_DISABLE_UDEV='1', SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT='0x0000/0x0000')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import vivo as V, guion as G
+JUEGO = os.environ['JUEGO']; EXE = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else 'xuse-rt'); LENTO = 4 if 'asan' in EXE else 1
+bien = mal = 0
+def ver(si, que):
+    global bien, mal
+    if si: bien += 1
+    else: mal += 1; print('MAL:', que, flush=True)
+class Sesion(V.Sesion):
+    estados = ()
+    def aviso(s, x):
+        if x[0] == 'estado': s.estados = [*s.estados, x[1:]]
+        if x[0] == 'llego': s.como = int(x[3]); s.llegadas = getattr(s, 'llegadas', 0) + 1
+        super().aviso(x)
+def esperar(f, s=6.0):
+    fin = time.time() + s * LENTO
+    while time.time() < fin:
+        r = f()
+        if r: return r
+        time.sleep(.01)
+    return f()
+def quieto(z):                                                      # esperando al jugador, y sin moverse un rato
+    v = [None, 0]
+    def f():
+        q = (z.donde, z.espera, z.eleccion); t = time.time()
+        if q != v[0] or not z.espera or (z.t.e[z.donde[0]].ins[z.donde[1]].op == 0x62 and not z.eleccion): v[:] = [q, t]
+        return z.espera and t - v[1] > .15
+    return esperar(f)
+def estado(z):
+    n = len(z.estados); z.v.decir('estado'); esperar(lambda: len(z.estados) > n); x = z.estados[-1]; return dict(zip(x[2::2], x[3::2]))
+def jugar(z, n, respuestas, renglon, vez=1):
+    """un juego nuevo con el mod como esta ahora, hasta ese renglon"""
+    o = Otro(z); o.v.abrir(n); r = list(respuestas); pasos = 0
+    try:
+        while pasos < 60:
+            pasos += 1; quieto(o); e = z.t.e[o.donde[0]]
+            if o.donde[0] == n and e.ins[o.donde[1]].donde == renglon:
+                vez -= 1
+                if not vez: return estado(o)
+            if o.eleccion: o.v.decir(f'elegir {r.pop(0) if r else 1}')
+            else: o.v.decir('avanzar')
+            d = o.donde; esperar(lambda: o.donde != d or not o.espera, 2)
+        return None
+    finally: o.v.cerrar()
+class Otro(Sesion):
+    def __init__(s, z): s.t = z.t; s.traba = threading.RLock(); s.oyentes = []; s.donde = None; s.espera = False; s.eleccion = 0; s.var = {}; s.t0 = None; s.v = V.Ventana(z.v.orden, z.v.entorno, s.aviso, z.v.registro + '2')
+def poner(z, n, t, que, renglon, respuestas=(), vez=1, como=0, igual=True, cursor=None, seguir='edit'):
+    """edita y comprueba; `renglon` es un pedazo del texto del renglon donde tiene que quedar"""
+    k = getattr(z, 'llegadas', 0); t0 = time.perf_counter(); err = z.cambio(n, t, cursor, seguir); ver(not err, f'{que}: {err}'); esperar(lambda: z.llegadas > k); esperar(lambda: z.t0 is None); tiempos.append((time.perf_counter() - t0) * 1000); quieto(z); donde_esta(z, n, que, renglon, respuestas, vez, como, igual)
+def donde_esta(z, n, que, renglon, respuestas=(), vez=1, como=0, igual=True):
+    l = z.t.texto[n].split('\n'); r = next(i + 1 for i, x in enumerate(l) if renglon in x); d = z.linea(*z.donde); ver(z.donde[0] == n and d == r, f'{que}: esta en {z.donde[0]}, renglon {d}, y va {r}'); ver(z.como == como, f'{que}: llego de la forma {z.como}, no {como}')
+    if igual: a, b = estado(z), jugar(z, n, respuestas, r, vez); ver(a == b, f'{que}: distinto de jugarlo desde el principio: {[(x, a[x], (b or {}).get(x)) for x in a if a[x] != (b or {}).get(x)]}')
+tiempos = []
+
+def principal(d):
+    j = G.Juego(JUEGO); q = V.practica(j, 0); import re
+    f = [int(x) for x in re.findall(r'bg (\d+)', q)]; mus = int(re.search(r'music (\d+)', q).group(1)); fig = int(re.search(r'sprite 1 (\d+)', q).group(1)); a, b = f[0], next(x for x in f if x != f[0])
+    print('desarmar y armar todo', flush=True); t0 = time.time(); z = Sesion(d + '/guion', JUEGO, d + '/mod', EXE, d + '/datos'); print(f'  {len(z.t.todas())} escenas, {time.time() - t0:.1f} s'); n = z.del_juego
+    ver(z.abierta == n and n in z.t.texto and not any(z.t.err.values()), 'arranca en la escena de practica'); z.abrir_juego(); quieto(z); ver(z.donde and z.donde[0] == n, 'el juego abre en la escena de practica')
+    # 1. la escena de practica: las cosas que se ven, y las dos ramas
+    t = z.t.texto[n]; poner(z, n, t.replace('Write something else', 'Write anything else'), 'practica, un texto', 'Write anything else')
+    poner(z, n, z.t.texto[n].replace('What a change', 'What a big change'), 'practica, la primera rama', 'What a big change', [1]); poner(z, n, z.t.texto[n].replace('Then let us', 'So let us'), 'practica, la otra rama', 'So let us', [2])
+    # 2. una escena con de todo
+    base = f'''scene {n}
+textbox hide
+bg {a}
+music {mus}
+cuenta = 0
+"uno"
+cuenta += 1
+bg {b}
+"dos"
+sprite 1 {fig} at=400,300 nofade
+cuenta += 10
+"tres"
+choice:
+    "opcion a":
+        cuenta += 100
+        bg {a}
+        "rama a"
+    "opcion b":
+        cuenta += 200
+        "rama b"
+"juntos"
+if cuenta == 111:
+    "por la a"
+else:
+    "por la b"
+"antes de otra vez"
+goto scene {n}
+'''
+    z.nueva_variable('cuenta'); ver('cuenta' in z.t.n.var, 'variable nueva')
+    poner(z, n, base, 'una escena entera', '"uno"', cursor=None, igual=False); z.ir(n, 12); esperar(lambda: z.donde and z.linea(*z.donde) == 12); quieto(z); donde_esta(z, n, 'ir a un renglon', '"tres"')
+    poner(z, n, z.t.texto[n].replace('"tres"', '"tres, cambiado"'), 'un texto', 'tres, cambiado')
+    poner(z, n, z.t.texto[n].replace(f'bg {b}', f'bg {a}'), 'un fondo de antes', '"dos"'); z.ir(n, 12); quieto(z); poner(z, n, z.t.texto[n].replace(f'cuenta += 1\nbg {a}', f'cuenta += 1\nbg {b}'), 'un fondo sin moverse', 'tres, cambiado', seguir='stay')
+    poner(z, n, z.t.texto[n].replace('cuenta += 10\n', 'cuenta += 20\n'), 'una variable', 'tres, cambiado'); ver(z.var.get(z.t.n.var['cuenta']) == 21, 'la variable cambio en el juego')
+    poner(z, n, z.t.texto[n].replace('"uno"\n', '"uno"\n"uno y medio"\n# un comentario\n\nsprite 2 hide\n'), 'renglones agregados antes, sin moverse', 'tres, cambiado', seguir='stay')
+    poner(z, n, z.t.texto[n].replace('"uno y medio"\n', ''), 'un renglon sacado antes, sin moverse', 'tres, cambiado', seguir='stay')
+    poner(z, n, z.t.texto[n].replace('"tres, cambiado"\n', '"tres, cambiado"\n"cuatro"\n'), 'un renglon agregado despues', '"cuatro"')
+    poner(z, n, z.t.texto[n].replace('"cuatro"\n', ''), 'el renglon actual sacado: el de antes', 'tres, cambiado')
+    # las dos ramas: a la que se eligio, a la otra, y mas abajo con lo que se eligio
+    poner(z, n, z.t.texto[n].replace('"rama a"', '"la rama a"'), 'la rama a', 'la rama a', [1]); poner(z, n, z.t.texto[n].replace('"rama b"', '"la rama b"'), 'la rama b', 'la rama b', [2])
+    z.v.decir('avanzar'); esperar(lambda: 'juntos' in z.t.texto[n].split('\n')[z.linea(*z.donde) - 1]); quieto(z); poner(z, n, z.t.texto[n].replace('"juntos"', '"los dos juntos"'), 'despues de elegir b', 'los dos juntos', [2])
+    ver(z.var[z.t.n.var['cuenta']] == 221, 'la variable de la rama b'); poner(z, n, z.t.texto[n].replace('"opcion a"', '"la opcion a"'), 'el texto de una opcion', 'choice:', [2]); z.v.decir('elegir 1'); esperar(lambda: z.donde and 'la rama a' in z.t.texto[n].split('\n')[z.linea(*z.donde) - 1]); quieto(z)
+    poner(z, n, z.t.texto[n].replace('"los dos juntos"', '"juntos de nuevo"'), 'despues de elegir a', 'juntos de nuevo', [1])
+    # un if por el lado que no va: se fuerza y se avisa. Con las variables a mano, no hace falta
+    poner(z, n, z.t.texto[n].replace('"por la a"', '"va por la a"'), 'un if que nunca se cumple', 'va por la a', como=1, igual=False); z.ir(n, 13); quieto(z)
+    # error y arreglo: el juego sigue donde estaba
+    d0 = z.donde; t = z.t.texto[n]; err = z.cambio(n, t.replace('"juntos de nuevo"', '"juntos de nuevo')); ver(len(err) == 1 and 'juntos' in t.split('\n')[err[0][0] - 1], 'el error sale en su renglon'); time.sleep(.3); ver(z.donde == d0 and z.v.viva(), 'con un error el juego sigue igual'); poner(z, n, t.replace('"juntos de nuevo"', '"arreglado"'), 'el error arreglado', 'arreglado', [1])
+    err = z.cambio(n, z.t.texto[n].replace('"dos"', 'musica 3')); ver(err and 'no command' in err[0][1], 'una orden que no existe, en ingles'); z.cambio(n, z.t.texto[n].replace('musica 3', '"dos"'))
+    # un bucle sin salida no cuelga la ventana, ni en un cuadro ni en muchos
+    z.ir(n, 12); quieto(z); t = z.t.texto[n]
+    for que, x in (('un bucle cerrado', 'sin_fin:\ngoto sin_fin\n'), ('un bucle con esperas', 'sin_fin:\nwait frame\ngoto sin_fin\n'), ('un bucle con textos', 'sin_fin:\n"otra vez"\ngoto sin_fin\n')):
+        t0 = time.time(); poner(z, n, t.replace('"tres, cambiado"\n', x + '"tres, cambiado"\n"y mas"\n').replace('"y mas"\n', ''), que + ' al agregarlo', x.split('\n')[1] if 'textos' in que else x.split('\n')[0], igual=False) if 'textos' in que else z.cambio(n, t.replace('"tres, cambiado"\n', x + '"tres, cambiado"\n'))
+        time.sleep(.3); z.ir(n, next(i + 1 for i, q in enumerate(z.t.texto[n].split('\n')) if 'tres, cambiado' in q)); k = z.llegadas; esperar(lambda: z.llegadas > k or z.espera); quieto(z); ver(z.como == 2, f'{que}: mas abajo se llega de un salto ({z.como})'); a = estado(z); ver(a and time.time() - t0 < 8 * LENTO, f'{que}: la ventana contesta')
+    poner(z, n, t.replace('"tres, cambiado"', '"tres"'), 'sacado el bucle', '"tres"')
+    # la escena vuelve a empezar: la segunda vuelta
+    z.v.decir('avanzar'); esperar(lambda: z.eleccion); z.v.decir('elegir 2'); esperar(lambda: 'la rama b' in renglon_de(z)); quieto(z)
+    for x in ('arreglado', 'por la b', 'antes de', '"uno"', '"dos"'): z.v.decir('avanzar'); esperar(lambda: x in renglon_de(z)); quieto(z)
+    ver('"dos"' in renglon_de(z), 'segunda vuelta'); poner(z, n, z.t.texto[n].replace('"dos"', '"dos otra vez"'), 'en la segunda vuelta', 'dos otra vez', [2], vez=2)
+    # cambiar una variable a mano, y que siga al recargar
+    i = z.t.n.var['cuenta']; z.v.decir(f'var {i} 500'); esperar(lambda: z.var.get(i) == 500); poner(z, n, z.t.texto[n].replace('"dos otra vez"', '"dos"'), 'con una variable a mano', '"dos"', igual=False); ver(z.var.get(i) == 500, 'la variable puesta a mano sigue despues de recargar')
+    # otra escena, llamada y con enlaces
+    m = z.nueva(); esperar(lambda: z.donde and z.donde[0] == m); ver(m == n + 1 and z.donde[0] == m, 'escena nueva')
+    otra = f'''scene {m}
+"no va por aca"
+goto scene {m}
+sub:
+bg {b}
+"en la llamada"
+cuenta += 1000
+return
+subpage "Pagina":
+"en la pagina"
+"segunda de la pagina"
+back
+'''
+    ver(not z.cambio(m, otra), 'la segunda escena'); quieto(z)
+    z.nueva_variable('enlace'); z.v.decir(f'reiniciar {n}'); esperar(lambda: z.donde and z.donde[0] == n); quieto(z)
+    t = z.t.texto[n].replace('"tres"\n', f'"tres"\ncall {m}.sub\n"despues de llamar"\nenlace = 1\n"un {{link {m}.\'Pagina\' if=enlace}}enlace{{/link}} aca"\n'); ver(not z.cambio(n, t), 'llamada y enlace'); esperar(lambda: z.donde[0] == m); quieto(z); ver('en la llamada' in renglon_de(z), 'la llamada entra en la otra escena')
+    poner(z, m, z.t.texto[m].replace('"en la llamada"', '"en la llamada, cambiado"'), 'editar la escena llamada', 'en la llamada, cambiado', igual=False); z.v.decir('avanzar'); esperar(lambda: z.donde[0] == n); quieto(z); ver('despues de llamar' in renglon_de(z), 'y al volver, sigue en la que llamo')
+    poner(z, n, z.t.texto[n].replace('"despues de llamar"', '"ya volvio"'), 'despues de una llamada', 'ya volvio'); ver(z.var[i] == 1021, 'lo que hizo la llamada queda')
+    # el enlace: seguirlo con un clic de verdad no se puede sin saber donde cae; ir a la pagina si
+    z.ir(m, next(k + 1 for k, x in enumerate(z.t.texto[m].split('\n')) if 'segunda de la pagina' in x)); esperar(lambda: z.donde[0] == m); quieto(z); ver('segunda de la pagina' in renglon_de(z), 'ir a la pagina de un enlace')
+    # el archivo, cambiado por otro programa
+    k = z.llegadas; f = z.t.archivo(n); threading.Thread(target=z.vigilar, daemon=True).start(); t0 = time.perf_counter(); z.memo['follow'] = 'edit'; V.poner(f, z.t.texto[n].replace('"ya volvio"', '"desde otro editor"').encode()); esperar(lambda: z.llegadas > k and z.t0 is None); disco = (time.perf_counter() - t0) * 1000; quieto(z); ver('desde otro editor' in renglon_de(z), 'un cambio en el disco')
+    # sin tocar nada fuera de su carpeta de datos, ni guardar partidas
+    pagina(z, n); guardado = [x for x in os.listdir(d + '/datos') if x.endswith('.xrt')]; z.v.cerrar(); ver(not guardado and not [x for x in os.listdir(d + '/datos') if x.endswith('.xrt')], f'no guarda partidas {guardado}')
+    v = sorted(tiempos); print(f'  de editar a verlo: {len(v)} cambios, mediana {v[len(v) // 2]:.0f} ms, el peor {v[-1]:.0f} ms; guardando en el disco, {disco:.0f} ms')
+    return z
+def renglon_de(z): l = z.linea(*z.donde) if z.donde else None; return z.t.texto[z.donde[0]].split('\n')[l - 1] if l else ''
+
+def pagina(z, n):
+    """el servidor: quien puede pedir que"""
+    srv = V.Servidor(('127.0.0.1', 0), V.Pedido); srv.sesion = z; srv.codigo = 'codigo'; threading.Thread(target=srv.serve_forever, daemon=True).start(); p = srv.server_address[1]
+    def pedir(metodo, que, cuerpo=None, **cab):
+        c = http.client.HTTPConnection('127.0.0.1', p, timeout=20); h = {'Host': f'127.0.0.1:{p}'}
+        if cuerpo is not None: h['Content-Type'] = 'application/json'
+        h.update({k.replace('_', '-'): v for k, v in cab.items()}); c.request(metodo, que, json.dumps(cuerpo) if cuerpo is not None else None, h); r = c.getresponse(); b = r.read(); c.close()
+        return r.status, json.loads(b) if r.getheader('Content-Type', '').startswith('application/json') else b
+    ver(srv.server_address[0] == '127.0.0.1', 'solo escucha en esta maquina'); ver(pedir('GET', '/codigo/')[0] == 200, 'la pagina'); ver(pedir('GET', '/codigo/state')[1]['open'] == z.abierta, 'state')
+    for que, r in (('sin codigo', pedir('GET', '/')), ('otro codigo', pedir('GET', '/otro/state')), ('otro Host', pedir('GET', '/codigo/state', Host='ejemplo.com')), ('otro Host con puerto', pedir('GET', '/codigo/state', Host=f'ejemplo.com:{p}')),
+                   ('otro Origin', pedir('POST', '/codigo/save', {}, Origin='http://ejemplo.com')), ('Origin null', pedir('POST', '/codigo/save', {}, Origin='null')), ('una ruta', pedir('GET', '/codigo/../names.txt')), ('mas honda', pedir('GET', '/codigo/x/y'))): ver(r[0] == 403, f'{que}: {r[0]}')
+    ver(pedir('POST', '/codigo/next', {}, Content_Type='text/plain')[0] == 415, 'sin json'); ver(pedir('GET', '/codigo/scene?n=3')[0] == 409, 'una escena del juego pide el aviso'); ver(pedir('GET', '/codigo/scene?n=-1')[0] == 404 and pedir('GET', '/codigo/scene?n=9999')[0] == 404, 'una escena que no existe')
+    ver(pedir('POST', '/codigo/save', dict(n=9999, text='x', hash=''))[0] == 404 and pedir('POST', '/codigo/save', dict(n='../x', text='x'))[0] == 400 and pedir('POST', '/codigo/save', [1])[0] == 400, 'guardar solo escenas que estan')
+    r = pedir('GET', f'/codigo/scene?n={n}')[1]; t = r['text'].replace('"desde otro editor"', '"desde la pagina"'); k = z.llegadas; q = pedir('POST', '/codigo/save', dict(n=n, text=t, hash=r['hash'], line=1), Origin=f'http://127.0.0.1:{p}'); ver(q[0] == 200 and open(z.t.archivo(n), encoding='utf-8').read() == t, 'guardar'); esperar(lambda: z.llegadas > k); quieto(z); ver('desde la pagina' in renglon_de(z), 'y se ve')
+    with z.traba: V.poner(z.t.archivo(n), (t + '# de otro\n').encode()); q = pedir_suelto(pedir, n, t + '# mio\n', r['hash'])
+    ver(q[0] == 409 and q[1]['text'].endswith('# de otro\n'), 'no pisa lo que cambio otro'); ver(pedir('POST', '/codigo/save', dict(n=n, text=t, hash='', force=True))[0] == 200, 'salvo que se lo pidan'); srv.shutdown(); srv.server_close()
+def pedir_suelto(pedir, n, t, h):                                   # con la traba tomada, el pedido espera: se suelta al mandarlo
+    r = []; g = threading.Thread(target=lambda: r.append(pedir('POST', '/codigo/save', dict(n=n, text=t, hash=h)))); g.start(); Z.traba.release()
+    try: g.join(20)
+    finally: Z.traba.acquire()
+    return r[0]
+
+def larga(d):
+    """la escena mas larga del juego: tiempos, y que se llegue sin saltar"""
+    z = Sesion(d + '/guion', JUEGO, d + '/mod', EXE, d + '/datos'); n = max((x for x in z.t.texto if x < z.del_juego), key=lambda x: len(z.t.e[x].ins)); e = z.t.e[n]; z.abrir_juego(n); quieto(z); v, comos, medio = [], [], []
+    for parte in (.1, .5, .97):
+        i = next(k for k in range(int(len(e.ins) * parte), len(e.ins)) if e.ins[k].op == 0x40 and e.ins[k].t); l = e.ins[i].donde; r = z.t.texto[n].split('\n'); r[l - 1] = r[l - 1].replace('"', '"x', 1) if not r[l - 1].lstrip()[0] == '"' else r[l - 1].replace('"', '"x', 1)
+        k = getattr(z, 'llegadas', 0); t0 = time.perf_counter(); err = z.cambio(n, '\n'.join(r)); t1 = time.perf_counter(); ver(not err, 'larga: un texto'); esperar(lambda: z.llegadas > k and z.t0 is None, 10); v.append((time.perf_counter() - t0) * 1000); medio.append((t1 - t0) * 1000); comos.append(z.como); quieto(z); ver(z.donde[0] == n and z.linea(*z.donde) == l, f'larga: esta en {z.donde}, renglon {z.linea(*z.donde)} y va {l}')
+    print(f"  la mas larga: {len(e.ins)} instrucciones; editar al 10, 50 y 97 %: {', '.join(f'{x:.0f}' for x in v)} ms (de eso, armar: {', '.join(f'{x:.0f}' for x in medio)}); formas de llegar {comos}"); z.v.cerrar()
+
+with tempfile.TemporaryDirectory(prefix='vivo') as d:
+    Z = None; viejo = Sesion.__init__
+    def nuevo(s, *a):
+        global Z
+        viejo(s, *a); Z = s
+    Sesion.__init__ = nuevo; Otro.__init__ = Otro.__init__
+    principal(d); larga(d)
+print(f'{bien} bien, {mal} mal'); sys.exit(mal > 0)

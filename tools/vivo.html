@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live script editor</title>
+<style>
+/* La pagina de tools/vivo.py: un textarea comun (deshacer, buscar y copiar son los del navegador) con los colores y los numeros dibujados al lado, solo los renglones a la vista. */
+:root { color-scheme: light dark; --bg: #fbfbfa; --side: #f0f0ee; --line: #d8d8d4; --fg: #1d1f21; --dim: #6a6d70; --acc: #1f5fbf; --now: #dcebff; --bad: #b3261e; --badbg: #fde7e5; --warn: #7a5200; --warnbg: #fff1cf;
+  --str: #22693a; --key: #1f5fbf; --num: #8a3b00; --lab: #6b2fa0; --com: #73777b; --row: 21px; --mono: ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", Menlo, monospace; }
+@media (prefers-color-scheme: dark) { :root { --bg: #1b1d1f; --side: #232629; --line: #3a3e42; --fg: #e4e6e8; --dim: #a0a5aa; --acc: #85b4ff; --now: #243a5a; --bad: #ff9b92; --badbg: #4a2422; --warn: #f0c674; --warnbg: #44381c;
+  --str: #9ccf9c; --key: #85b4ff; --num: #e8a97a; --lab: #cfa6f0; --com: #92979c; } }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: grid; grid-template: auto auto 1fr auto / 9.5rem 1fr 15rem; background: var(--bg); color: var(--fg); font: 14px/1.45 system-ui, sans-serif; }
+header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; padding: .5rem .75rem; border-bottom: 1px solid var(--line); background: var(--side); }
+header h1 { font-size: 1rem; margin: 0 .5rem 0 0; min-width: 6rem; }
+header .sp { flex: 1; }
+button, select, input { font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: .25rem .6rem; }
+button { cursor: pointer; } button:hover { border-color: var(--acc); } button:disabled { opacity: .5; cursor: default; }
+button.main { background: var(--acc); border-color: var(--acc); color: var(--bg); }
+:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+kbd { font: 12px var(--mono); color: var(--dim); margin-left: .35rem; }
+.main kbd { color: inherit; }
+#notes { grid-column: 1 / -1; }
+.note { display: flex; gap: .6rem; align-items: center; padding: .4rem .75rem; border-bottom: 1px solid var(--line); background: var(--warnbg); color: var(--warn); }
+.note.bad { background: var(--badbg); color: var(--bad); } .note span { flex: 1; } .note button { color: var(--fg); }
+nav { overflow: auto; border-right: 1px solid var(--line); background: var(--side); padding: .6rem; }
+nav h2, aside h2 { font-size: .8rem; font-weight: 600; color: var(--dim); margin: .9rem 0 .35rem; } nav h2:first-child, aside h2:first-child { margin-top: 0; }
+nav ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; }
+nav li button { width: 100%; padding: .15rem 0; border-color: transparent; background: none; font-variant-numeric: tabular-nums; }
+nav li button:hover { border-color: var(--acc); } nav li button.on { background: var(--acc); color: var(--bg); } nav li button.err { color: var(--bad); text-decoration: underline; } nav li button.on.err { color: var(--bg); }
+nav details summary { cursor: pointer; font-size: .8rem; font-weight: 600; color: var(--dim); margin: .9rem 0 .35rem; } nav .wide { width: 100%; }
+#ed { position: relative; overflow: hidden; font: 14px/var(--row) var(--mono); }
+#gut { position: absolute; left: 0; top: 0; bottom: 0; width: 4.6rem; overflow: hidden; border-right: 1px solid var(--line); background: var(--side); color: var(--dim); }
+#gut div { position: absolute; right: 0; left: 0; height: var(--row); padding-right: .5rem; text-align: right; cursor: pointer; user-select: none; }
+#gut div:hover { color: var(--acc); } #gut .now { background: var(--now); color: var(--fg); font-weight: 600; } #gut .now::before { content: "\25B6"; position: absolute; left: .45rem; color: var(--acc); font-size: 11px; }
+#gut .bad { background: var(--badbg); color: var(--bad); font-weight: 600; }
+#hl { position: absolute; left: 4.6rem; right: 0; top: 0; bottom: 0; overflow: hidden; pointer-events: none; }
+#hl div { position: absolute; left: 0; min-width: 100%; height: var(--row); padding-left: 10px; white-space: pre; tab-size: 4; }
+#hl .now { background: var(--now); } #hl .bad { background: var(--badbg); }
+#hl i { font-style: normal; } .s { color: var(--str); } .k { color: var(--key); } .n { color: var(--num); } .l { color: var(--lab); } .c { color: var(--com); }
+#hl .msg { font-family: system-ui, sans-serif; margin-left: 2.5rem; color: var(--bad); } #hl .msg.w { color: var(--warn); }
+#ta { position: absolute; left: 4.6rem; top: 0; width: calc(100% - 4.6rem); height: 100%; margin: 0; padding: 0 0 0 10px; border: 0; border-radius: 0; resize: none; outline: none; background: none; color: transparent; caret-color: var(--fg);
+  font: inherit; line-height: var(--row); white-space: pre; tab-size: 4; overflow: auto; }
+#ta::selection { background: color-mix(in srgb, var(--acc) 35%, transparent); }
+aside { overflow: auto; border-left: 1px solid var(--line); background: var(--side); padding: .6rem .75rem; }
+aside table { width: 100%; border-collapse: collapse; } aside td { padding: .15rem 0; overflow-wrap: anywhere; } aside td:last-child { width: 5.5rem; } aside td input { width: 100%; font-variant-numeric: tabular-nums; }
+aside form { display: flex; gap: .3rem; margin-top: .5rem; } aside form input { flex: 1; min-width: 0; } aside p { color: var(--dim); font-size: .85rem; margin: .4rem 0; }
+#errs { list-style: none; margin: 0; padding: 0; } #errs button { text-align: left; width: 100%; border: 0; background: none; padding: .2rem 0; color: var(--bad); } #errs .w button { color: var(--warn); }
+footer { grid-column: 1 / -1; display: flex; gap: 1.5rem; padding: .3rem .75rem; border-top: 1px solid var(--line); background: var(--side); color: var(--dim); font-variant-numeric: tabular-nums; }
+#picks { display: contents; }
+dialog { max-width: 26rem; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--fg); } dialog::backdrop { background: rgb(0 0 0 / .45); } dialog div { display: flex; justify-content: flex-end; gap: .5rem; margin-top: 1rem; }
+</style>
+<header>
+  <h1 id="tit">Scene</h1>
+  <button id="go" class="main">Go to this line<kbd>Ctrl+Enter</kbd></button>
+  <button id="next">Next<kbd>Alt+N</kbd></button>
+  <span id="picks"></span>
+  <button id="again">Restart scene<kbd>Alt+R</kbd></button>
+  <span class="sp"></span>
+  <label>After an edit, show <select id="follow"><option value="edit">what I edited</option><option value="stay">where the game was</option></select></label>
+</header>
+<div id="notes" role="status"></div>
+<nav>
+  <h2>Your scenes</h2>
+  <ul id="mine"></ul>
+  <p><button id="new" class="wide">New scene</button></p>
+  <details id="det"><summary>Game scenes</summary><ul id="game"></ul></details>
+</nav>
+<div id="ed"><div id="gut" title="Click: take the game to this line"></div><div id="hl" aria-hidden="true"></div><textarea id="ta" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" aria-label="Script of the scene"></textarea></div>
+<aside>
+  <div id="probs" hidden><h2>Problems</h2><ul id="errs"></ul></div>
+  <h2>Variables of this scene</h2>
+  <table id="vars"></table>
+  <form id="addvar"><input id="vname" placeholder="name" aria-label="Variable name" required><button>Add</button></form>
+  <p>Type a value to change it in the game. A name that does not exist yet is created.</p>
+</aside>
+<footer><span id="where">Game: starting</span><span id="saved"></span><span id="took"></span></footer>
+<dialog id="ask"><form method="dialog"><strong>This scene is part of the story</strong><p>Opening it shows its text, and that spoils the game if you have not played it. This is asked only once.</p><div><button value="no">Go back</button><button value="yes">Open it</button></div></form></dialog>
+<script>
+'use strict';
+const $ = id => document.getElementById(id), ta = $('ta'), YO = Math.random().toString(36).slice(2), ROW = 21;
+let abierta = -1, hash = '', dado = '', lineas = [''], errores = [], avisos = [], juego = null, vars = [], extra = [], escenas = { mine: [], game: [], bad: [] }, espera = 0, enviando = false, choque = false, tocado = 0, avisado = false;
+async function pedir(que, cuerpo) {
+  const r = await fetch(que, cuerpo === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+  const d = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(d.error || r.status), { d, codigo: r.status }); return d;
+}
+/* ---- avisos de arriba, uno por clase */
+const notas = {};
+function nota(clase, texto, mal, ...botones) {
+  if (notas[clase]) notas[clase].remove(); delete notas[clase]; if (!texto) return;
+  const d = document.createElement('div'), s = document.createElement('span'); d.className = 'note' + (mal ? ' bad' : ''); s.textContent = texto; d.append(s);
+  for (const [t, f] of botones) { const b = document.createElement('button'); b.textContent = t; b.onclick = f; d.append(b); }
+  notas[clase] = d; $('notes').append(d); 
+}
+/* ---- colores */
+const ORDENES = /^(scene|chapter|subpage|end( (chapter|game|replay))?|goto|call|return|(forget )?back|if|elif|else|choice|switch|visit|caption|textlink|textruby|text(box|font|mode|indent)( (hide|skin|at|default))?|pause|page|wait( (transition|frame|click|sounds?|voice|music|parts|animation|ambient))?|sprites?|layer( [a-z]+)?|sound( stop)?|music( (stop|change))?|bg(slot|color)?|transition( mask)?|filter(set)?|ambient|shake|flash|punch|reveal|fadeout|video|credits|clear chapters|unlock( [a-z]+)?|nop)(?![\w])/;
+function pintar(t) {
+  const caja = document.createDocumentFragment(), poner = (s, c) => { if (!s) return; if (!c) { caja.append(s); return; } const i = document.createElement('i'); i.className = c; i.textContent = s; caja.append(i); };
+  const san = t.match(/^\s*/)[0]; poner(san); t = t.slice(san.length);
+  if (/^#(?![0-9a-f]{6}\b)/i.test(t)) { poner(t, 'c'); return caja; }
+  let m = t.match(/^(?:[^\s"':#]+|"(?:[^"\\]|\\.)*"):(?=\s*(?:$|unmarked|#))/); if (m && !/^(choice|else|sprites):/.test(t)) { poner(m[0], 'l'); t = t.slice(m[0].length); }
+  else if ((m = t.match(ORDENES))) { poner(m[0], 'k'); t = t.slice(m[0].length); }
+  else if ((m = t.match(/^(?:[^\s"':]+|"(?:[^"\\]|\\.)*")\s*:(?=\s*")/))) { poner(m[0], 'l'); t = t.slice(m[0].length); }
+  for (const x of t.matchAll(/("(?:[^"\\]|\\.)*"?)|(\s#(?=\s|$).*)|(\{[^}]*\})|((?<![\w])-?\d+\b)|([^"\s\d{-]+|\s|.)/g)) poner(x[0], x[1] ? 's' : x[2] ? 'c' : x[3] ? 'k' : x[4] ? 'n' : '');
+  return caja;
+}
+/* ---- dibujar lo que se ve */
+let pedido = 0;
+function dibujar() { if (!pedido) pedido = requestAnimationFrame(() => { pedido = 0; dibujarYa(); }); }
+function dibujarYa() {
+  const y = ta.scrollTop, x = ta.scrollLeft, de = Math.max(0, Math.floor(y / ROW)), a = Math.min(lineas.length, de + Math.ceil(ta.clientHeight / ROW) + 1), g = document.createDocumentFragment(), h = document.createDocumentFragment();
+  const aca = juego && juego.scene === abierta ? juego.line : 0;
+  for (let i = de; i < a; i++) {
+    const n = i + 1, e = errores.find(q => q.line === n), w = !e && avisos.find(q => q.line === n), c = (e ? 'bad' : '') + (n === aca ? ' now' : ''), num = document.createElement('div'), r = document.createElement('div');
+    num.textContent = n; num.className = r.className = c; num.dataset.n = n; num.style.top = r.style.top = i * ROW - y + 'px'; r.style.left = -x + 'px'; r.append(pintar(lineas[i]));
+    if (e || w) { const s = document.createElement('i'); s.className = 'msg' + (w ? ' w' : ''); s.textContent = (e || w).text; r.append(s); }
+    g.append(num); h.append(r);
+  }
+  $('gut').replaceChildren(g); $('hl').replaceChildren(h);
+}
+function leerTexto() { lineas = ta.value.split('\n'); dibujar(); }
+const renglon = () => ta.value.slice(0, ta.selectionStart).split('\n').length;
+function mostrarRenglon(n) { const y = (n - 1) * ROW; if (y < ta.scrollTop + ROW || y > ta.scrollTop + ta.clientHeight - 3 * ROW) ta.scrollTop = Math.max(0, y - ta.clientHeight / 3); }
+function ponerCursor(n) { let p = 0; for (let i = 1; i < n && i < lineas.length + 1; i++) p += lineas[i - 1].length + 1; ta.focus(); ta.setSelectionRange(p, p); mostrarRenglon(n); }
+/* cambia el texto sin perder el deshacer */
+function cambiarTexto(t) {
+  const v = ta.value; if (v === t) return; let a = 0, b = 0; while (a < v.length && a < t.length && v[a] === t[a]) a++;
+  while (b < v.length - a && b < t.length - a && v[v.length - 1 - b] === t[t.length - 1 - b]) b++;
+  const s = ta.selectionStart, y = ta.scrollTop, con = document.activeElement; ta.focus(); ta.setSelectionRange(a, v.length - b); callado = true;
+  if (!document.execCommand(t.length - b > a ? 'insertText' : 'delete', false, t.slice(a, t.length - b)) || ta.value !== t) ta.value = t;
+  callado = false; const q = s <= a ? s : Math.max(a, s + t.length - v.length); ta.setSelectionRange(q, q); ta.scrollTop = y; if (con && con !== ta) con.focus(); leerTexto();
+}
+let callado = false;
+/* ---- guardar */
+ta.addEventListener('input', () => { leerTexto(); if (callado) return; tocado = Date.now(); clearTimeout(espera); espera = setTimeout(guardar, 300); $('saved').textContent = 'Editing'; });
+async function guardar(forzar) {
+  clearTimeout(espera); espera = 0; if (enviando) { espera = setTimeout(guardar, 60, forzar); return; }
+  const n = abierta, t = ta.value; if ((t === dado && forzar !== true) || (choque && forzar !== true)) { if (t === dado) $('saved').textContent = 'Saved'; return; }
+  enviando = true;
+  try {
+    const r = await pedir('save', { n, text: t, hash, line: renglon(), origin: YO, force: forzar === true });
+    if (n === abierta) { hash = r.hash; dado = t; $('saved').textContent = 'Saved'; choque = false; nota('choque'); }
+  } catch (e) { if (e.codigo === 409) chocar(e.d.text, e.d.hash); else { $('saved').textContent = 'Not saved'; nota('guardar', 'Could not save: ' + e.message, true, ['Try again', () => { nota('guardar'); guardar(true); }]); } }
+  enviando = false;
+}
+function chocar(t, h) {
+  choque = true; $('saved').textContent = 'Not saved';
+  nota('choque', 'Another program changed this file while you were editing it here.', true, ['Use the file', () => { choque = false; nota('choque'); dado = t; hash = h; cambiarTexto(t); $('saved').textContent = 'Saved'; abrir(abierta); }], ['Keep mine', () => { choque = false; nota('choque'); hash = h; guardar(true); }]);
+}
+async function vaciar() { while (espera || enviando) { if (espera) await guardar(); else await new Promise(r => setTimeout(r, 20)); } }
+/* ---- escenas */
+function listar() {
+  for (const k of ['mine', 'game']) $(k).replaceChildren(...escenas[k].map(n => { const li = document.createElement('li'), b = document.createElement('button'); b.textContent = n; b.className = (n === abierta ? 'on' : '') + (escenas.bad.includes(n) ? ' err' : ''); b.onclick = () => abrir(n, true); if (n === abierta) b.setAttribute('aria-current', 'true'); li.append(b); return li; }));
+}
+async function abrir(n, aMano) {
+  await vaciar(); if (choque && n !== abierta) return;
+  if (escenas.game.includes(n) && !avisado) {
+    $('ask').returnValue = 'no'; $('ask').showModal(); await new Promise(r => $('ask').addEventListener('close', r, { once: true })); if ($('ask').returnValue !== 'yes') return;
+    await pedir('warned', {}); avisado = true;
+  }
+  const d = await pedir('scene?n=' + n), otra = n !== abierta; abierta = n; hash = d.hash; dado = d.text; if (ta.value !== d.text) { if (otra) ta.value = d.text; else cambiarTexto(d.text); }
+  errores = d.errors; avisos = d.warnings; vars = d.vars; if (otra) { extra = []; ta.setSelectionRange(0, 0); ta.scrollTop = 0; nota('aviso'); } juego = d.at || juego; $('tit').textContent = 'Scene ' + n; $('saved').textContent = 'Saved'; leerTexto(); listar(); problemas(); verVars(); verJuego(otra);
+  if (aMano) ta.focus();
+}
+function problemas() {
+  const v = [...errores.map(e => [e, '']), ...avisos.map(e => [e, 'w'])]; $('probs').hidden = !v.length;
+  $('errs').replaceChildren(...v.map(([e, c]) => { const li = document.createElement('li'), b = document.createElement('button'); li.className = c; b.textContent = `Line ${e.line}: ${e.text}`; b.onclick = () => ponerCursor(e.line); li.append(b); return li; }));
+  nota('error', errores.length ? `Line ${errores[0].line}: ${errores[0].text}. The game keeps the last version that worked.` : '', true, ['Show', () => ponerCursor(errores[0].line)]);
+}
+/* ---- el juego */
+function verJuego(seguir) {
+  $('where').textContent = juego ? `Game: scene ${juego.scene}, line ${juego.line}` : 'Game: not running'; const n = juego ? juego.choices : 0;
+  if ($('picks').childElementCount !== n) $('picks').replaceChildren(...Array.from({ length: n }, (_, i) => { const b = document.createElement('button'); b.textContent = `Option ${i + 1}`; b.onclick = () => pedir('choose', { k: i + 1 }); return b; }));
+  nota('otra', juego && juego.scene !== abierta && escenas.mine.concat(escenas.game).includes(juego.scene) ? `The game is now in scene ${juego.scene}.` : '', false, [`Open scene ${juego && juego.scene}`, () => abrir(juego.scene, true)]);
+  if (seguir && juego && juego.scene === abierta && Date.now() - tocado > 1500) mostrarRenglon(juego.line);
+  dibujar();
+}
+const LLEGO = { entry: 'Only other scenes lead to this line, through one of its labels. The game started there, without the picture and music they had set.', forced: 'To show this line an "if" was taken the other way: with these variables the game would not come here.', jump: 'Nothing in this scene leads to this line, so the game jumped straight to it. The picture and the music may not be the right ones.', failed: 'The game could not load this version.' };
+function recibir(d) {
+  if ('at' in d && d.at) { juego = d.at; verJuego(true); }
+  if ('scene_changed' in d && d.scene_changed === abierta && d.origin !== YO && d.hash !== hash) { if (ta.value === dado && !espera && !enviando) abrir(abierta); else if (!enviando) guardar(); }
+  if ('errors' in d) { escenas.bad = escenas.bad.filter(n => n !== d.scene).concat(d.errors.length ? [d.scene] : []); listar(); if (d.scene === abierta) { errores = d.errors; avisos = d.warnings; problemas(); dibujar(); } }
+  if ('vars' in d && d.scene === abierta) { vars = d.vars; verVars(); }
+  if ('var' in d) for (const v of [...vars, ...extra]) if (v.id === d.var.id) { v.value = d.var.value; verVars(); }
+  if ('arrived' in d) { nota('llego', LLEGO[d.arrived], d.arrived === 'failed'); nota('paro'); }
+  if ('stopped' in d) nota('paro', d.stopped === 'fin' ? `The story ends here (line ${d.line} of scene ${d.scene}).` : `The script stopped by an error at line ${d.line} of scene ${d.scene}.`, d.stopped !== 'fin');
+  if ('took' in d) $('took').textContent = `Shown in ${d.took} ms`;
+  if ('names_errors' in d) nota('nombres', d.names_errors.length ? `names.txt, line ${d.names_errors[0].line}: ${d.names_errors[0].text}` : '', true);
+  if ('scenes' in d) { escenas = d.scenes; listar(); }
+  if (d.closed) { juego = null; verJuego(); nota('cerrado', 'The game window is closed.', false, ['Open the game', () => pedir('open_game', {})]); } else if (d.closed === false) nota('cerrado');
+}
+/* ---- variables */
+function verVars() {
+  const v = [...vars, ...extra.filter(x => !vars.some(y => y.id === x.id))], t = $('vars');
+  if (t.rows.length !== v.length || v.some((x, i) => t.rows[i].dataset.id !== String(x.id))) t.replaceChildren(...v.map(x => {
+    const r = document.createElement('tr'), a = document.createElement('td'), b = document.createElement('td'), i = document.createElement('input'); r.dataset.id = x.id; a.textContent = x.name; i.type = 'number'; i.setAttribute('aria-label', x.name);
+    i.onchange = () => { if (i.value !== '') pedir('var', { name: x.name, value: parseInt(i.value, 10) }).catch(e => nota('var', e.message, true)); }; b.append(i); r.append(a, b); return r;
+  }));
+  v.forEach((x, i) => { const e = t.rows[i].querySelector('input'); if (document.activeElement !== e || e.value === '') e.value = x.value; });
+}
+$('addvar').onsubmit = async e => {
+  e.preventDefault(); const name = $('vname').value.trim(); let v; nota('var');
+  try { v = await pedir('watch', { name }); } catch (_) { try { await pedir('new_var', { name }); v = await pedir('watch', { name }); } catch (x) { nota('var', x.message, true); return; } }
+  if (!extra.some(q => q.id === v.id)) extra.push(v); $('vname').value = ''; verVars();
+};
+/* ---- botones y teclas */
+const ir = async n => { await vaciar(); tocado = 0; pedir('go', { n: abierta, line: n }); };
+$('go').onclick = () => ir(renglon()); $('next').onclick = () => pedir('next', {}); $('again').onclick = async () => { await vaciar(); pedir('restart', { n: abierta }); };
+$('new').onclick = async () => { await vaciar(); const { n } = await pedir('new_scene', {}); escenas = (await pedir('state')).scenes; await abrir(n, true); };
+$('follow').onchange = () => pedir('follow', { value: $('follow').value });
+$('gut').onclick = e => { const n = +e.target.dataset.n; if (n) ir(n); };
+ta.addEventListener('scroll', dibujarYa); new ResizeObserver(dibujar).observe(ta);
+addEventListener('keydown', e => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); $('go').click(); }
+  else if (e.altKey && e.code === 'KeyN') { e.preventDefault(); $('next').click(); }
+  else if (e.altKey && e.code === 'KeyR') { e.preventDefault(); $('again').click(); }
+  else if (e.key === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); guardar(); }
+});
+ta.addEventListener('keydown', e => {                             /* sangria de a cuatro */
+  if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return; const v = ta.value, a = ta.selectionStart, ini = v.lastIndexOf('\n', a - 1) + 1;
+  if (e.key === 'Enter') { const l = v.slice(ini, a), s = l.match(/^\s*/)[0] + (/(?:^\s*(?:choice|sprites|else|if .*|elif .*)|^\s+"(?:[^"\\]|\\.)*"):\s*$/.test(l) ? '    ' : ''); if (s) { e.preventDefault(); document.execCommand('insertText', false, '\n' + s); } }
+  else if (e.key === 'Tab' && !e.shiftKey && a === ta.selectionEnd) { e.preventDefault(); document.execCommand('insertText', false, ' '.repeat(4 - (a - ini) % 4)); }
+  else if (e.key === 'Tab' && e.shiftKey) { const s = v.slice(ini).match(/^ {1,4}/); if (s) { e.preventDefault(); ta.setSelectionRange(ini, ini + s[0].length); document.execCommand('delete'); ta.setSelectionRange(Math.max(ini, a - s[0].length), Math.max(ini, a - s[0].length)); } }
+});
+addEventListener('beforeunload', e => { if (espera || enviando || choque) e.preventDefault(); });
+async function empezar() {
+  const s = await pedir('state'); escenas = s.scenes; avisado = s.warned; juego = s.at; $('follow').value = s.follow; recibir({ closed: !s.running, names_errors: s.names_errors });
+  if (abierta < 0) await abrir(s.open, true); else if (ta.value === dado) await abrir(abierta); else guardar(); listar(); verJuego();
+}
+const ev = new EventSource('events'); ev.onmessage = e => recibir(JSON.parse(e.data));
+ev.onopen = () => { nota('corte'); empezar(); }; ev.onerror = () => nota('corte', 'The editor was closed in the terminal. Start it again and use the address it prints; copy anything not saved.', true);
+</script>
+</html>

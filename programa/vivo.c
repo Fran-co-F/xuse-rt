@@ -8,10 +8,10 @@
  * Ordenes, una por renglon de la entrada estandar (los numeros de instruccion son de la escena ya armada):
  *   archivo NOMBRE<tab>RUTA     hay un archivo nuevo del mod                mapa A:B:N ...    en la proxima recarga, las N instrucciones desde A pasaron a B
  *   recargar ESC I ANTES MODO   0.cd y esa escena cambiaron: mostrar la I (ANTES: cual era, o -1). MODO: 1 el texto entero y sin voz, 2 no moverse
- *   ir ESC I MODO               avanzar         elegir K (desde 1)          var NUMERO VALOR             cartel TEXTO        estado        salir
+ *   ir ESC I MODO               avanzar         elegir K (desde 1)          var NUMERO VALOR             cartel TEXTO        estado        foto RUTA        salir
  * Avisos, en la salida estandar:
  *   @listo    @en ESC I ESPERA    @var NUMERO VALOR    @eleccion N    @fin ESC I    @error ESC I    @llego ESC I COMO MS (como: 0 jugando, 1 forzando
- *   los if, 2 de un salto, 3 no se pudo)    @visto (ese lugar ya se dibujo)    @estado ... */
+ *   los if, 2 de un salto, 3 no se pudo, 4 desde otra etiqueta por la que se entra)    @visto (ese lugar ya se dibujo)    @estado ...    @foto 1 */
 #include "vivo.h"
 #include "../src/mods.h"
 #include "../src/ops.h"
@@ -21,7 +21,7 @@ enum { ELECCION, ENLACE, VARIABLE };
 enum { TOPE_MS = 1500, TOPE_BASES = 40, TOPE_RECIENTES = 16, TOPE_DECISIONES = 64, TOPE_PASOS = 1 << 22 };
 #define NINGUNO 0xffffffffu
 typedef struct { int tipo, esc; uint32_t pc, vez; int32_t a, b; } Hecho;                  /* ELECCION: a = la elegida, desde 1; ENLACE: a = cual, desde 1; VARIABLE: a = numero, b = valor. vez: cuantas iban de esa instruccion */
-typedef struct { int esc, h; uint32_t pc; Bloque b; int32_t glob[N_VAR_GLOBAL]; uint32_t banderas; Bucle buc[MEZCLA_VOCES]; size_t n_buc, hecho0, paso0; } Base;
+typedef struct { int esc, h; uint32_t pc; Bloque b; int32_t glob[N_VAR_GLOBAL]; uint32_t banderas; Bucle buc[MEZCLA_VOCES]; size_t n_buc, hecho0, paso0; bool movida; } Base;
 typedef struct { int esc; uint32_t pc; int valor, n, probadas; bool diario; size_t j; } Decision;
 typedef struct { uint32_t a, b, n; } Tramo;
 
@@ -31,7 +31,7 @@ static struct {
     Base *base[TOPE_BASES], *rec[TOPE_RECIENTES]; int n_base, n_rec, esc, prof; bool vuelta_fresca;
     /* la corrida muda */
     bool rep, llego, fallo; int bi, forzar, t_esc; uint32_t t_pc, t_vez, visto; Hecho *diario; size_t n_diario, j; Decision dec[TOPE_DECISIONES]; int n_dec, i_dec;
-    Bucle buc[MEZCLA_VOCES]; size_t n_buc; uint8_t *alcanza; uint32_t n_alcanza; int d_esc; uint32_t d_pc; uint64_t hasta;
+    Bucle buc[MEZCLA_VOCES]; size_t n_buc; uint8_t *alcanza, *visto_en; uint32_t *ir, *cola, n_alcanza; int max_dec; bool falto; int d_esc; uint32_t d_pc; uint64_t hasta;
     /* lo que se aviso */
     int v_esc, v_espera, v_sel; uint32_t v_pc; int32_t loc[N_VAR_LOCAL], glo[N_VAR_GLOBAL]; bool avisar_visto, sin_voz, quieto; int clic, clic_op;
     Tramo *mapa; size_t n_mapa;
@@ -103,31 +103,50 @@ static bool va(Motor *m, uint32_t k, uint32_t *pc) {             /* el destino k
     const Etiqueta *e = etiqueta_buscar(&m->etiquetas, m->esc.tabla[k].escena, m->esc.tabla[k].etiqueta); if (!e || e->offset / 12 >= m->esc.n_instr) return false;
     *pc = e->offset / 12; return true;
 }
+static bool sigue(const Instr *q) { return q->op != 0x15 && q->op != 0x23 && q->op != 0x30 && q->op != 0x47 && q->op != 0x96; }      /* a la de abajo */
+static bool alcanza(const Motor *m, uint32_t pc);
 static int salidas_switch(Motor *m, const Instr *i, const uint8_t **r) {      /* 0x30: {variable, n, n destinos} */
     if (i->b < 0 || (uint32_t)i->b + 8 > m->esc.tam_pool) return 0;
     *r = m->esc.pool + i->b; uint32_t n = LE32(*r + 4); return n <= (m->esc.tam_pool - (uint32_t)i->b - 8) / 4 ? (int)n : 0;
 }
+static void alcance_soltar(void) { free(V.alcanza); free(V.visto_en); free(V.ir); free(V.cola); V.alcanza = V.visto_en = NULL; V.ir = V.cola = NULL; V.n_alcanza = 0; }
 static void alcance(Motor *m) {                                  /* desde que instrucciones de la escena hay algun camino a la buscada, valgan lo que valgan las variables */
-    uint32_t n = m->esc.n_instr, d; free(V.alcanza); V.alcanza = calloc(n, 1); V.n_alcanza = 0; if (!V.alcanza || V.t_pc >= n) return;
-    uint32_t *ir = malloc((size_t)n * sizeof *ir); if (!ir) return;
+    uint32_t n = m->esc.n_instr, d; alcance_soltar(); V.alcanza = calloc(n, 1); V.visto_en = malloc(n); V.ir = malloc((size_t)n * sizeof *V.ir); V.cola = malloc((size_t)n * sizeof *V.cola);
+    if (!V.alcanza || !V.visto_en || !V.ir || !V.cola || V.t_pc >= n) return;
     V.n_alcanza = n; V.alcanza[V.t_pc] = 1;
     for (uint32_t i = 0; i < n; i++) {
-        const Instr *q = &m->esc.codigo[i]; ir[i] = NINGUNO; uint32_t k = (uint16_t)q->a;
+        const Instr *q = &m->esc.codigo[i]; V.ir[i] = NINGUNO; uint32_t k = (uint16_t)q->a;
         if (q->op == 0x46) { if (q->b < 0 || (uint32_t)q->b + 14 > m->esc.tam_pool) continue; k = LE32(m->esc.pool + q->b + 10); }
         else if (q->op != 0x15 && q->op != 0x16 && q->op != 0x17 && q->op != 0x1a && q->op != 0x22) continue;
-        if (va(m, k, &d)) ir[i] = d;
+        if (va(m, k, &d)) V.ir[i] = d;
     }
     for (bool cambio = true; cambio;) {
         cambio = false;
         for (uint32_t i = n; i-- > 0;) {
             if (V.alcanza[i]) continue;
-            const Instr *q = &m->esc.codigo[i]; const uint8_t *r; bool sigue = q->op != 0x15 && q->op != 0x23 && q->op != 0x30 && q->op != 0x47 && q->op != 0x96;
-            bool si = (sigue && i + 1 < n && V.alcanza[i + 1]) || (ir[i] != NINGUNO && V.alcanza[ir[i]]);
+            const Instr *q = &m->esc.codigo[i]; const uint8_t *r; bool si = (sigue(q) && i + 1 < n && V.alcanza[i + 1]) || (V.ir[i] != NINGUNO && V.alcanza[V.ir[i]]);
             if (q->op == 0x30) for (int s = salidas_switch(m, q, &r); s-- > 0 && !si;) si = va(m, LE32(r + 8 + 4 * s), &d) && V.alcanza[d];
             if (si) V.alcanza[i] = 1, cambio = true;
         }
     }
-    free(ir);
+}
+/* lo mismo desde un solo lugar y sin pasar por `sin`: en una escena que da vueltas, por ahi siempre se llega */
+static bool llega_sin(Motor *m, uint32_t desde, uint32_t sin) {
+    uint32_t n = V.n_alcanza, a = 0, z = 0, d; const uint8_t *r; if (m->esc.id != V.t_esc) return alcanza(m, desde);
+    if (desde >= n) return false;
+    memset(V.visto_en, 0, n); V.visto_en[sin] = 1;
+    #define PONER(x) do { uint32_t q_ = (x); if (q_ < n && !V.visto_en[q_]) { V.visto_en[q_] = 1; V.cola[z++] = q_; } } while (0)
+    PONER(desde);
+    while (a < z) {
+        uint32_t i = V.cola[a++]; const Instr *q = &m->esc.codigo[i]; if (i == V.t_pc) return true;
+        if (sigue(q)) PONER(i + 1);
+        if (V.ir[i] != NINGUNO) PONER(V.ir[i]);
+        if (q->op == 0x30) for (int s = salidas_switch(m, q, &r); s-- > 0;) if (va(m, LE32(r + 8 + 4 * s), &d)) PONER(d);
+        if (q->op == 0x23) for (int k = 0; k < m->est.n_pila; k++) if (m->est.pila[k].escena == V.t_esc) PONER(m->est.pila[k].offset / 12 + 1);
+        if (q->op == 0x47) for (uint32_t k = 0; k < m->sub_prof; k++) if (m->sub_pila[k].escena == V.t_esc) PONER(m->sub_pila[k].offset / 12);
+    }
+    #undef PONER
+    return false;
 }
 static bool alcanza(const Motor *m, uint32_t pc) {               /* desde aca, o al volver a quien llamo */
     if (m->esc.id == V.t_esc && pc < V.n_alcanza && V.alcanza[pc]) return true;
@@ -137,6 +156,23 @@ static bool alcanza(const Motor *m, uint32_t pc) {               /* desde aca, o
         for (int i = 0; i < e->n_pila; i++) if (e->pila[i].escena == V.t_esc && e->pila[i].offset / 12 + 1 < V.n_alcanza && V.alcanza[e->pila[i].offset / 12 + 1]) return true;
     }
     return false;
+}
+
+/* cuando no hay camino desde donde se entro: las otras escenas entran por otra etiqueta. La ultima antes del lugar, desde la que se llega y a la que no lleva nada de esta escena */
+static uint32_t otra_entrada(const Motor *m) {
+    uint32_t n = V.n_alcanza, r = NINGUNO; const uint8_t *c; uint32_t d; if (!n) return r;
+    memset(V.visto_en, 0, n);
+    for (uint32_t i = 0; i < n; i++) {
+        const Instr *q = &m->esc.codigo[i]; if (sigue(q) && i + 1 < n) V.visto_en[i + 1] = 1;
+        if (V.ir[i] != NINGUNO) V.visto_en[V.ir[i]] = 1;
+        if (q->op == 0x30) for (int s = salidas_switch((Motor *)m, q, &c); s-- > 0;) if (va((Motor *)m, LE32(c + 8 + 4 * s), &d)) V.visto_en[d] = 1;
+    }
+    for (int sueltas = 1; sueltas >= 0 && r == NINGUNO; sueltas--)
+        for (size_t i = 0; i < m->etiquetas.n; i++) {
+            const Etiqueta *e = &m->etiquetas.e[i]; uint32_t p = e->offset / 12; if ((int)e->escena != V.t_esc || p >= n || !V.alcanza[p] || (sueltas && V.visto_en[p])) continue;
+            if (r == NINGUNO || (p <= V.t_pc ? r > V.t_pc || p > r : r > V.t_pc && p < r)) r = p;
+        }
+    return r;
 }
 
 /* ---------- la corrida muda ---------- */
@@ -151,7 +187,7 @@ static int decidir(int esc, uint32_t pc, int tipo, int primera, int n) {
         d.valor = V.diario[k].a; d.diario = true; d.j = V.j = k + 1; break;
     }
     if (!d.diario) for (int k = 0; k < V.n_dec; k++) if (!V.dec[k].diario && V.dec[k].esc == esc && V.dec[k].pc == pc) { V.fallo = true; return primera; }      /* dio la vuelta */
-    if (V.n_dec == TOPE_DECISIONES) { V.fallo = true; return primera; }
+    if (V.n_dec >= V.max_dec) { V.falto = true; V.fallo = true; return primera; }
     V.dec[V.n_dec++] = d; V.i_dec = V.n_dec; return d.valor;
 }
 static bool otra_decision(void) {                                /* la ultima que todavia tenga algo por probar */
@@ -166,33 +202,35 @@ static bool torcer(Motor *m, const Instr *i) {
     uint32_t si, k; const uint8_t *r; int32_t *v;
     if (i->op == 0x30) {
         int n = salidas_switch(m, i, &r); if (n < 2 || (LE32(r) == 0x8000u && V.forzar < 2) || !(v = variable_puntero(m, LE32(r)))) return false;
-        int c = *v >= 1 && *v < n ? *v : n; if (va(m, LE32(r + 4 + 4 * c), &k) && alcanza(m, k)) return false;
-        for (int s = 0; s < n; s++) if (va(m, LE32(r + 8 + 4 * s), &k) && alcanza(m, k)) { V.d_esc = m->esc.id; V.d_pc = k; return true; }
+        int c = *v >= 1 && *v < n ? *v : n; if (va(m, LE32(r + 4 + 4 * c), &k) && llega_sin(m, k, m->pc)) return false;
+        for (int s = 0; s < n; s++) if (va(m, LE32(r + 8 + 4 * s), &k) && llega_sin(m, k, m->pc)) { V.d_esc = m->esc.id; V.d_pc = k; return true; }
         return false;
     }
     if (i->op != 0x16 && i->op != 0x17 && i->op != 0x1a) return false;
     if (i->b < 0 || (uint32_t)i->b + 8 > m->esc.tam_pool) return false;
     r = m->esc.pool + i->b; if ((LE32(r) == 0x8000u && V.forzar < 2) || !(v = variable_puntero(m, LE32(r)))) return false;      /* rv: para eso estan las otras respuestas */
-    int32_t n = (int32_t)LE32(r + 4); bool salta = i->op == 0x16 ? *v == n : i->op == 0x17 ? *v != n : *v <= n, ok = va(m, (uint16_t)i->a, &si), por_si = ok && alcanza(m, si), por_no = alcanza(m, m->pc + 1);
+    int32_t n = (int32_t)LE32(r + 4); bool salta = i->op == 0x16 ? *v == n : i->op == 0x17 ? *v != n : *v <= n, ok = va(m, (uint16_t)i->a, &si), por_si = ok && llega_sin(m, si, m->pc), por_no = llega_sin(m, m->pc + 1, m->pc);
     if (salta ? por_si || !por_no : por_no || !por_si) return false;
     V.d_esc = m->esc.id; V.d_pc = salta ? m->pc + 1 : si; return true;
 }
+static int de_largo(Motor *m, Tarea *t) { siguiente_op(m, t); return R_SEGUIR; }
 static void en_op(Motor *m) {                                    /* desde poner_op, antes de que corra */
     if ((int)m->sub_prof > V.prof) { V.prof = (int)m->sub_prof; return; }     /* subescena_abrir: falta limpiar la pagina de antes, y despues pasa otra vez por aca */
     V.prof = (int)m->sub_prof;
     if (m->esc.id != V.esc) { entro(m); V.esc = m->esc.id; }
     const Instr *i = op_actual(m);
     if (V.rep) {
+        for (; V.j < V.n_diario; V.j++) {                        /* las variables que se cambiaron a mano, en el mismo lugar */
+            const Hecho *h = &V.diario[V.j]; if (h->tipo != VARIABLE || h->esc != m->esc.id || h->pc != m->pc || veces(h->esc, h->pc) + 1 < h->vez) break;
+            int32_t *v = variable_puntero(m, (uint32_t)h->a); if (v) *v = h->b;
+            anotar(VARIABLE, m->pc, h->a, h->b); if (V.n_hechos) V.hechos[V.n_hechos - 1].vez = h->vez;
+        }
         if (!V.fallo && m->esc.id == V.t_esc && m->pc == V.t_pc) { uint32_t k = veces(m->esc.id, m->pc) + 1; if (k >= V.t_vez) V.llego = true; V.visto = k; }
         if (V.llego || V.fallo || !i || !alcanza(m, m->pc) || V.n_pasos >= TOPE_PASOS) { V.fallo = !V.llego; m->guion->accion = pausa; return; }
     }
     if (V.n_pasos < TOPE_PASOS && lugar_para((void **)&V.pasos, &V.cap_pasos, V.n_pasos, sizeof *V.pasos)) V.pasos[V.n_pasos++] = leido_num(m->esc.id, m->pc);
+    if (i && i->op == 0x37 && m->cap_id == -1) m->guion->accion = de_largo;                        /* empezando por el medio no hay capitulo que cerrar */
     if (!V.rep) return;
-    for (; V.j < V.n_diario; V.j++) {                            /* las variables que se cambiaron a mano, en el mismo lugar */
-        const Hecho *h = &V.diario[V.j]; if (h->tipo != VARIABLE || h->esc != m->esc.id || h->pc != m->pc || veces(h->esc, h->pc) < h->vez) break;
-        int32_t *v = variable_puntero(m, (uint32_t)h->a); if (v) *v = h->b;
-        anotar(VARIABLE, m->pc, h->a, h->b);
-    }
     if (V.forzar && torcer(m, i)) m->guion->accion = desviar;
 }
 static void r_sonar(void *u, int c, uint32_t n, uint32_t ms, bool rep) {
@@ -231,8 +269,8 @@ static int r_enlace(void *u, const Motor *cm, uint16_t *ind, uint32_t *extra) {
     Motor *m = &V.p->m; (void)u; (void)cm; int n = (int)m->est.texto.n_enlaces; uint32_t d, vez; if (!n) return 0;
     vez = veces(m->esc.id, m->pc);
     if (V.j < V.n_diario) { const Hecho *h = &V.diario[V.j]; if (h->tipo == ENLACE && h->esc == m->esc.id && h->pc == m->pc && h->vez == vez) return seguir_enlace(m, decidir(m->esc.id, m->pc, ENLACE, 1, n), ind, extra); }
-    if (m->esc.id != V.t_esc || alcanza(m, m->pc + 1)) return 0;
-    for (int k = 0; k < n; k++) { const Hipervinculo *h = &m->est.texto.enlaces[k]; if (enlace_activo(m, h) && va(m, (uint32_t)h->indice_tabla, &d) && alcanza(m, d)) return seguir_enlace(m, k + 1, ind, extra); }
+    if (m->esc.id != V.t_esc || llega_sin(m, m->pc + 1, m->pc)) return 0;
+    for (int k = 0; k < n; k++) { const Hipervinculo *h = &m->est.texto.enlaces[k]; if (enlace_activo(m, h) && va(m, (uint32_t)h->indice_tabla, &d) && llega_sin(m, d, m->pc)) return seguir_enlace(m, k + 1, ind, extra); }
     return 0;
 }
 static bool volver_a(const Base *b) {                            /* el motor como estaba al entrar en la escena; sin tocar pantalla ni sonido */
@@ -253,9 +291,14 @@ static bool intento(void) {
     m->op_cb = NULL; return V.llego;
 }
 static bool probar_todo(uint64_t ms) {
-    V.hasta = SDL_GetTicks() + ms; V.n_dec = 0; if (intento()) return true;
+    V.hasta = SDL_GetTicks() + ms; V.max_dec = TOPE_DECISIONES; V.n_dec = 0; if (intento()) return true;
     if (V.visto && V.t_vez > 1) { V.t_vez = V.visto; V.n_dec = 0; if (intento()) return true; }      /* ahora pasa menos veces: la ultima */
-    V.t_vez = 1; while (SDL_GetTicks() <= V.hasta && otra_decision()) if (intento()) return true;
+    /* las otras respuestas, primero las de lo que ya se jugo: con mas, una escena que da vueltas llega igual pero una vuelta mas tarde */
+    int k = 0; for (size_t i = 0; i < V.n_diario; i++) k += V.diario[i].tipo != VARIABLE;
+    for (V.t_vez = 1, V.max_dec = k < 1 ? 1 : k > TOPE_DECISIONES ? TOPE_DECISIONES : k; V.max_dec <= TOPE_DECISIONES; V.max_dec *= 2) {
+        V.n_dec = 0; V.falto = false; do if (intento()) return true; while (SDL_GetTicks() <= V.hasta && otra_decision());
+        if (!V.falto || SDL_GetTicks() > V.hasta) break;
+    }
     return false;
 }
 
@@ -281,25 +324,26 @@ static Base *base_nueva(int esc) {                               /* la escena de
     Base *b = base_tomar(m); if (b) b->n_buc = 0;
     return b;
 }
-static int buscar_base(int esc) {
-    for (int k = V.n_base; k-- > 0;) if (V.base[k]->esc == esc) return k;
-    Base *b = NULL; for (int i = 0; i < V.n_rec; i++) if (V.rec[i]->esc == esc) { b = V.rec[i]; V.rec[i] = V.rec[--V.n_rec]; b->hecho0 = b->paso0 = 0; V.n_hechos = V.n_pasos = 0; break; }
+static int buscar_base(int esc, bool de_nuevo) {
+    for (int k = V.n_base; k-- > 0;) if (V.base[k]->esc == esc && !(de_nuevo && V.base[k]->movida)) return k;
+    Base *b = NULL; for (int i = 0; i < V.n_rec; i++) if (V.rec[i]->esc == esc && !(de_nuevo && V.rec[i]->movida)) { b = V.rec[i]; V.rec[i] = V.rec[--V.n_rec]; b->hecho0 = b->paso0 = 0; V.n_hechos = V.n_pasos = 0; break; }
     if (!b) b = base_nueva(esc);
     if (!b) return -1;
     bases_dejar(0); V.base[V.n_base++] = b; return 0;
 }
 static void llegar(int esc, uint32_t pc, int antes, bool rapido, bool de_nuevo) {
-    Motor *m = &V.p->m; uint64_t t0 = SDL_GetTicks(); int como = 0; V.bi = buscar_base(esc);
+    Motor *m = &V.p->m; uint64_t t0 = SDL_GetTicks(); int como = 0; V.bi = buscar_base(esc, de_nuevo);
     if (V.bi < 0) { V.quieto = true; m->sal = V.normal; decir("llego %d %u 3 0", esc, pc); return; }
     Base *b = V.base[V.bi]; size_t h0 = b->hecho0; if (de_nuevo) { pc = b->pc; V.n_hechos = h0; V.n_pasos = b->paso0; }
     V.t_esc = esc; V.t_pc = pc; V.rep = true; V.t_vez = antes >= 0 ? veces(esc, (uint32_t)antes) : 0; if (!V.t_vez) V.t_vez = 1;       /* la ultima vez que paso por ahi */
     free(V.diario); V.n_diario = V.n_hechos - h0; V.diario = malloc((V.n_diario + 1) * sizeof *V.diario); if (V.diario) memcpy(V.diario, V.hechos + h0, V.n_diario * sizeof *V.diario); else V.n_diario = 0;
     while (V.n_base > V.bi + 1) base_soltar(V.base[--V.n_base]);
-    free(V.alcanza); V.alcanza = NULL; V.visto = 0; V.forzar = 0; m->sal = V.muda; m->cap_inicio_cb = NULL; m->cap_borrar_cb = NULL; m->no_leido_cb = NULL; m->auto_cb = NULL;
-    bool ok = probar_todo(TOPE_MS);
-    if (!ok) { como = 1; for (V.forzar = 1; V.forzar <= 2 && !ok; V.forzar++) ok = probar_todo(TOPE_MS / 4); }
+    alcance_soltar(); V.visto = 0; V.forzar = 0; m->sal = V.muda; m->cap_inicio_cb = NULL; m->cap_borrar_cb = NULL; m->no_leido_cb = NULL; m->auto_cb = NULL;
+    bool ok = probar_todo(TOPE_MS), camino = b->pc < V.n_alcanza && V.alcanza[b->pc];
+    if (!ok && !camino) { uint32_t q = otra_entrada(m); if (q != NINGUNO) { b->pc = q; b->movida = camino = true; como = 4; V.n_diario = 0; V.t_vez = 1; ok = probar_todo(TOPE_MS); } }
+    if (!ok && camino) { como = 1; for (V.forzar = 1; V.forzar <= 2 && !ok; V.forzar++) ok = probar_todo(TOPE_MS / 4); }
     if (!ok) { como = 2; ok = volver_a(b) && pc < m->esc.n_instr; if (ok) m->pc = pc; }
-    free(V.alcanza); V.alcanza = NULL; V.rep = false;
+    alcance_soltar(); V.rep = false;
     if (ok) ver_desde_aca(rapido); else { como = 3; V.quieto = true; m->sal = V.normal; }
     decir("llego %d %u %d %u", esc, pc, como, (unsigned)(SDL_GetTicks() - t0)); V.avisar_visto = true; V.v_esc = -2;
 }
@@ -344,7 +388,10 @@ static int n_enlace(void *u, const Motor *m, uint16_t *ind, uint32_t *extra) {
 static void n_sonar(void *u, int c, uint32_t n, uint32_t ms, bool rep) { if (!V.sin_voz || (c != CANAL_VOZ && c != CANAL_CGVOZ)) V.orig.sonar(u, c, n, ms, rep); }
 
 static void estado(void) {                                       /* para las pruebas: lo que tiene que dar igual que jugando desde el principio */
-    static Espejo e; Programa *p = V.p; espejar(p, &e); uint32_t h[5]; const uint8_t *q[5] = { (uint8_t *)e.vars, (uint8_t *)e.est.capas, (uint8_t *)&e.est.texto, (uint8_t *)e.buc, (uint8_t *)e.est.mods };
+    static Espejo e; Programa *p = V.p; espejar(p, &e); uint32_t h[5], turno[N_CAPAS];
+    for (int i = 0; i < N_CAPAS; i++) { turno[i] = 0; for (int k = 0; k < N_CAPAS; k++) turno[i] += e.est.capas[k].activa && e.est.capas[k].sec < e.est.capas[i].sec; }
+    for (int i = 0; i < N_CAPAS; i++) e.est.capas[i].sec = turno[i];          /* de ese numero solo importa el orden: con Ctrl algunas figuras se crean de una vez */
+    const uint8_t *q[5] = { (uint8_t *)e.vars, (uint8_t *)e.est.capas, (uint8_t *)&e.est.texto, (uint8_t *)e.buc, (uint8_t *)e.est.mods };
     size_t n[5] = { sizeof e.vars, sizeof e.est.capas, sizeof e.est.texto, e.n_buc * sizeof *e.buc, sizeof e.est.mods };
     for (int k = 0; k < 5; k++) { h[k] = 2166136261u; for (size_t i = 0; i < n[k]; i++) h[k] = (h[k] ^ q[k][i]) * 16777619u; }
     bool ic = p->pant.ven.wait_visible; p->pant.ven.wait_visible = false; p->m.dt = 0; pantalla_componer(&p->pant, &p->m); uint32_t im = suma(&p->pant.cuadro); p->pant.ven.wait_visible = ic;
@@ -368,6 +415,7 @@ static bool orden(char *s) {                                     /* false: salir
     else if (sscanf(s, "var %u %d", &id, &v) == 2 && (id & 0x7fff) < (id & 0x8000 ? N_VAR_LOCAL : N_VAR_GLOBAL)) { *variable_puntero(m, id) = v; anotar(VARIABLE, m->pc, (int32_t)id, v); }
     else if (!strncmp(s, "cartel ", 7)) { cartel(V.p, s + 7); V.p->cartel_ms = 4000; }
     else if (!strcmp(s, "estado")) estado();
+    else if (!strncmp(s, "foto ", 5)) decir("foto %d", SDL_SaveFile(s + 5, V.p->pant.cuadro.px, (size_t)PANT_W * PANT_H * 4));
     else if (!strcmp(s, "salir")) return false;
     return true;
 }
