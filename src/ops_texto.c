@@ -383,6 +383,22 @@ bool subescena_abrir(Motor *m, Tarea *t, uint16_t indice_tabla,
 }
 
 static bool ruby_poner(Motor *m), enlace_poner(Motor *m), fuente_poner(Motor *m), sangria_poner(Motor *m);
+/* una de las instrucciones que arman la pagina, sin voz ni esperas; false si no se pudo */
+static bool pagina_instr(Motor *m) {
+    const Instr *q = op_actual(m); RegTexto r; if (!q) return false;
+    switch (q->op) {
+    case 0x40: case 0x41:
+        if (!leer_texto(m, &r)) return false;
+        if (!admite_nombre(m)) r.flags &= (uint16_t)~1u;
+        m->sal.ventana(m->sal.u, true); m->sal.texto(m->sal.u, &r); m->sal.texto_completar(m->sal.u); texto_cursor_agregar(m, &r); enlaces_del_texto(m); return true;
+    case 0x44: return ruby_poner(m);
+    case 0x46: return enlace_poner(m);
+    case 0x49: return fuente_poner(m);
+    case 0x4e: return sangria_poner(m);
+    case 0x52: linea_nueva(m); return true;
+    default: return false;
+    }
+}
 /* 0x46e6f0: vuelve a armar la pagina del estado recuperado, sin voz ni esperas. Si la instruccion a la que se vuelve
  * es la que muestra el texto (modo 0), esa no se repite aca: la ejecuta el guion */
 static bool pagina_rehacer(Motor *m) {
@@ -391,23 +407,37 @@ static bool pagina_rehacer(Motor *m) {
     bool repite = (op == 0x40 || op == 0x41) && m->est.texto.pag[n - 1] == pc, bien = m->est.texto.pag_escena == m->est.escena;
     m->est.texto.cursor_fila = m->est.texto.cursor_col = m->est.texto.lineas_fijas = m->est.texto.col_fija = 0; m->est.texto.n_enlaces = 0;
     for (uint32_t i = 0; bien && i < n - repite; i++) {
-        m->pc = m->est.texto.pag[i]; const Instr *q = op_actual(m); RegTexto r; if (!q) { bien = false; break; }
-        switch (q->op) {
-        case 0x40: case 0x41:
-            if (!(bien = leer_texto(m, &r))) break;
-            if (!admite_nombre(m)) r.flags &= (uint16_t)~1u;
-            m->sal.ventana(m->sal.u, true); m->sal.texto(m->sal.u, &r); m->sal.texto_completar(m->sal.u); texto_cursor_agregar(m, &r); enlaces_del_texto(m); break;
-        case 0x44: bien = ruby_poner(m); break;
-        case 0x46: bien = enlace_poner(m); break;
-        case 0x49: bien = fuente_poner(m); break;
-        case 0x4e: sangria_poner(m); break;
-        case 0x52: linea_nueva(m); break;
-        default: bien = false; break;
-        }
+        m->pc = m->est.texto.pag[i]; bien = pagina_instr(m);
     }
     m->pc = pc; m->texto_ya = repite;
     if (!bien || enl != m->est.texto.n_enlaces || (!repite && (fila != m->est.texto.cursor_fila || col != m->est.texto.cursor_col))) { aviso("escena %d, instr %u: la pagina no se pudo rehacer igual", m->est.escena, pc); m->paginas_mal++; return false; }
     return true;
+}
+/* Lo que falta de la pagina: se siguen los saltos sin condicion dentro de la escena; una condicion, una llamada o un cambio de ventana cortan ahi */
+static bool pagina_seguir(Motor *m) {
+    for (int k = 0; k < 4000; k++) {
+        if (++m->pc >= m->esc.n_instr) m->pc = 0;
+        const Instr *q = op_actual(m); uint32_t esc, off; if (!q) return false;
+        switch (q->op) {
+        case 0x40: case 0x41: case 0x44: case 0x46: case 0x49: case 0x4e: case 0x52: if (!pagina_instr(m)) return false; break;
+        case 0x53: return true;
+        case 0x15:
+            if (!destino(m, (uint16_t)q->a, &esc, &off) || esc != (uint32_t)m->est.escena || off % 12 || off / 12 >= m->esc.n_instr) return false;
+            m->pc = off / 12 ? off / 12 - 1 : m->esc.n_instr - 1; break;
+        case 0x16: case 0x17: case 0x1a: case 0x22: case 0x23: case 0x30: case 0x47: case 0x4a: case 0x4c: case 0x4f: case 0x62: case 0x94: case 0x96: return false;
+        default: break;
+        }
+    }
+    return false;
+}
+int motor_pagina(const Motor *m, const Salida *sal) {
+    uint32_t n = m->est.texto.n_pag; if (!n || m->est.texto.pag_escena != m->est.escena) return 0;
+    Motor *c = malloc(sizeof *c); if (!c) return 0;
+    *c = *m; c->sal = *sal; c->enl_texto = 0; bool bien = true;
+    c->est.texto.cursor_fila = c->est.texto.cursor_col = c->est.texto.lineas_fijas = c->est.texto.col_fija = 0; c->est.texto.n_enlaces = 0;
+    for (uint32_t i = 0; bien && i < n; i++) { c->pc = c->est.texto.pag[i]; bien = pagina_instr(c); }
+    int r = !bien ? 0 : espera_sola(c) || pagina_seguir(c) ? 1 : 2;
+    free(c); return r;
 }
 void motor_retomar(Motor *m) {                           /* 0x46e6f0 al cargar una partida: la escena y el Estado ya estan puestos */
     m->dt = 0; pagina_rehacer(m); poner_op(m, m->guion);
