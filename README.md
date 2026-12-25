@@ -9,6 +9,8 @@ A reimplementation in C of the **Xuse** engine for the visual novel **最果て�
 
 The documentation is in English. The code, its comments and the commit messages are in Spanish.
 
+**[Download for Windows and Android](https://github.com/Fran-co-F/xuse-rt/releases/latest)**. On Linux, [build it](#quick-start-linux).
+
 ## Guides
 
 | | |

@@ -32,9 +32,9 @@ desktop's scale on Wayland, start it with `SDL_VIDEO_WAYLAND_SCALE_TO_DISPLAY=0`
 
 ## Windows
 
-64-bit Windows 10 or newer. Take the folder `dist/xuse-rt-windows/` made by `make windows` ([building.md](building.md#windows)) and do one of these:
+64-bit Windows 10 or newer. Unpack `xuse-rt-windows-x64.zip` from the [releases](https://github.com/Fran-co-F/xuse-rt/releases/latest), or [build it](building.md#windows), and do one of these:
 
-- copy its contents into the game folder and double-click `xuse-rt.exe`;
+- copy the contents of its folder into the game folder and double-click `xuse-rt.exe`;
 - drag the game folder onto `xuse-rt.exe`;
 - run `xuse-rt.exe "D:\path\to\game"`.
 
@@ -44,7 +44,7 @@ If the text does not appear, install the Japanese Supplemental Fonts (Settings, 
 
 Android 7 or newer, 64-bit.
 
-1. Install `xuse-rt.apk` ([building.md](building.md#android)) and open it once. It asks for access to all files and creates the folder `xuse-rt/` in the internal storage.
+1. Install `xuse-rt.apk` from the [releases](https://github.com/Fran-co-F/xuse-rt/releases/latest), or [build it](building.md#android), and open it once. It asks for access to all files and creates the folder `xuse-rt/` in the internal storage.
 2. Copy the game folder's contents into `xuse-rt/juego/`. If the game is somewhere else, such as the SD card, choose "Elegir..." and tap any file inside it.
 3. **Font**: copy `msgothic.ttc` from a PC with Windows (`C:\Windows\Fonts`) into `xuse-rt/partidas/`. Without it the game uses Android's Japanese font and says so at the start.
 4. **Anime4K and bicubic** (optional): they need Vulkan, so on Android they start off. In the game's options, on the `xuse-rt` page, tick the Vulkan box, accept, and open the
