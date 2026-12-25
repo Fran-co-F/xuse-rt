@@ -57,6 +57,7 @@ def poner(z, n, t, que, renglon, respuestas=(), vez=1, como=0, igual=True, curso
 def donde_esta(z, n, que, renglon, respuestas=(), vez=1, como=0, igual=True):
     l = z.t.texto[n].split('\n'); r = next(i + 1 for i, x in enumerate(l) if renglon in x); d = z.linea(*z.donde); ver(z.donde[0] == n and d == r, f'{que}: esta en {z.donde[0]}, renglon {d}, y va {r}'); ver(z.como == como, f'{que}: llego de la forma {z.como}, no {como}')
     if igual: a, b = estado(z), jugar(z, n, respuestas, r, vez); ver(a == b, f'{que}: distinto de jugarlo desde el principio: {[(x, a[x], (b or {}).get(x)) for x in a if a[x] != (b or {}).get(x)]}')
+def renglon_de(z): l = z.linea(*z.donde) if z.donde else None; return z.t.texto[z.donde[0]].split('\n')[l - 1] if l else ''
 tiempos = []
 
 def principal(d):
@@ -118,7 +119,9 @@ goto scene {n}
     # un bucle sin salida no cuelga la ventana, ni en un cuadro ni en muchos
     z.ir(n, 12); quieto(z); t = z.t.texto[n]
     for que, x in (('un bucle cerrado', 'sin_fin:\ngoto sin_fin\n'), ('un bucle con esperas', 'sin_fin:\nwait frame\ngoto sin_fin\n'), ('un bucle con textos', 'sin_fin:\n"otra vez"\ngoto sin_fin\n')):
-        t0 = time.time(); poner(z, n, t.replace('"tres, cambiado"\n', x + '"tres, cambiado"\n"y mas"\n').replace('"y mas"\n', ''), que + ' al agregarlo', x.split('\n')[1] if 'textos' in que else x.split('\n')[0], igual=False) if 'textos' in que else z.cambio(n, t.replace('"tres, cambiado"\n', x + '"tres, cambiado"\n'))
+        t0 = time.time(); nuevo = t.replace('"tres, cambiado"\n', x + '"tres, cambiado"\n')
+        if 'textos' in que: poner(z, n, nuevo, que + ' al agregarlo', '"otra vez"', igual=False)
+        else: z.cambio(n, nuevo)
         time.sleep(.3); z.ir(n, next(i + 1 for i, q in enumerate(z.t.texto[n].split('\n')) if 'tres, cambiado' in q)); k = z.llegadas; esperar(lambda: z.llegadas > k or z.espera); quieto(z); ver(z.como == 2, f'{que}: mas abajo se llega de un salto ({z.como})'); a = estado(z); ver(a and time.time() - t0 < 8 * LENTO, f'{que}: la ventana contesta')
     poner(z, n, t.replace('"tres, cambiado"', '"tres"'), 'sacado el bucle', '"tres"')
     # la escena vuelve a empezar: la segunda vuelta
@@ -155,7 +158,6 @@ back
     pagina(z, n); guardado = [x for x in os.listdir(d + '/datos') if x.endswith('.xrt')]; z.v.cerrar(); ver(not guardado and not [x for x in os.listdir(d + '/datos') if x.endswith('.xrt')], f'no guarda partidas {guardado}')
     v = sorted(tiempos); print(f'  de editar a verlo: {len(v)} cambios, mediana {v[len(v) // 2]:.0f} ms, el peor {v[-1]:.0f} ms; guardando en el disco, {disco:.0f} ms')
     return z
-def renglon_de(z): l = z.linea(*z.donde) if z.donde else None; return z.t.texto[z.donde[0]].split('\n')[l - 1] if l else ''
 
 def pagina(z, n):
     """el servidor: quien puede pedir que"""
@@ -192,6 +194,6 @@ with tempfile.TemporaryDirectory(prefix='vivo') as d:
     def nuevo(s, *a):
         global Z
         viejo(s, *a); Z = s
-    Sesion.__init__ = nuevo; Otro.__init__ = Otro.__init__
+    Sesion.__init__ = nuevo
     principal(d); larga(d)
 print(f'{bien} bien, {mal} mal'); sys.exit(mal > 0)

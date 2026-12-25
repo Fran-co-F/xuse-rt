@@ -218,6 +218,12 @@ probar_mods: prueba_mods
 	./prueba_mods $(if $(JUEGO),"$(JUEGO)/HD") 2>build/prueba_mods/avisos.txt || { tail -20 build/prueba_mods/avisos.txt; exit 1; }
 	python3 -I tools/prueba_traducir.py $(if $(JUEGO),"$(JUEGO)")
 	python3 -I tools/prueba_guion_py.py $(if $(JUEGO),"$(JUEGO)")
+# make probar_vivo JUEGO=...: el editor en vivo (guion.py vivo) con el juego y su pagina, sin ventana. La pagina, si hay un navegador de la familia de Chromium
+probar_vivo: xuse-rt
+	python3 tools/probar_vivo.py ./xuse-rt
+	python3 tools/probar_pagina.py ./xuse-rt
+probar_vivo_asan: build/asan/xuse-rt
+	python3 tools/probar_vivo.py build/asan/xuse-rt
 probar_mods_asan: build/asan/prueba_mods
 	mkdir -p build/prueba_mods
 	./build/asan/prueba_mods $(if $(JUEGO),"$(JUEGO)/HD") 2>build/prueba_mods/avisos.txt || { tail -20 build/prueba_mods/avisos.txt; exit 1; }
@@ -281,7 +287,7 @@ endif
 clean:
 	rm -rf build manifiesto corromper prueba_guion prueba_ops prueba_texto prueba_ui prueba_lectura prueba_guardar comparar_traza comparar_fotos xuse-rt prueba_mezcla prueba_partida prueba_video prueba_opciones prueba_mineria prueba_mods prueba_paginas prueba_gestos prueba_fuente prueba_movil prueba_nitido
 
-.PHONY: probar_mods probar_mods_asan probar_opciones probar_opciones_asan all programa probar_programa probar_mineria comparar fotos test asan clean
+.PHONY: probar_vivo probar_vivo_asan probar_mods probar_mods_asan probar_opciones probar_opciones_asan all programa probar_programa probar_mineria comparar fotos test asan clean
 
 # Windows (docs/windows.md): make windows, make probar_windows
 include win/win.mk

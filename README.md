@@ -16,7 +16,7 @@ The documentation is in English. The code, its comments and the commit messages 
 | [Installing and playing](docs/installing.md) | what you need, each system, controls, settings, problems |
 | [Building](docs/building.md) | Linux, Windows, Android, and the tests |
 | [Mods and translations](docs/mods.md) | replacing files, and translating the script in UTF-8 |
-| [Editing the script](docs/script.md) | adding and changing lines, choices, pictures and whole scenes |
+| [Editing the script](docs/script.md) | adding and changing lines, choices, pictures and whole scenes, with the game open and showing each change |
 | [Opcodes](docs/opcodes.md) | the script format and every instruction |
 
 ## Status

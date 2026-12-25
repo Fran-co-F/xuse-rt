@@ -177,8 +177,9 @@ int op40_texto(Motor *m, Tarea *t) { /* 0x4771c0 */
 }
 
 static int limpiar_al_entrar(Motor *m, Tarea *t) {        /* 0x46ee20: pagina nueva (0x4870c0) y sigue la op a la que se salto */
-    m->texto_espera = 0; m->est.texto.banderas = 0; texto_cursor_limpiar(m);
-    if (m->sal.texto_evento) m->sal.texto_evento(m->sal.u, TX_EV_FIN_PAGINA);
+    m->texto_espera = 0; m->est.texto.banderas = 0;
+    if (m->sal.texto_evento) m->sal.texto_evento(m->sal.u, TX_EV_FIN_PAGINA);      /* con la pagina todavia en el estado: la usa programa/vivo.c */
+    texto_cursor_limpiar(m);
     poner_op(m, t); return R_SEGUIR;
 }
 static int cuadro_y_sigue(Motor *m, Tarea *t) { (void)m; t->accion = t->accion_sig; t->accion_sig = NULL; return R_CUADRO; }   /* 0x40aac0 */
@@ -241,8 +242,9 @@ static int esperar_p(Motor *m, Tarea *t) {               /* 0x476d20: pagina nue
     if (!esperar_clic(m)) return R_CUADRO;
     if (m->enl_vivo && m->auto_cb) m->auto_cb(m->hooks_u, 4); /* 0x476d20:49 */
     m->texto_espera = 0;
-    m->est.texto.banderas = 0; texto_cursor_limpiar(m);
-    if (m->sal.texto_evento) m->sal.texto_evento(m->sal.u, TX_EV_FIN_PAGINA);
+    m->est.texto.banderas = 0;
+    if (m->sal.texto_evento) m->sal.texto_evento(m->sal.u, TX_EV_FIN_PAGINA);      /* con la pagina todavia en el estado: la usa programa/vivo.c */
+    texto_cursor_limpiar(m);
     siguiente_op(m, t); return R_CUADRO;
 }
 static int espera_op(Motor *m, Tarea *t, Accion a) { /* 0x476a80 */

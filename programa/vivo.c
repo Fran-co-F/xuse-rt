@@ -21,7 +21,7 @@ enum { ELECCION, ENLACE, VARIABLE };
 enum { TOPE_MS = 1500, TOPE_BASES = 40, TOPE_RECIENTES = 16, TOPE_DECISIONES = 64, TOPE_PASOS = 1 << 22 };
 #define NINGUNO 0xffffffffu
 typedef struct { int tipo, esc; uint32_t pc, vez; int32_t a, b; } Hecho;                  /* ELECCION: a = la elegida, desde 1; ENLACE: a = cual, desde 1; VARIABLE: a = numero, b = valor. vez: cuantas iban de esa instruccion */
-typedef struct { int esc, h; uint32_t pc; Bloque b; int32_t glob[N_VAR_GLOBAL]; uint32_t banderas; Bucle buc[MEZCLA_VOCES]; size_t n_buc, hecho0, paso0; bool movida; } Base;
+typedef struct { int esc, h; uint32_t pc; Bloque b; int32_t glob[N_VAR_GLOBAL]; uint32_t banderas; Bucle buc[MEZCLA_VOCES]; size_t n_buc, hecho0, paso0; bool movida, vent; } Base;
 typedef struct { int esc; uint32_t pc; int valor, n, probadas; bool diario; size_t j; } Decision;
 typedef struct { uint32_t a, b, n; } Tramo;
 
@@ -32,6 +32,7 @@ static struct {
     /* la corrida muda */
     bool rep, llego, fallo; int bi, forzar, t_esc; uint32_t t_pc, t_vez, visto; Hecho *diario; size_t n_diario, j; Decision dec[TOPE_DECISIONES]; int n_dec, i_dec;
     Bucle buc[MEZCLA_VOCES]; size_t n_buc; uint8_t *alcanza, *visto_en; uint32_t *ir, *cola, n_alcanza; int max_dec; bool falto; int d_esc; uint32_t d_pc; uint64_t hasta;
+    bool vent; int pag_esc; Estado pag;      /* la ventana, y en pag.texto la ultima pagina que ya se paso: sigue a la vista hasta el proximo texto */
     /* lo que se aviso */
     int v_esc, v_espera, v_sel; uint32_t v_pc; int32_t loc[N_VAR_LOCAL], glo[N_VAR_GLOBAL]; bool avisar_visto, sin_voz, quieto; int clic, clic_op;
     Tramo *mapa; size_t n_mapa;
@@ -85,7 +86,7 @@ static Base *base_tomar(Motor *m) {                              /* este momento
     uint32_t o = m->est.offset; m->est.offset = 0; bool ok = partida_tomar(m, NULL, &b->b); m->est.offset = o;      /* el lugar va aparte: cambia con cada version de la escena */
     if (!ok) { base_soltar(b); return NULL; }
     b->esc = m->esc.id; b->h = hondura(m); b->pc = m->pc; memcpy(b->glob, m->vars_global, sizeof b->glob); b->banderas = m->banderas_extra;
-    b->n_buc = mezcla_bucles(&V.p->z, b->buc, MEZCLA_VOCES); b->hecho0 = V.n_hechos; b->paso0 = V.n_pasos; return b;
+    b->n_buc = mezcla_bucles(&V.p->z, b->buc, MEZCLA_VOCES); b->hecho0 = V.n_hechos; b->paso0 = V.n_pasos; b->vent = V.vent; return b;
 }
 static void entro(Motor *m) {                                    /* a otra escena */
     int h = hondura(m), k = V.n_base;
@@ -242,9 +243,10 @@ static void r_callar(void *u, int c, uint32_t n, uint32_t ms) { (void)u; (void)m
 static bool r_no(void *u, int c) { (void)u; (void)c; return false; }
 static bool r_si(void *u) { (void)u; return true; }
 static bool r_nada_activo(void *u) { (void)u; return false; }
-static void r_texto(void *u, const RegTexto *t) { (void)u; (void)t; }
+static void r_texto(void *u, const RegTexto *t) { (void)u; (void)t; V.pag.texto.n_pag = 0; }
+static void r_evento(void *u, int ev) { (void)u; if (ev == TX_EV_FIN_PAGINA) { V.pag.texto = V.p->m.est.texto; V.pag_esc = V.p->m.est.escena; } else if (ev == TX_EV_LIMPIAR) V.pag.texto.n_pag = 0; }
 static void r_u(void *u) { (void)u; }
-static void r_ventana(void *u, bool v) { (void)u; (void)v; }
+static void r_ventana(void *u, bool v) { (void)u; V.vent = v; }
 static void r_aspecto(void *u, int32_t a) { (void)u; (void)a; }
 static void r_pos(void *u, int32_t x, int32_t y) { (void)u; (void)x; (void)y; }
 static void r_fuente(void *u, const uint8_t r[16]) { (void)u; (void)r; }
@@ -277,7 +279,7 @@ static bool volver_a(const Base *b) {                            /* el motor com
     Motor *m = &V.p->m; V.n_hechos = b->hecho0; V.n_pasos = b->paso0; m->op_cb = NULL;
     if (!partida_poner(m, NULL, &b->b)) return false;
     if (b->pc >= m->esc.n_instr) return false;
-    memcpy(m->vars_global, b->glob, sizeof b->glob); m->banderas_extra = b->banderas; memcpy(V.buc, b->buc, sizeof V.buc); V.n_buc = b->n_buc;
+    memcpy(m->vars_global, b->glob, sizeof b->glob); m->banderas_extra = b->banderas; memcpy(V.buc, b->buc, sizeof V.buc); V.n_buc = b->n_buc; V.vent = b->vent; V.pag.texto.n_pag = 0;
     m->pc = b->pc; V.esc = b->esc; V.prof = (int)m->sub_prof; return true;
 }
 static bool intento(void) {
@@ -316,12 +318,15 @@ static void ver_desde_aca(bool rapido) {                         /* el motor que
     m->texto_espera = 0; m->skip = m->autom = m->trans_saltada = false; m->input = m->flanco = 0; p->flanco = 0; m->est.offset = m->pc * 12;
     foto_olvidar(p); ventana_reiniciar(&p->pant.ven, m); historial_limpiar(&p->hist);
     V.rep = false; V.prof = (int)m->sub_prof; V.esc = m->esc.id; V.quieto = false; m->op_cb = en_op;
-    motor_retomar(m); m->texto_ya = rapido; V.sin_voz = rapido; V.clic = 0; V.v_sel = 0;
+    bool vent = V.vent; if (!m->est.texto.n_pag && V.pag.texto.n_pag && V.pag_esc == m->esc.id) {       /* la pagina que ya se paso, por ejemplo la de atras de una eleccion */
+        static Estado e; e.texto = m->est.texto; m->est.texto = V.pag.texto; m->op_cb = NULL; motor_retomar(m); m->sal.texto_evento(m->sal.u, TX_EV_FIN_PAGINA); m->est.texto = e.texto; m->op_cb = en_op;
+    }
+    motor_retomar(m); m->sal.ventana(m->sal.u, vent); m->texto_ya = rapido; V.sin_voz = rapido; V.clic = 0; V.v_sel = 0;
 }
 static Base *base_nueva(int esc) {                               /* la escena desde cero, como con --escena */
     Motor *m = &V.p->m; m->op_cb = NULL; m->sal = V.muda; mezcla_callar(&V.p->z, CANAL_SE, 0, 0); reiniciar_motor(m); memset(m->vars_global, 0, sizeof m->vars_global);
     V.n_hechos = V.n_pasos = 0; if (!motor_empezar(m, esc)) return NULL;
-    Base *b = base_tomar(m); if (b) b->n_buc = 0;
+    Base *b = base_tomar(m); if (b) { b->n_buc = 0; b->vent = false; }
     return b;
 }
 static int buscar_base(int esc, bool de_nuevo) {
@@ -385,6 +390,7 @@ static int n_enlace(void *u, const Motor *m, uint16_t *ind, uint32_t *extra) {
     if (r == 1) for (uint32_t k = 0; k < m->est.texto.n_enlaces; k++) if (m->est.texto.enlaces[k].indice_tabla == *ind && m->est.texto.enlaces[k].extra == *extra) { anotar(ENLACE, m->pc, (int32_t)k + 1, 0); break; }
     return r;
 }
+static void n_ventana(void *u, bool v) { V.vent = v; V.orig.ventana(u, v); }
 static void n_sonar(void *u, int c, uint32_t n, uint32_t ms, bool rep) { if (!V.sin_voz || (c != CANAL_VOZ && c != CANAL_CGVOZ)) V.orig.sonar(u, c, n, ms, rep); }
 
 static void estado(void) {                                       /* para las pruebas: lo que tiene que dar igual que jugando desde el principio */
@@ -426,7 +432,7 @@ static void apretar(Programa *p) {
     const SelEstado *q = &p->pant.ven.sel; if (!q->activa || V.clic_op > q->n) { V.clic = 0; return; }
     if ((q->banderas & 5u) != 1u && V.clic == 4) return;         /* todavia se esta abriendo */
     p->mx = (float)(q->base_x + q->btn_w / 2); p->my = (float)(q->base_y + 49 * (V.clic_op - 1) + q->btn_h / 2); V.clic--;
-    if (V.clic == 2) { p->flanco |= E_CLIC; p->input |= E_CLIC; } else if (V.clic == 1) p->input &= ~E_CLIC;
+    if (V.clic == 2) { p->flanco |= E_CLIC; p->input |= E_CLIC; } else if (V.clic == 1) p->input &= ~E_CLIC; else if (!V.clic) p->mx = p->my = -1;      /* que no quede marcada una opcion de la proxima eleccion */
 }
 static void avisar(Programa *p) {
     Motor *m = &p->m; const SelEstado *q = &p->pant.ven.sel; bool espera = m->texto_espera == 2 || m->texto_espera == 3 || espera_atiende(m); int sel = q->activa && (q->banderas & 5u) == 1u ? q->n : 0;
@@ -454,8 +460,8 @@ int vivo_vuelta(Programa *p, uint32_t dt) {
 bool vivo_activo(void) { return V.si; }
 bool vivo_abrir(Programa *p, int escena) {
     V.si = true; V.p = p; p->sin_titulo = true; p->opc.sin_foco = true; p->opc.confirmar_salir = false; p->m.op_cb = NULL; V.v_esc = -2;
-    V.orig = V.normal = p->m.sal; V.normal.sonar = n_sonar; V.normal.seleccion_elegida = n_elegida; V.normal.enlace_clic = n_enlace;
-    V.muda = (Salida){ .u = p, .sonar = r_sonar, .callar = r_callar, .suena = r_no, .texto = r_texto, .texto_listo = r_si, .texto_completar = r_u, .ventana = r_ventana, .ventana_aspecto = r_aspecto, .ventana_pos = r_pos,
+    V.orig = V.normal = p->m.sal; V.normal.sonar = n_sonar; V.normal.ventana = n_ventana; V.normal.seleccion_elegida = n_elegida; V.normal.enlace_clic = n_enlace;
+    V.muda = (Salida){ .u = p, .sonar = r_sonar, .callar = r_callar, .suena = r_no, .texto = r_texto, .texto_evento = r_evento, .texto_listo = r_si, .texto_completar = r_u, .ventana = r_ventana, .ventana_aspecto = r_aspecto, .ventana_pos = r_pos,
         .fuente = r_fuente, .ruby = r_ruby, .hipervinculo = r_hiper, .sangria = r_sangria, .seleccion_abrir = r_abrir, .seleccion_elegida = r_elegida, .creditos_abrir = r_aspecto, .video_abrir = r_video,
         .pantalla_activa = r_nada_activo, .pantalla_titulo = r_u, .pantalla_extra = r_extra, .trans_capturar = r_capturar, .trans_nivel = r_nivel, .enlace_clic = r_enlace };
     E.m = SDL_CreateMutex(); SDL_Thread *h = E.m ? SDL_CreateThread(leer_entrada, "vivo", NULL) : NULL; if (!h) return false;

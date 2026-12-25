@@ -5,6 +5,7 @@ jumps, chapters and variables can be added, removed, moved or changed, and new s
 
 > The text files contain **the whole script**. Opening them spoils the game.
 
+- [Live editing](#live-editing): change a line and see it in the game at once
 - [Start here](#start-here)
 - [A page of dialogue](#a-page-of-dialogue)
 - [Step by step](#step-by-step): [texts](#add-texts), [a choice](#add-a-choice), [a new scene](#add-a-scene), [removing](#remove-something), [moving a label](#move-or-rename-a-label)
@@ -15,6 +16,58 @@ jumps, chapters and variables can be added, removed, moved or changed, and new s
 **This or `traducir.py`?** To translate, use `traducir.py` ([mods.md](mods.md#translating-the-script)): it never moves an instruction, so saves are safe. To change
 what happens, use this one. Of two mods with the same scene only the last one counts, and both tools write `0.cd`, so do not keep both active: start from the
 translation instead (`desarmar GAME FOLDER TRANSLATION_MOD`), build your mod, and turn the translation mod off.
+
+## Live editing
+
+```sh
+python3 tools/guion.py vivo script/ /path/to/game /path/to/game/mods/20-mine/
+```
+
+This opens the game in its window, and the editor in your browser. Change a line on the page: a moment after you stop typing, the game goes back to that same
+place with the change applied. `script/` is where the text files go, and is filled the first time; the last folder is the mod being built. Both can be used
+later with `armar`. Ctrl+C in the terminal ends everything. Python 3 is all it needs, and nothing is downloaded.
+
+It starts in a **practice scene** with an invented text, not in the story. Try things there: change the texts, a number, the choice. The scenes of the game are in
+the list on the left, by number only, and open after a warning, because they show the script. The practice scene is part of the mod, as a new scene that nothing
+leads to: empty it and write your own there.
+
+| On the page | |
+|---|---|
+| typing | saves the file, builds that scene and shows the edited line. *After an edit, show: where the game was* keeps the game where it is |
+| Ctrl+Enter, or a click on a line number | takes the game to that line |
+| Next, Alt+N | what a click in the game does. In a choice there is also a button for each option |
+| Restart scene, Alt+R | from the beginning, with the variables as they were on entering |
+| the marked line | where the game is. Play in the window and the mark follows |
+| Variables | the ones this scene uses. Type a value and the game has it at once. Adding a name that does not exist creates it, in `names.txt` |
+| New scene | creates the next number and opens it. The game gets there with `goto scene N` |
+| Ctrl+Z | undoes, also in the game |
+
+If a line is wrong, the error shows next to it, at the top of the page and in the game's window, and the game stays in the last version that worked.
+
+**With your own editor:** the files in `script/` are also watched, so saving from VS Code or vim does the same. With `--sin-pagina` there is no page: errors are
+written in the terminal, and closing the game's window ends. If a file changes on disk while it has unsaved changes on the page, the page asks which one to keep.
+
+### How it gets to a line
+
+What a line looks like depends on what came before it, so the game goes back to where it entered the scene and plays it again, silent and very fast, giving the
+same answers in the choices and links, and with the variables you set by hand. If the line is on another branch, it picks the answers that lead there. The page
+says so when that was not enough:
+
+| Notice | Meaning |
+|---|---|
+| Only other scenes lead to this line… | it is after a label that only other scenes jump to. The game started at that label, without the picture and music of the scene before |
+| …an "if" was taken the other way | with these variables the game would not come here. Set the variable by hand to see it as it would be |
+| Nothing in this scene leads to this line… | the game jumped straight to it, so the picture and music may be wrong. Also when it takes too long, as with an endless loop before the line |
+| The script stopped by an error… | the game stopped there. Fix it, or go to another line |
+
+### Options, files and safety
+
+`--sin-navegador` prints the address without opening it, `--puerto N` uses a fixed port, `--programa FILE` says which xuse-rt to use, and `--datos FOLDER` where to
+keep its data. By default the data goes to `script/.live/`, with a copy of your `xuse-rt.ini`. **Your saves are not touched**, and nothing done here is saved as
+read or unlocked. The game's messages are in `script/.live/log.txt`.
+
+The page only answers this computer, at an address with a random code that changes every time, and it can only read and write the `.scene` files and `names.txt` of that
+folder. Do not share the address while it is open.
 
 ## Start here
 
