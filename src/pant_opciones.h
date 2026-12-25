@@ -18,7 +18,7 @@ enum {
     PO_PROPIA = PO_PAGINAS, PO_PROPIAS = 8, PO_ID_PROPIA = 0x9000,       /* el control n de esa pagina es PO_ID_PROPIA + n */
 };
 /* textos en CP932. n = 0: casilla; si no, se elige una de n, y nombre(i) da como se llama (vale hasta la llamada siguiente) */
-typedef struct { const char *rotulo, *ayuda; int valor, n, def; const char *(*nombre)(int i); } PoPropia;
+typedef struct { const char *rotulo, *ayuda; int valor, n, def; const char *(*nombre)(int i); const int *pct; } PoPropia;        /* pct: si no es NULL, a que tamano va cada nombre, de muestra */
 /* lo que se toca con el teclado, ademas de los controles de la pagina */
 enum { PO_ARBOL = -1, PO_BTN_OK = 100, PO_BTN_CANCELAR = 101, PO_BTN_DEFECTO = 102 };
 

@@ -94,6 +94,7 @@ int main(int argc, char **argv) {
     if (!pantalla_abrir(&p->pant, p->hd, &p->m.azar) || !motor_empezar(&p->m, escena)) return fallo("No se pudo empezar.", "");
     if (instr) { if (!saltar(&p->m, (uint32_t)escena, instr * 12u)) return fallo("No se pudo empezar.", ""); poner_op(&p->m, p->m.guion); }
     ventana_motor(&p->pant.ven, &p->m); if (!poner_fuente(p, fuente)) cartel(p, JP_CART_FUENTE);
+    ventana_tam_texto(&p->pant.ven, ajuste_entero(ini, "tam_texto", 100, 150, 100));
     if (!exe_cargar(&p->exe, p->juego, &p->m.etiquetas)) aviso("sin Farthest2015.exe (bin/ o la carpeta del juego), o de otra version: los extras y los creditos quedan apagados");
     ui_comun_abrir(&p->ui, p->hd, p->pant.ven.fuente); p->ui.exe = &p->exe; ui_pausa_iniciar(&p->pausa);
     p->ui.se_sys = s_sys; p->ui.se_u = p; p->lineas_rueda = renglones_rueda();

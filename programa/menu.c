@@ -16,7 +16,7 @@ void abrir_opciones(Programa *p) {
 int paso_opciones(Programa *p, uint32_t dt) {
     int acc = pant_opciones_paso(&p->p_opciones, dt, p->input, p->flanco, p->rueda, p->letra, (int)p->mx, (int)p->my);
     if (acc == PO_CAMBIO) opciones_volumen(&p->p_opciones.actual, &p->z);        /* 0x482f40: solo los volumenes se escuchan antes de aceptar */
-    if (acc != PO_SIGUE) { PropiasValores v = propias_valores(&p->p_opciones); propias_ver(&v); if (acc == PO_ACEPTAR && !p->prueba) propias_guardar(p, &v); }
+    if (acc != PO_SIGUE) { PropiasValores v = propias_valores(&p->p_opciones); propias_ver(p, &v); if (acc == PO_ACEPTAR && !p->prueba) propias_guardar(p, &v); }
     if (acc == PO_ACEPTAR || acc == PO_CANCELAR) {
         p->opc = p->p_opciones.actual;
         opciones_aplicar(&p->opc, &p->m, &p->pant.ven, &p->z);

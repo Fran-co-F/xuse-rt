@@ -175,7 +175,7 @@ static void actualizar_grises(PantOpciones *po) {
 }
 
 static void nombrar(PantOpciones *po, PoControl *k) {
-    const PoPropia *q = &po->prop[k->prop]; const char *s = q->nombre(q->valor); int tam = TAM;
+    const PoPropia *q = &po->prop[k->prop]; const char *s = q->nombre(q->valor); int tam = q->pct ? TAM * q->pct[q->valor] / 100 : TAM;
     while (tam > 10 && ui_texto_ancho(po->u->fuente, 1, s, tam, 400, 6) > ELEGIR_W - 52) tam--;
     k->tam_e = tam; ui_texto_crear(&k->elegido, po->u->fuente, 1, s, tam, 400, 0xffffffu, false, 6, 700, 24);
 }

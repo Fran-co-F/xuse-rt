@@ -136,7 +136,7 @@ typedef struct { int v[PO_PROPIAS], antes[PO_PROPIAS]; } PropiasValores;
 void propias_iniciar(int puerto, int capturas);           /* propias.c: la pagina de opciones de xuse-rt.ini */
 void propias_abrir(Programa *p);
 PropiasValores propias_valores(const PantOpciones *po);
-void propias_ver(const PropiasValores *v);
+void propias_ver(Programa *p, const PropiasValores *v);
 void propias_guardar(Programa *p, const PropiasValores *v);
 bool atras(Programa *p);                                  /* el boton Atras del telefono; false: que haga lo de Esc */
 bool pedir_salir(Programa *p);                            /* false: salir ya */
