@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """El editor en vivo entero (guion.py vivo) con el juego y sin ventana: escenas inventadas que se editan con el juego abierto. Despues de cada cambio, el juego
 tiene que estar en el renglon debido y con el mismo estado (variables, capas, texto, musica e imagen) que otro juego que jugo la version nueva desde el principio.
-    JUEGO=... python3 tools/probar_vivo.py [./xuse-rt] [principal] [vistas] [larga]    solo imprime numeros"""
-import http.client, json, os, struct, sys, tempfile, threading, time, zlib
+    JUEGO=... python3 tools/probar_vivo.py [./xuse-rt] [principal] [vistas] [larga] [fuente]    solo imprime numeros"""
+import shutil, http.client, json, os, struct, sys, tempfile, threading, time, zlib
 for k in ('DISPLAY', 'WAYLAND_DISPLAY'): os.environ.pop(k, None)
 os.environ.update(SDL_VIDEO_DRIVER='dummy', SDL_AUDIO_DRIVER='dummy', SDL_RENDER_DRIVER='software', SDL_JOYSTICK_DISABLE_UDEV='1', SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT='0x0000/0x0000')
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -277,12 +277,27 @@ def larga(d):
         k = getattr(z, 'llegadas', 0); t0 = time.perf_counter(); err = z.cambio(n, '\n'.join(r)); t1 = time.perf_counter(); ver(not err, 'larga: un texto'); esperar(lambda: z.llegadas > k and z.t0 is None, 10); v.append((time.perf_counter() - t0) * 1000); medio.append((t1 - t0) * 1000); comos.append(z.como); quieto(z); ver(z.donde[0] == n and z.linea(*z.donde) == l, f'larga: esta en {z.donde}, renglon {z.linea(*z.donde)} y va {l}')
     print(f"  la mas larga: {len(e.ins)} instrucciones; editar al 10, 50 y 97 %: {', '.join(f'{x:.0f}' for x in v)} ms (de eso, armar: {', '.join(f'{x:.0f}' for x in medio)}); formas de llegar {comos}"); z.v.cerrar()
 
+def fuente(d):                                                      # sin --datos ni XUSE_FUENTE, como se abre a mano: la fuente es la que ya usa el juego
+    global Z
+    casa = d + '/casa'; os.makedirs(casa + '/xuse-rt'); f = os.environ.pop('XUSE_FUENTE'); antes = os.environ.get('XDG_DATA_HOME'); os.environ['XDG_DATA_HOME'] = casa; im = []
+    try:
+        for que in ('con la variable', 'con fuente.txt', 'sin ninguna'):
+            if que == 'con la variable': os.environ['XUSE_FUENTE'] = f
+            else: os.environ.pop('XUSE_FUENTE', None); shutil.rmtree(d + '/letras/.live')
+            v = casa + '/xuse-rt/fuente.txt'
+            if que == 'con fuente.txt': open(v, 'w').write(f)
+            elif os.path.exists(v): os.remove(v)
+            z = Sesion(d + '/letras', JUEGO, d + '/mod_letras', EXE, None); z.abrir_juego(z.del_juego); quieto(z); im.append(estado(z)); z.v.cerrar()
+        ver(im[0] and im[0] == im[1], 'la fuente de siempre'); ver(im[2] != im[0], 'sin fuente no hay letras')
+    finally:
+        os.environ['XUSE_FUENTE'] = f; os.environ.pop('XDG_DATA_HOME'); os.environ.update({'XDG_DATA_HOME': antes} if antes else {})
+
 with tempfile.TemporaryDirectory(prefix='vivo') as d:
     Z = None; viejo = Sesion.__init__
     def nuevo(s, *a):
         global Z
         viejo(s, *a); Z = s
     Sesion.__init__ = nuevo
-    for f in (principal, vistas, larga):
+    for f in (principal, vistas, larga, fuente):
         if not SOLO or f.__name__ in SOLO: f(d); limpio(Z)
 print(f'{bien} bien, {mal} mal'); sys.exit(mal > 0)

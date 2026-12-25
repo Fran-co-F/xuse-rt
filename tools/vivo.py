@@ -346,7 +346,7 @@ class Sesion:
         print('building the mod...', flush=True); s.t = Taller(carpeta, juego, mod); abierta = s.memo.get('open')
         s.abierta = abierta if abierta in s.t.texto else max(s.t.texto); s.donde = None; s.espera = False; s.eleccion = 0; s.var = {}; s.t0 = None; s.fallo_en = None; s.recordar(open=s.abierta)
         s.firmas = s.mirar(); s.nuevas_firmas = {}; s.numeros, s.propios, s.sueltos, s.sueltos_antes = {}, {}, s.mirar_mod(), {}; d = datos or s.priv; os.makedirs(d, exist_ok=True)
-        if not datos: heredar_ini(d)
+        if not datos: heredar(d)
         ent = dict(os.environ); s.v = Ventana([programa, '--vivo', os.path.abspath(mod), '--datos', d, '--texthooker', '0', juego], ent, s.aviso, os.path.join(s.priv, 'log.txt'))
     def recordar(s, **k):
         s.memo.update(k)
@@ -473,10 +473,15 @@ def libre(nombres):
     u = set(nombres.de_var); return next(i for i in range(G.N_LOCAL) if i | 0x8000 not in u)
 def huella(t): return hashlib.sha1(t.encode('utf-8', 'surrogatepass')).hexdigest()
 def ascii_de(t): return ''.join(c if ' ' <= c <= '~' else '?' for c in t)[:90]
-def heredar_ini(d):
-    """la fuente, el filtro y lo demas de xuse-rt.ini, copiado una vez: la carpeta de datos de siempre no se toca"""
-    b = os.environ.get('APPDATA') if os.name == 'nt' else os.environ.get('XDG_DATA_HOME') or os.path.expanduser('~/.local/share'); f = os.path.join(b or '', 'xuse-rt', 'xuse-rt.ini'); a = os.path.join(d, 'xuse-rt.ini')
-    if b and os.path.exists(f) and not os.path.exists(a): shutil.copyfile(f, a)
+def heredar(d):
+    """xuse-rt.ini y la fuente que ya usa el juego, copiados si faltan: la carpeta de datos de siempre no se toca"""
+    b = os.environ.get('APPDATA') if os.name == 'nt' else os.environ.get('XDG_DATA_HOME') or os.path.expanduser('~/.local/share')
+    if not b: return
+    for n in ('xuse-rt.ini', 'fuente.txt'):                         # fuente.txt: donde esta la ultima que se le dio (ventana_sdl.c)
+        f = os.path.join(b, 'xuse-rt', n); a = os.path.join(d, n)
+        if os.path.exists(f) and not os.path.exists(a): shutil.copyfile(f, a)
+    f = os.path.join(b, 'xuse-rt', 'msgothic.ttc'); a = os.path.join(d, 'fuente.txt')
+    if os.path.exists(f) and not os.path.exists(a): poner(a, f.encode())      # la que se dejo junto a las partidas
 
 
 # ---- la pagina. Solo desde esta maquina, con un codigo al azar en la direccion
