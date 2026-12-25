@@ -1,23 +1,26 @@
 #!/usr/bin/env python3
 """El editor en vivo entero (guion.py vivo) con el juego y sin ventana: escenas inventadas que se editan con el juego abierto. Despues de cada cambio, el juego
 tiene que estar en el renglon debido y con el mismo estado (variables, capas, texto, musica e imagen) que otro juego que jugo la version nueva desde el principio.
-    JUEGO=... python3 tools/probar_vivo.py [./xuse-rt]    solo imprime numeros"""
-import http.client, json, os, sys, tempfile, threading, time
+    JUEGO=... python3 tools/probar_vivo.py [./xuse-rt] [principal] [vistas] [larga]    solo imprime numeros"""
+import http.client, json, os, struct, sys, tempfile, threading, time, zlib
 for k in ('DISPLAY', 'WAYLAND_DISPLAY'): os.environ.pop(k, None)
 os.environ.update(SDL_VIDEO_DRIVER='dummy', SDL_AUDIO_DRIVER='dummy', SDL_RENDER_DRIVER='software', SDL_JOYSTICK_DISABLE_UDEV='1', SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT='0x0000/0x0000')
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vivo as V, guion as G
-JUEGO = os.environ['JUEGO']; EXE = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else 'xuse-rt'); LENTO = 4 if 'asan' in EXE else 1
+JUEGO = os.environ['JUEGO']; EXE = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else 'xuse-rt'); LENTO = 4 if 'asan' in EXE else 1; SOLO = sys.argv[2:]
 bien = mal = 0
 def ver(si, que):
     global bien, mal
     if si: bien += 1
     else: mal += 1; print('MAL:', que, flush=True)
 class Sesion(V.Sesion):
-    estados = ()
+    estados = (); sonidos = (); pasos = (); fotos = 0
     def aviso(s, x):
         if x[0] == 'estado': s.estados = [*s.estados, x[1:]]
         if x[0] == 'llego': s.como = int(x[3]); s.llegadas = getattr(s, 'llegadas', 0) + 1
+        if x[0] == 'suena': s.sonidos = [*s.sonidos, (int(x[1]), int(x[2]))]
+        if x[0] == 'en': s.pasos = [*s.pasos, (time.perf_counter(), int(x[1]), int(x[2]), x[3] == '1')]
+        if x[0] == 'foto': s.fotos += 1
         super().aviso(x)
 def esperar(f, s=6.0):
     fin = time.time() + s * LENTO
@@ -50,7 +53,7 @@ def jugar(z, n, respuestas, renglon, vez=1):
         return None
     finally: o.v.cerrar()
 class Otro(Sesion):
-    def __init__(s, z): s.t = z.t; s.traba = threading.RLock(); s.oyentes = []; s.donde = None; s.espera = False; s.eleccion = 0; s.var = {}; s.t0 = None; s.v = V.Ventana(z.v.orden, z.v.entorno, s.aviso, z.v.registro + '2')
+    def __init__(s, z): s.t = z.t; s.traba = threading.RLock(); s.oyentes = []; s.donde = None; s.espera = False; s.eleccion = 0; s.var = {}; s.t0 = None; s.numeros, s.propios = {}, {}; s.v = V.Ventana(z.v.orden, z.v.entorno, s.aviso, z.v.registro + '2')
 def poner(z, n, t, que, renglon, respuestas=(), vez=1, como=0, igual=True, cursor=None, seguir='edit'):
     """edita y comprueba; `renglon` es un pedazo del texto del renglon donde tiene que quedar"""
     k = getattr(z, 'llegadas', 0); t0 = time.perf_counter(); err = z.cambio(n, t, cursor, seguir); ver(not err, f'{que}: {err}'); esperar(lambda: z.llegadas > k); esperar(lambda: z.t0 is None); tiempos.append((time.perf_counter() - t0) * 1000); quieto(z); donde_esta(z, n, que, renglon, respuestas, vez, como, igual)
@@ -181,6 +184,89 @@ def pedir_suelto(pedir, n, t, h):                                   # con la tra
     finally: Z.traba.acquire()
     return r[0]
 
+def png(rgb, w=800, h=600):
+    c = lambda t, b: struct.pack('>I', len(b)) + t + b + struct.pack('>I', zlib.crc32(t + b)); return b'\x89PNG\r\n\x1a\n' + c(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + c(b'IDAT', zlib.compress((b'\0' + bytes(rgb) * w) * h)) + c(b'IEND', b'')
+def pelicula(z, d, hacer, ms):
+    """cuadros mientras pasa algo: [(ms desde que se pidio, muestra de pixeles)]"""
+    r = []; t0 = time.perf_counter(); hacer(); f = d + '/cuadro'
+    while (time.perf_counter() - t0) * 1000 < ms * LENTO:
+        k = z.fotos; z.v.decir('foto ' + f); t = (time.perf_counter() - t0) * 1000
+        if not esperar(lambda: z.fotos > k, 2): break
+        q = memoryview(open(f, 'rb').read()).cast('I'); r.append((t, [x & 0xffffff for x in q[::997]])); time.sleep(.01)
+    return r
+def vistas(d):
+    """lo que se ve y se oye al cambiar cada tipo de orden, y al pedir el renglon otra vez"""
+    z = Sesion(d + '/guion', JUEGO, d + '/mod', EXE, d + '/datos'); n = z.del_juego; z.abrir_juego(n); quieto(z); ver(esperar(lambda: 'pal' in z.numeros and 'mask' in z.numeros), 'los numeros que existen')
+    hay = {k: {x for a, b in v for x in range(a, b + 1)} for k, v in z.numeros.items()}; usa = {k: set() for k in hay}; T = G.T
+    for e in z.t.e.values():                                        # todo lo que nombra el guion del juego tiene que estar en la lista
+        for x in e.ins if e.n < n else ():
+            if x.op == 0x54 and x.b > 0: usa['bg'].add(x.b - 1)
+            if x.op == 0x8e: usa['bu'] |= {T.u16(x.d, k + 4) - 1 for k in range(0, len(x.d), 44) if T.u16(x.d, k) & 1 and T.u16(x.d, k + 4)}
+            if x.op == 0x57: usa['bm'].add(x.b)
+            if x.op == 0x5a: usa['k'].add(T.u32(x.d, 5))
+            if x.voz: usa['bv'].add((x.voz - 1) % 100000 + 1)
+    print('  existen y usa el guion:', ', '.join(f'{k} {len(hay[k])}/{len(usa[k])}' for k in hay)); ver(all(usa[k] <= hay[k] for k in hay) and all(len(usa[k]) > 5 for k in ('bg', 'bu', 'bm', 'k', 'bv')), f'numeros que usa el guion y no estan: { {k: len(usa[k] - hay[k]) for k in hay} }')
+    a, b, c = sorted(usa['bg'])[:3]; f1, f2 = sorted(usa['bu'])[:2]; m1, m2 = sorted(usa['bm'])[:2]; s1, s2 = sorted(usa['k'])[:2]; v1, v2 = sorted(usa['bv'])[:2]
+    t = f'''scene {n}
+textbox hide
+bg {a}
+"uno"
+textbox hide
+transition fade 600
+bg {b}
+wait transition
+"dos"
+textbox hide
+sprite 1 {f1} at=400,300
+"tres"
+textbox hide
+shake 200 x=20 y=0
+punch 400
+flash #ff0000
+"cuatro"
+music {m1}
+"cinco"
+sound {s1}
+"seis"
+"siete" voice={100000 + v1}
+filter 1 brightness 40
+"ocho"
+goto scene {n}
+'''
+    ver(not z.cambio(n, t), 'la escena de las vistas'); esperar(lambda: z.donde and z.donde[0] == n); quieto(z)
+    def cambiar(viejo, nuevo): t = z.t.texto[n]; assert t.count(viejo) == 1, viejo; e = z.cambio(n, t.replace(viejo, nuevo)); ver(not e, f'{nuevo}: {e}')
+    def ir(que): z.ir(n, next(i + 1 for i, x in enumerate(z.t.texto[n].split('\n')) if x.startswith(que)))
+    def hasta(que, desde):                                          # cuando llego a esperar en ese texto
+        q = next(i for i, x in enumerate(z.t.e[n].ins) if x.t and x.t[-1] == que); return next((round((p[0] - desde) * 1000) for p in z.pasos if p[0] > desde and p[1:] == (n, q, True)), None)
+    distintas = lambda v: len({tuple(x) for _, x in v})
+    def filmar(que, hacer, ms, texto): t0 = time.perf_counter(); v = pelicula(z, d, hacer, ms); esperar(lambda: hasta(texto, t0)); quieto(z); return v, hasta(texto, t0)
+    # transiciones: la duracion, el tipo, y otra vez desde el fondo que muestran
+    v, t1 = filmar('fade 1200', lambda: cambiar('fade 600', 'fade 1200'), 1500, 'dos'); d1 = distintas(v); w, t2 = filmar('fade 300', lambda: cambiar('fade 1200', 'fade 300'), 700, 'dos')
+    ver(t1 and t2 and 1200 <= t1 < 1700 * LENTO and 300 <= t2 < 800 * LENTO, f'la duracion de una transicion: {t1}, {t2}'); ver(d1 >= (3 if LENTO > 1 else 15), f'una transicion se mueve: {d1} cuadros')
+    def mezcla(v):                                                  # cuantos pixeles, en la mitad, no son ni los de antes ni los de despues
+        p, u = v[0][1], v[-1][1]; q = [i for i in range(len(p)) if p[i] != u[i]]; return max(sum(x[i] not in (p[i], u[i]) for i in q) / len(q) for _, x in v)
+    cambiar('fade 300', 'fade 800'); quieto(z); v, _ = filmar('ir', lambda: ir(f'bg {b}'), 1000, 'dos'); f0 = distintas(v); ver(f0 >= (3 if LENTO > 1 else 10), f'pedir el fondo repite su transicion: {f0}'); mf = mezcla(v)
+    v, _ = filmar('wipe', lambda: cambiar('fade 800', 'slide1 800'), 1000, 'dos'); ms = distintas(v); v, _ = filmar('ir', lambda: ir('transition'), 1000, 'dos'); fijo = next(x for _, x in v)
+    ver(ms >= (3 if LENTO > 1 else 10) and mf > .5, f'los tipos: {ms} cuadros, mezcla de fade {mf:.2f}'); medio = lambda v: v[len(v) // 2][1]
+    v, _ = filmar('bg', lambda: cambiar(f'bg {b}\n', f'bg {c}\n'), 1000, 'dos'); ver(distintas(v) >= (3 if LENTO > 1 else 10) and v[-1][1] != w[-1][1], 'otro fondo, con su transicion')
+    e1 = estado(z); ir('"tres"'); esperar(lambda: hasta('tres', 0)); quieto(z); e1 = estado(z)
+    # figuras y efectos
+    cambiar(f'sprite 1 {f1}', f'sprite 1 {f2}'); quieto(z); time.sleep(.6); e2 = estado(z); ver(e1['imagen'] != e2['imagen'] and e1['capas'] != e2['capas'], 'otra figura'); cambiar('at=400,300', 'at=300,300'); quieto(z); time.sleep(.6); ver(estado(z)['imagen'] != e2['imagen'], 'la figura en otro lugar')
+    v, t1 = filmar('shake', lambda: cambiar('shake 200 x=20', 'shake 200 x=40'), 1200, 'cuatro'); q, t2 = filmar('shake', lambda: cambiar('shake 200 x=40', 'shake 900 x=40'), 1200, 'cuatro'); ver(distintas(v) >= 3 and t1 and t2 and t1 > t2 + 100, f'sacudida: {distintas(v)} cuadros, {t1} y {t2} ms')
+    v, t1 = filmar('punch', lambda: cambiar('punch 400', 'punch 1000'), 1400, 'cuatro'); ver(t1 and t1 >= 1000 and distintas(v) >= 3, f'golpe: {t1} ms, {distintas(v)} cuadros')
+    v, _ = filmar('flash', lambda: cambiar('#ff0000', '#00ff00'), 600, 'cuatro')
+    verde = max(sum((x[i] >> 8 & 255) >= min(255, (y >> 8 & 255) + 126) and x[i] & 0xff00ff == y & 0xff00ff for i, y in enumerate(v[-1][1])) / len(v[-1][1]) for _, x in v); ver(verde > .8, f'destello: suma la mitad del color nuevo a la pantalla ({verde:.2f})')
+    ir('"ocho"'); esperar(lambda: z.donde and 'ocho' in renglon_de(z)); quieto(z); e1 = estado(z); cambiar('brightness 40', 'brightness -80'); quieto(z); ver(estado(z)['imagen'] != e1['imagen'], 'un filtro')
+    # sonido: que se le pide a la mezcla
+    def pide(hacer, canal): k = len(z.sonidos); hacer(); esperar(lambda: any(c == canal for c, _ in z.sonidos[k:]), 3); quieto(z); return [q for c, q in z.sonidos[k:] if c == canal]
+    ver(pide(lambda: cambiar(f'music {m1}', f'music {m2}'), 0) == [m2], 'otra musica'); e1 = estado(z)['bucles']; ver(pide(lambda: ir('music'), 0) == [m2] and estado(z)['bucles'] == e1, 'la musica otra vez')
+    ver(pide(lambda: cambiar(f'sound {s1}', f'sound {s2}'), 1) == [s2], 'otro sonido'); ver(pide(lambda: ir('sound'), 1) == [s2], 'el sonido otra vez')
+    ver(pide(lambda: cambiar(f'voice={100000 + v1}', f'voice={100000 + v2}'), 2) == [v2], 'otra voz'); ver(pide(lambda: ir('"siete'), 2) == [v2], 'la voz otra vez'); k = len(z.sonidos); cambiar('"siete"', '"siete, otra letra"'); quieto(z); time.sleep(.2); ver(not [x for x in z.sonidos[k:] if x[0] == 2], 'cambiar la letra no repite la voz')
+    # una imagen que se agrega al mod con el juego abierto, y que despues cambia
+    threading.Thread(target=z.vigilar, daemon=True).start(); os.makedirs(d + '/mod/bg'); V.poner(d + '/mod/bg/9000.png', png((10, 200, 30))); ver(esperar(lambda: [9000, 9000] in z.propios.get('bg', [])), 'una imagen nueva del mod'); ver([9000, 9000] in z.numeros['bg'] and not any(x[0] <= a <= x[1] for x in z.propios['bg']), 'y solo esa es propia')
+    cambiar(f'bg {a}\n', 'bg 9000\n'); esperar(lambda: 'uno' in renglon_de(z)); quieto(z); ultimo = lambda: pelicula(z, d, lambda: None, 60)[-1][1]; ver(ultimo().count(0x0ac81e) > 200, 'se ve'); V.poner(d + '/mod/bg/9000.png', png((200, 10, 30))); ver(esperar(lambda: ultimo().count(0xc80a1e) > 200, 4), 'y si cambia, la nueva')
+    z.v.cerrar()
+
 def larga(d):
     """la escena mas larga del juego: tiempos, y que se llegue sin saltar"""
     z = Sesion(d + '/guion', JUEGO, d + '/mod', EXE, d + '/datos'); n = max((x for x in z.t.texto if x < z.del_juego), key=lambda x: len(z.t.e[x].ins)); e = z.t.e[n]; z.abrir_juego(n); quieto(z); v, comos, medio = [], [], []
@@ -195,5 +281,7 @@ with tempfile.TemporaryDirectory(prefix='vivo') as d:
         global Z
         viejo(s, *a); Z = s
     Sesion.__init__ = nuevo
-    principal(d); larga(d)
+    if not SOLO or 'principal' in SOLO: principal(d)
+    if not SOLO or 'vistas' in SOLO: vistas(d)
+    if not SOLO or 'larga' in SOLO: larga(d)
 print(f'{bien} bien, {mal} mal'); sys.exit(mal > 0)

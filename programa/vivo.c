@@ -6,15 +6,17 @@
  * Todo tiene un tope de tiempo: un guion que no termina no cuelga la ventana.
  *
  * Ordenes, una por renglon de la entrada estandar (los numeros de instruccion son de la escena ya armada):
- *   archivo NOMBRE<tab>RUTA     hay un archivo nuevo del mod                mapa A:B:N ...    en la proxima recarga, las N instrucciones desde A pasaron a B
- *   recargar ESC I ANTES MODO   0.cd y esa escena cambiaron: mostrar la I (ANTES: cual era, o -1). MODO: 1 el texto entero y sin voz, 2 no moverse
- *   ir ESC I MODO               avanzar         elegir K (desde 1)          var NUMERO VALOR             cartel TEXTO        estado        foto RUTA        salir
+ *   archivo NOMBRE<tab>RUTA     hay un archivo del mod, nuevo o cambiado    mapa A:B:N ...    en la proxima recarga, las N instrucciones desde A pasaron a B
+ *   recargar ESC I ANTES MODO   0.cd y esa escena cambiaron: mostrar la I (ANTES: cual era, o -1). MODO: 1 el texto entero y sin voz, 2 no moverse, 4 con voz igual
+ *   ir ESC I MODO               avanzar         elegir K (desde 1)          var NUMERO VALOR             cartel TEXTO    numeros    estado    foto RUTA    salir
  * Avisos, en la salida estandar:
  *   @listo    @en ESC I ESPERA    @var NUMERO VALOR    @eleccion N    @fin ESC I    @error ESC I    @llego ESC I COMO MS (como: 0 jugando, 1 forzando
- *   los if, 2 de un salto, 3 no se pudo, 4 desde otra etiqueta por la que se entra)    @visto (ese lugar ya se dibujo)    @estado ...    @foto 1 */
+ *   los if, 2 de un salto, 3 no se pudo, 4 desde otra etiqueta por la que se entra)    @visto (ese lugar ya se dibujo)    @estado ...    @foto 1
+ *   @suena CANAL N SE_REPITE (lo que pide el guion)    @numeros CLASE A-B ... y @propios CLASE N ...: que imagenes y sonidos existen, y cuales trajo un mod */
 #include "vivo.h"
 #include "../src/mods.h"
 #include "../src/ops.h"
+#include "../src/xarc.h"
 #include <unistd.h>
 
 enum { ELECCION, ENLACE, VARIABLE };
@@ -305,7 +307,7 @@ static bool probar_todo(uint64_t ms) {
 }
 
 /* ---------- llegar a un lugar y mostrarlo ---------- */
-static void ver_desde_aca(bool rapido) {                         /* el motor quedo por correr m->pc: lo que instalar() y retomar() hacen con una partida (partidas.c), sin cortar la musica que sigue igual */
+static void ver_desde_aca(int modo) {                              /* el motor quedo por correr m->pc: lo que instalar() y retomar() hacen con una partida (partidas.c), sin cortar la musica que sigue igual */
     Programa *p = V.p; Motor *m = &p->m; Bucle son[MEZCLA_VOCES]; size_t n = mezcla_bucles(&p->z, son, MEZCLA_VOCES);
     m->sal = V.normal; m->cap_inicio_cb = cb_cap_inicio; m->cap_borrar_cb = cb_cap_borrar; m->no_leido_cb = cb_no_leido; m->auto_cb = cb_auto;
     if (m->trans) tarea_matar(m->trans);
@@ -321,7 +323,7 @@ static void ver_desde_aca(bool rapido) {                         /* el motor que
     bool vent = V.vent; if (!m->est.texto.n_pag && V.pag.texto.n_pag && V.pag_esc == m->esc.id) {       /* la pagina que ya se paso, por ejemplo la de atras de una eleccion */
         static Estado e; e.texto = m->est.texto; m->est.texto = V.pag.texto; m->op_cb = NULL; motor_retomar(m); m->sal.texto_evento(m->sal.u, TX_EV_FIN_PAGINA); m->est.texto = e.texto; m->op_cb = en_op;
     }
-    motor_retomar(m); m->sal.ventana(m->sal.u, vent); m->texto_ya = rapido; V.sin_voz = rapido; V.clic = 0; V.v_sel = 0;
+    motor_retomar(m); m->sal.ventana(m->sal.u, vent); m->texto_ya = modo & 1; V.sin_voz = (modo & 5) == 1; V.clic = 0; V.v_sel = 0;
 }
 static Base *base_nueva(int esc) {                               /* la escena desde cero, como con --escena */
     Motor *m = &V.p->m; m->op_cb = NULL; m->sal = V.muda; mezcla_callar(&V.p->z, CANAL_SE, 0, 0); reiniciar_motor(m); memset(m->vars_global, 0, sizeof m->vars_global);
@@ -336,7 +338,7 @@ static int buscar_base(int esc, bool de_nuevo) {
     if (!b) return -1;
     bases_dejar(0); V.base[V.n_base++] = b; return 0;
 }
-static void llegar(int esc, uint32_t pc, int antes, bool rapido, bool de_nuevo) {
+static void llegar(int esc, uint32_t pc, int antes, int modo, bool de_nuevo) {
     Motor *m = &V.p->m; uint64_t t0 = SDL_GetTicks(); int como = 0; V.bi = buscar_base(esc, de_nuevo);
     if (V.bi < 0) { V.quieto = true; m->sal = V.normal; decir("llego %d %u 3 0", esc, pc); return; }
     Base *b = V.base[V.bi]; size_t h0 = b->hecho0; if (de_nuevo) { pc = b->pc; V.n_hechos = h0; V.n_pasos = b->paso0; }
@@ -349,7 +351,7 @@ static void llegar(int esc, uint32_t pc, int antes, bool rapido, bool de_nuevo) 
     if (!ok && camino) { como = 1; for (V.forzar = 1; V.forzar <= 2 && !ok; V.forzar++) ok = probar_todo(TOPE_MS / 4); }
     if (!ok) { como = 2; ok = volver_a(b) && pc < m->esc.n_instr; if (ok) m->pc = pc; }
     alcance_soltar(); V.rep = false;
-    if (ok) ver_desde_aca(rapido); else { como = 3; V.quieto = true; m->sal = V.normal; }
+    if (ok) ver_desde_aca(modo); else { como = 3; V.quieto = true; m->sal = V.normal; }
     decir("llego %d %u %d %u", esc, pc, como, (unsigned)(SDL_GetTicks() - t0)); V.avisar_visto = true; V.v_esc = -2;
 }
 
@@ -391,7 +393,48 @@ static int n_enlace(void *u, const Motor *m, uint16_t *ind, uint32_t *extra) {
     return r;
 }
 static void n_ventana(void *u, bool v) { V.vent = v; V.orig.ventana(u, v); }
-static void n_sonar(void *u, int c, uint32_t n, uint32_t ms, bool rep) { if (!V.sin_voz || (c != CANAL_VOZ && c != CANAL_CGVOZ)) V.orig.sonar(u, c, n, ms, rep); }
+static void n_sonar(void *u, int c, uint32_t n, uint32_t ms, bool rep) { if (V.sin_voz && (c == CANAL_VOZ || c == CANAL_CGVOZ)) return; if (n) decir("suena %d %u %d", c, n, rep); V.orig.sonar(u, c, n, ms, rep); }
+
+/* ---------- que numeros existen, para elegirlos desde la pagina ---------- */
+static uint32_t nu[1 << 17]; static size_t n_nu;                 /* las voces son unas 16 mil */
+static void numero(uint32_t n) { if (n_nu < SDL_arraysize(nu)) nu[n_nu++] = n; }
+static int por_valor(const void *a, const void *b) { uint32_t x = *(const uint32_t *)a, y = *(const uint32_t *)b; return (x > y) - (x < y); }
+static void contar(const char *que, const char *clase) {         /* en tramos, sin repetidos */
+    qsort(nu, n_nu, sizeof *nu, por_valor); printf("@%s %s", que, clase);
+    for (size_t i = 0; i < n_nu;) { size_t k = i; while (k + 1 < n_nu && nu[k + 1] <= nu[k] + 1) k++; printf(" %u-%u", nu[i], nu[k]); i = k + 1; }
+    putchar('\n'); fflush(stdout);
+}
+static void del_mod(const char *clase) { n_nu = mods_numeros(clase, nu, SDL_arraysize(nu)); if (n_nu > SDL_arraysize(nu)) n_nu = SDL_arraysize(nu); }
+static void numeros(void) {
+    static const struct { const char *clase, *f; int corr; bool cd; } C[] = { { "bg", "bg%04u.004", 6, false }, { "bu", "bu%04u.004", 7, false }, { "bm", "bm%04u.bin", 8, false }, { "k", "k%04u.bin", 8, false }, { "bv", "bv%04u.xsa", 8, true } };
+    for (size_t c = 0; c < SDL_arraysize(C); c++) {
+        del_mod(C[c].clase); contar("propios", C[c].clase);
+        for (uint32_t i = 0; i < 400; i++) {
+            char nom[32], ruta[600]; uint8_t t[0x4a] = { 0 }; snprintf(nom, sizeof nom, C[c].f, i); snprintf(ruta, sizeof ruta, "%s/%s", C[c].cd ? V.p->z.cd : V.p->z.hd, nom); FILE *f = mods_abrir(ruta); if (!f) continue;
+            size_t l = fread(t, 1, sizeof t, f);
+            if (C[c].corr < 8) { uint32_t n = l == sizeof t && !memcmp(t, "GAF4", 4) ? LE32(t + 0x46) : 0; for (uint32_t k = 0; k < n && k < 1u << C[c].corr; k++) numero((i << C[c].corr) + k); }      /* las 1129 y las 588 del juego tienen imagen */
+            else if (l >= 12 && LE32(t) == 1 && LE32(t + 8) >= 4) for (uint32_t k = 0, n = (LE32(t + 8) - 4) >> 4; k < n && k < 256; k++) { if (fseek(f, (long)k * 16 + 4, SEEK_SET) || fread(t, 1, 4, f) != 4) break; if (LE32(t)) numero((i << 8) + k + 1); }
+            fclose(f);
+        }
+        contar("numeros", C[c].clase);
+    }
+    static const char *const A[][3] = { { "mask", "mask.arc", "mask%04u.png" }, { "pal", "pal.arc", "pal%04u.pal" } };
+    for (int c = 0; c < 2; c++) {
+        char ruta[600], nom[32]; n_nu = 0; snprintf(ruta, sizeof ruta, "%s/%s", V.p->z.hd, A[c][1]); FILE *f = mods_abrir(ruta); uint8_t *b = NULL; long t = -1; Xarc a = { 0 }; XarcEntrada e;
+        if (f && !fseek(f, 0, SEEK_END) && (t = ftell(f)) > 0 && !fseek(f, 0, SEEK_SET) && (b = malloc((size_t)t)) && fread(b, 1, (size_t)t, f) == (size_t)t && xarc_abrir(&a, b, (size_t)t, NULL, 0) == XARC_OK)
+            for (size_t i = 0; i < xarc_cantidad(&a); i++) { size_t l = strlen(A[c][0]); if (xarc_entrada(&a, i, &e, NULL, 0) == XARC_OK && e.nombre_tam == l + 8 && !memcmp(e.nombre, A[c][0], l)) numero((uint32_t)strtoul((const char *)e.nombre + l, NULL, 10)); }
+        xarc_cerrar(&a); free(b); if (f) fclose(f);
+        for (uint32_t i = 0; i < 1000; i++) { snprintf(nom, sizeof nom, A[c][2], i); if (mods_ruta(nom)) numero(i); }
+        contar("numeros", A[c][0]);
+    }
+    decir("numeros fin");
+}
+static void imagenes_olvidar(void) {                             /* cambio una del mod: que se lea otra vez */
+    Pantalla *q = &V.p->pant; for (int i = 0; i < PANT_CACHE; i++) if (q->img[i].n) q->img[i].uso = 0;
+    for (int i = 0; i < MASC_CACHE; i++) sup_soltar(&q->masc[i]);
+    for (int i = 0; i < CELDA_CACHE; i++) q->celda[i].uso = 0;
+    q->par_nombre[0] = 0; q->pal_ok = false;
+}
 
 static void estado(void) {                                       /* para las pruebas: lo que tiene que dar igual que jugando desde el principio */
     static Espejo e; Programa *p = V.p; espejar(p, &e); uint32_t h[5], turno[N_CAPAS];
@@ -406,20 +449,21 @@ static void estado(void) {                                       /* para las pru
 
 static bool orden(char *s) {                                     /* false: salir */
     Motor *m = &V.p->m; int esc, antes, modo, k; unsigned pc, id; int v;
-    if (!strncmp(s, "archivo ", 8)) { char *t = strchr(s, '\t'); if (t) { *t = 0; mods_agregar(s + 8, t + 1); } }
+    if (!strncmp(s, "archivo ", 8)) { char *t = strchr(s, '\t'); if (t) { *t = 0; mods_agregar(s + 8, t + 1); if (!strstr(s + 8, ".cd")) imagenes_olvidar(); } }
     else if (!strncmp(s, "mapa", 4)) {
         V.n_mapa = 0; size_t cap = 0; free(V.mapa); V.mapa = NULL;
         for (char *q = s + 4; *q == ' ';) { unsigned long x[3]; char *f = q; for (int i = 0; i < 3; i++) x[i] = strtoul(f + 1, &f, 10); if (f == q || !lugar_para((void **)&V.mapa, &cap, V.n_mapa, sizeof *V.mapa)) break; V.mapa[V.n_mapa++] = (Tramo){ (uint32_t)x[0], (uint32_t)x[1], (uint32_t)x[2] }; q = f; }
     } else if (sscanf(s, "recargar %d %u %d %d", &esc, &pc, &antes, &modo) == 4) {
         if (!recargar(esc)) { V.quieto = true; decir("llego %d %u 3 0", esc, pc); }
         else if (modo & 2 && m->esc.id != esc) decir("llego %d %u 0 0", esc, pc);
-        else llegar(esc, pc, antes >= 0 ? (int)pasado((uint32_t)antes, true) : -1, modo & 1, false);
-    } else if (sscanf(s, "ir %d %u %d", &esc, &pc, &modo) == 3) llegar(esc, pc, (int)pc, modo & 1, false);
-    else if (sscanf(s, "reiniciar %d", &esc) == 1) llegar(esc, 0, -1, false, true);
+        else llegar(esc, pc, antes >= 0 ? (int)pasado((uint32_t)antes, true) : -1, modo, false);
+    } else if (sscanf(s, "ir %d %u %d", &esc, &pc, &modo) == 3) llegar(esc, pc, (int)pc, modo, false);
+    else if (sscanf(s, "reiniciar %d", &esc) == 1) llegar(esc, 0, -1, 0, true);
     else if (!strcmp(s, "avanzar")) { V.clic = 2; V.clic_op = 0; }
     else if (sscanf(s, "elegir %d", &k) == 1) { V.clic = 4; V.clic_op = k; }
     else if (sscanf(s, "var %u %d", &id, &v) == 2 && (id & 0x7fff) < (id & 0x8000 ? N_VAR_LOCAL : N_VAR_GLOBAL)) { *variable_puntero(m, id) = v; anotar(VARIABLE, m->pc, (int32_t)id, v); }
     else if (!strncmp(s, "cartel ", 7)) { cartel(V.p, s + 7); V.p->cartel_ms = 4000; }
+    else if (!strcmp(s, "numeros")) numeros();
     else if (!strcmp(s, "estado")) estado();
     else if (!strncmp(s, "foto ", 5)) decir("foto %d", SDL_SaveFile(s + 5, V.p->pant.cuadro.px, (size_t)PANT_W * PANT_H * 4));
     else if (!strcmp(s, "salir")) return false;
@@ -459,11 +503,12 @@ int vivo_vuelta(Programa *p, uint32_t dt) {
 }
 bool vivo_activo(void) { return V.si; }
 bool vivo_abrir(Programa *p, int escena) {
-    V.si = true; V.p = p; p->sin_titulo = true; p->opc.sin_foco = true; p->opc.confirmar_salir = false; p->m.op_cb = NULL; V.v_esc = -2;
+    V.si = true; V.p = p; p->sin_titulo = true; p->opc.sin_foco = true; p->opc.confirmar_salir = false; p->m.cfg.efectos = p->m.cfg.partes = true;       /* para verlos, aunque en las opciones esten apagados */
+    p->m.op_cb = NULL; V.v_esc = -2;
     V.orig = V.normal = p->m.sal; V.normal.sonar = n_sonar; V.normal.ventana = n_ventana; V.normal.seleccion_elegida = n_elegida; V.normal.enlace_clic = n_enlace;
     V.muda = (Salida){ .u = p, .sonar = r_sonar, .callar = r_callar, .suena = r_no, .texto = r_texto, .texto_evento = r_evento, .texto_listo = r_si, .texto_completar = r_u, .ventana = r_ventana, .ventana_aspecto = r_aspecto, .ventana_pos = r_pos,
         .fuente = r_fuente, .ruby = r_ruby, .hipervinculo = r_hiper, .sangria = r_sangria, .seleccion_abrir = r_abrir, .seleccion_elegida = r_elegida, .creditos_abrir = r_aspecto, .video_abrir = r_video,
         .pantalla_activa = r_nada_activo, .pantalla_titulo = r_u, .pantalla_extra = r_extra, .trans_capturar = r_capturar, .trans_nivel = r_nivel, .enlace_clic = r_enlace };
     E.m = SDL_CreateMutex(); SDL_Thread *h = E.m ? SDL_CreateThread(leer_entrada, "vivo", NULL) : NULL; if (!h) return false;
-    SDL_DetachThread(h); llegar(escena, 0, -1, false, true); decir("listo"); return true;
+    SDL_DetachThread(h); llegar(escena, 0, -1, 0, true); decir("listo"); return true;
 }

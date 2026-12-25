@@ -46,6 +46,8 @@ nav details summary { cursor: pointer; font-size: .8rem; font-weight: 600; color
 aside { overflow: auto; border-left: 1px solid var(--line); background: var(--side); padding: .6rem .75rem; }
 aside table { width: 100%; border-collapse: collapse; } aside td { padding: .15rem 0; overflow-wrap: anywhere; } aside td:last-child { width: 5.5rem; } aside td input { width: 100%; font-variant-numeric: tabular-nums; }
 aside form { display: flex; gap: .3rem; margin-top: .5rem; } aside form input { flex: 1; min-width: 0; } aside p { color: var(--dim); font-size: .85rem; margin: .4rem 0; }
+#rows > div { display: grid; grid-template-columns: 1fr auto 5rem auto; gap: .3rem; align-items: center; margin: .3rem 0; } #rows label { overflow: hidden; text-overflow: ellipsis; } #rows input, #rows select { min-width: 0; width: 100%; font-variant-numeric: tabular-nums; }
+#rows > .r { grid-template-columns: 1fr 5rem; } #rows > .r [type=range] { grid-column: 1 / -1; padding: 0; } #rows > .o { grid-template-columns: 1fr auto auto; } #rows > .o select { grid-column: 1 / -1; grid-row: 2; } #rows button { padding: .25rem .5rem; } #rows [type=color] { padding: 2px; height: 2rem; } #tryno:empty { display: none; } #tryno { color: var(--bad); }
 #errs { list-style: none; margin: 0; padding: 0; } #errs button { text-align: left; width: 100%; border: 0; background: none; padding: .2rem 0; color: var(--bad); } #errs .w button { color: var(--warn); }
 footer { grid-column: 1 / -1; display: flex; gap: 1.5rem; padding: .3rem .75rem; border-top: 1px solid var(--line); background: var(--side); color: var(--dim); font-variant-numeric: tabular-nums; }
 #picks { display: contents; }
@@ -53,7 +55,7 @@ dialog { max-width: 26rem; border: 1px solid var(--line); border-radius: 8px; ba
 </style>
 <header>
   <h1 id="tit">Scene</h1>
-  <button id="go" class="main">Go to this line<kbd>Ctrl+Enter</kbd></button>
+  <button id="go" class="main" title="Takes the game to the line of the cursor and plays it, also when it is already there. If a transition shows it, from the transition">Play from this line<kbd>Ctrl+Enter</kbd></button>
   <button id="next">Next<kbd>Alt+N</kbd></button>
   <span id="picks"></span>
   <button id="again">Restart scene<kbd>Alt+R</kbd></button>
@@ -67,16 +69,18 @@ dialog { max-width: 26rem; border: 1px solid var(--line); border-radius: 8px; ba
   <p><button id="new" class="wide">New scene</button></p>
   <details id="det"><summary>Game scenes</summary><ul id="game"></ul></details>
 </nav>
-<div id="ed"><div id="gut" title="Click: take the game to this line"></div><div id="hl" aria-hidden="true"></div><textarea id="ta" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" aria-label="Script of the scene"></textarea></div>
+<div id="ed"><div id="gut" title="Click: play from this line"></div><div id="hl" aria-hidden="true"></div><textarea id="ta" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" aria-label="Script of the scene"></textarea></div>
 <aside>
   <div id="probs" hidden><h2>Problems</h2><ul id="errs"></ul></div>
+  <div id="try" hidden><h2 id="tryt">Try on this line</h2><div id="rows"></div><p id="tryno" role="status"></p><p>The game shows each change, and it stays written. <kbd>Esc</kbd> puts back what was there.</p></div>
   <h2>Variables of this scene</h2>
   <table id="vars"></table>
   <form id="addvar"><input id="vname" placeholder="name" aria-label="Variable name" required><button>Add</button></form>
   <p>Type a value to change it in the game. A name that does not exist yet is created.</p>
 </aside>
-<footer><span id="where">Game: starting</span><span id="saved"></span><span id="took"></span></footer>
+<footer><span id="where">Game: starting</span><span id="saved"></span><span id="took"></span><span id="snd"></span></footer>
 <dialog id="ask"><form method="dialog"><strong>This scene is part of the story</strong><p>Opening it shows its text, and that spoils the game if you have not played it. This is asked only once.</p><div><button value="no">Go back</button><button value="yes">Open it</button></div></form></dialog>
+<dialog id="ask2"><form method="dialog"><strong>These are the game's own pictures and sounds</strong><p>Going through them shows things from later in the story. Files that you added to the mod are not asked about. This is asked only once.</p><div><button value="no">Only mine</button><button value="yes">Go through all</button></div></form></dialog>
 <script>
 'use strict';
 const $ = id => document.getElementById(id), ta = $('ta'), YO = Math.random().toString(36).slice(2), ROW = 21;
@@ -119,7 +123,7 @@ function dibujarYa() {
   }
   $('gut').replaceChildren(g); $('hl').replaceChildren(h);
 }
-function leerTexto() { lineas = ta.value.split('\n'); dibujar(); }
+function leerTexto() { lineas = ta.value.split('\n'); dibujar(); mirarCampos(); }
 const renglon = () => ta.value.slice(0, ta.selectionStart).split('\n').length;
 function mostrarRenglon(n) { const y = (n - 1) * ROW; if (y < ta.scrollTop + ROW || y > ta.scrollTop + ta.clientHeight - 3 * ROW) ta.scrollTop = Math.max(0, y - ta.clientHeight / 3); }
 function ponerCursor(n) { let p = 0; for (let i = 1; i < n && i < lineas.length + 1; i++) p += lineas[i - 1].length + 1; ta.focus(); ta.setSelectionRange(p, p); mostrarRenglon(n); }
@@ -131,15 +135,15 @@ function cambiarTexto(t) {
   if (!document.execCommand(t.length - b > a ? 'insertText' : 'delete', false, t.slice(a, t.length - b)) || ta.value !== t) ta.value = t;
   callado = false; const q = s <= a ? s : Math.max(a, s + t.length - v.length); ta.setSelectionRange(q, q); ta.scrollTop = y; if (con && con !== ta) con.focus(); leerTexto();
 }
-let callado = false;
+let callado = false, prob = null, sesion = null;       /* sesion: lo que se esta probando en un renglon, {base, linea, ultimo}; prob: el texto mientras se arrastra, que todavia no esta en el editor */
 /* ---- guardar */
 ta.addEventListener('input', () => { leerTexto(); if (callado) return; tocado = Date.now(); clearTimeout(espera); espera = setTimeout(guardar, 300); $('saved').textContent = 'Editing'; });
 async function guardar(forzar) {
   clearTimeout(espera); espera = 0; if (enviando) { espera = setTimeout(guardar, 60, forzar); return; }
-  const n = abierta, t = ta.value; if ((t === dado && forzar !== true) || (choque && forzar !== true)) { if (t === dado) $('saved').textContent = 'Saved'; return; }
+  const n = abierta, t = prob ?? ta.value; if ((t === dado && forzar !== true) || (choque && forzar !== true)) { if (t === dado) $('saved').textContent = 'Saved'; return; }
   enviando = true;
   try {
-    const r = await pedir('save', { n, text: t, hash, line: renglon(), origin: YO, force: forzar === true });
+    const r = await pedir('save', { n, text: t, hash, line: sesion ? sesion.linea : renglon(), play: !!sesion, origin: YO, force: forzar === true });
     if (n === abierta) { hash = r.hash; dado = t; $('saved').textContent = 'Saved'; choque = false; nota('choque'); }
   } catch (e) { if (e.codigo === 409) chocar(e.d.text, e.d.hash); else { $('saved').textContent = 'Not saved'; nota('guardar', 'Could not save: ' + e.message, true, ['Try again', () => { nota('guardar'); guardar(true); }]); } }
   enviando = false;
@@ -179,12 +183,14 @@ function verJuego(seguir) {
 const LLEGO = { entry: 'Only other scenes lead to this line, through one of its labels. The game started there, without the picture and music they had set.', forced: 'To show this line an "if" was taken the other way: with these variables the game would not come here.', jump: 'Nothing in this scene leads to this line, so the game jumped straight to it. The picture and the music may not be the right ones.', failed: 'The game could not load this version.' };
 function recibir(d) {
   if ('at' in d && d.at) { juego = d.at; verJuego(true); }
-  if ('scene_changed' in d && d.scene_changed === abierta && d.origin !== YO && d.hash !== hash) { if (ta.value === dado && !espera && !enviando) abrir(abierta); else if (!enviando) guardar(); }
+  if ('scene_changed' in d && d.scene_changed === abierta && d.origin !== YO && d.hash !== hash) { if (ta.value === dado && !espera && !enviando && prob === null) abrir(abierta); else if (!enviando) guardar(); }
   if ('errors' in d) { escenas.bad = escenas.bad.filter(n => n !== d.scene).concat(d.errors.length ? [d.scene] : []); listar(); if (d.scene === abierta) { errores = d.errors; avisos = d.warnings; problemas(); dibujar(); } }
   if ('vars' in d && d.scene === abierta) { vars = d.vars; verVars(); }
   if ('var' in d) for (const v of [...vars, ...extra]) if (v.id === d.var.id) { v.value = d.var.value; verVars(); }
   if ('arrived' in d) { nota('llego', LLEGO[d.arrived], d.arrived === 'failed'); nota('paro'); }
   if ('stopped' in d) nota('paro', d.stopped === 'fin' ? `The story ends here (line ${d.line} of scene ${d.scene}).` : `The script stopped by an error at line ${d.line} of scene ${d.scene}.`, d.stopped !== 'fin');
+  if ('numbers' in d) traerNumeros();
+  if ('sound' in d) $('snd').textContent = `Playing ${d.sound.kind} ${d.sound.number}`;
   if ('took' in d) $('took').textContent = `Shown in ${d.took} ms`;
   if ('names_errors' in d) nota('nombres', d.names_errors.length ? `names.txt, line ${d.names_errors[0].line}: ${d.names_errors[0].text}` : '', true);
   if ('scenes' in d) { escenas = d.scenes; listar(); }
@@ -204,6 +210,69 @@ $('addvar').onsubmit = async e => {
   try { v = await pedir('watch', { name }); } catch (_) { try { await pedir('new_var', { name }); v = await pedir('watch', { name }); } catch (x) { nota('var', x.message, true); return; } }
   if (!extra.some(q => q.id === v.id)) extra.push(v); $('vname').value = ''; verVars();
 };
+/* ---- probar en el renglon del cursor: numeros, tipos y duraciones */
+let campos = [], deCampos = '', reloj = 0, numeros = { all: {}, own: {}, warned: false }, listas = {};
+const DEL_JUEGO = ['bg', 'bu', 'bm', 'k', 'bv'], QUE = { bg: 'background', bu: 'sprite', bm: 'track', k: 'sound', bv: 'voice', mask: 'mask', pal: 'palette' };
+async function traerNumeros() { numeros = await pedir('numbers'); listas = {}; }
+function lista(c, solo) { const k = c + (solo ? '!' : ''); return listas[k] ??= ((solo ? numeros.own : numeros.all)[c] || []).flatMap(([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i)); }
+function mirarCampos() { clearTimeout(reloj); reloj = setTimeout(verCampos, 100); }
+document.addEventListener('selectionchange', () => { if (document.activeElement === ta && !callado) mirarCampos(); });
+async function verCampos(ya) {
+  if (!ya && $('try').contains(document.activeElement)) return;
+  const n = renglon(), t = lineas[n - 1] ?? '', san = t.match(/^\s*/)[0].length; let c = n - 1; while (san && c > 0 && (!lineas[c - 1].trim() || lineas[c - 1].match(/^\s*/)[0].length >= san)) c--;
+  const enLista = san > 0 && c > 0 && /^\s*sprites:/.test(lineas[c - 1]), clave = [abierta, n, enLista, t].join('\n'); if (clave === deCampos) return;
+  const d = t.trim() ? (await pedir('fields', { text: t, list: enLista })).fields : []; if (n !== renglon() || (lineas[n - 1] ?? '') !== t) return mirarCampos();
+  deCampos = clave; campos = d; sesion = null; $('try').hidden = !d.length; $('tryt').textContent = `Try on line ${n}`; $('tryno').textContent = ''; $('rows').replaceChildren(...d.map(fila));
+}
+function fila(f, i) {
+  const d = document.createElement('div'), l = document.createElement('label'), id = 'c' + i, hacer = (e, o) => Object.assign(document.createElement(e), o); l.textContent = f.label; l.htmlFor = id;
+  const boton = (t, nombre, paso) => { const b = hacer('button', { type: 'button', textContent: t, onclick: () => paso() }); b.setAttribute('aria-label', nombre + ' ' + f.label); return b; };
+  if (f.numbers) {
+    const e = hacer('input', { id, type: 'number', value: f.value, onchange: () => elegir(f, +e.value) }); e.onkeydown = k => { if (k.key === 'ArrowUp' || k.key === 'ArrowDown') { k.preventDefault(); mover(f, k.key === 'ArrowUp' ? 1 : -1); } }; f.ver = v => e.value = v;
+    d.append(l, boton('\u25C0', 'Previous', () => mover(f, -1)), e, boton('\u25B6', 'Next', () => mover(f, 1)));
+  } else if (f.options) {
+    const e = hacer('select', { id }), paso = k => { const j = e.selectedIndex + k; if (j >= 0 && j < e.length) { e.selectedIndex = j; e.onchange(); } }; e.append(...f.options.map(([a, b]) => new Option(a, b))); e.selectedIndex = f.options.findIndex(o => o[0] === f.value);
+    e.onchange = () => aplicar(f, e.value); d.className = 'o'; d.append(l, boton('\u25C0', 'Previous', () => paso(-1)), boton('\u25B6', 'Next', () => paso(1)), e);
+  } else if (f.range) {
+    const [a, b, s] = f.range, e = hacer('input', { id, type: 'number', value: f.value, onchange: () => { if (/^-?\d+$/.test(e.value)) { r.value = e.value; aplicar(f, e.value); } else e.value = f.value; } }), r = hacer('input', { type: 'range', min: Math.min(a, f.value), max: Math.max(b, f.value), step: 1, oninput: () => { r.arrastra = true; const v = String(redondo()); e.value = v; aplicar(f, v, true); }, onchange: () => { r.arrastra = false; aplicar(f, String(redondo())); } }), redondo = () => r.value === r.min || r.value === r.max ? +r.value : Math.round(r.value / s) * s;
+    r.value = f.value; r.setAttribute('aria-label', f.label); r.onkeydown = k => { const q = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[k.key]; if (q) { k.preventDefault(); r.value = +r.value + q * s; e.value = r.value; aplicar(f, r.value); } }; d.className = 'r'; d.append(l, e, r);
+  } else { const e = hacer('input', { id, type: 'color', value: f.value, oninput: () => aplicar(f, e.value, true), onchange: () => aplicar(f, e.value) }); d.className = 'r'; d.append(l, e); }
+  return d;
+}
+/* el valor v en ese lugar del renglon. arrastrando: el juego lo muestra, y el editor recien al soltar */
+function aplicar(f, v, arrastrando) {
+  v = String(v); const n = sesion ? sesion.linea : renglon(); if (!sesion) sesion = { base: ta.value, linea: n, ultimo: null }; $('tryno').textContent = '';
+  const r = (prob ?? ta.value).split('\n'), l = r[n - 1], d = v.length - (f.at[1] - f.at[0]); r[n - 1] = l.slice(0, f.at[0]) + v + l.slice(f.at[1]); const t = r.join('\n'), fin = f.at[1];
+  for (const x of campos) { if (x.at[0] >= fin) x.at[0] += d; if (x.at[1] >= fin) x.at[1] += d; } f.value = v;
+  if (arrastrando) prob = t; else { prob = null; escribir(t); if (f.label === 'kind') { const con = document.activeElement?.id; deCampos = ''; const s = sesion; verCampos(true).then(() => { sesion = s; $(con)?.focus(); }); } else deCampos = [abierta, n, deCampos.split('\n')[2], r[n - 1]].join('\n'); }
+  tocado = Date.now(); guardar();
+}
+function escribir(t) {                                            /* todo lo que se prueba en un renglon es un solo paso para deshacer */
+  if (sesion.ultimo !== null && ta.value === sesion.ultimo) { const con = document.activeElement; callado = true; ta.focus(); document.execCommand('undo'); callado = false; if (con && con !== ta) con.focus(); }
+  cambiarTexto(t); sesion.ultimo = t;
+}
+async function permiso(c, n) {
+  if (!DEL_JUEGO.includes(c) || numeros.warned || lista(c, true).includes(n)) return true;
+  if (!$('ask2').open) { $('ask2').returnValue = 'no'; $('ask2').showModal(); } await new Promise(r => $('ask2').addEventListener('close', r, { once: true })); if ($('ask2').returnValue !== 'yes') return false;
+  numeros.warned = true; await pedir('warned_pictures', {}); return true;
+}
+const clip = (f, v) => f.numbers === 'bv' ? (v - 1) % 100000 + 1 : v;      /* la voz lleva adelante el numero de quien habla */
+async function elegir(f, v) {
+  const c = f.numbers, k = clip(f, v), hay = lista(c); if (String(v) === f.value) return;
+  if (!hay.includes(k)) { const a = hay.findLast(x => x < k), b = hay.find(x => x > k); $('tryno').textContent = `There is no ${QUE[c]} ${v}` + (hay.length ? `. The nearest: ${[a, b].filter(x => x !== undefined).join(' and ')}.` : '.'); f.ver(f.value); return; }
+  if (await permiso(c, k)) { f.ver(v); aplicar(f, v); } else f.ver(f.value);
+}
+async function mover(f, d) {
+  const c = f.numbers, v = +f.value, k = clip(f, v), sig = h => d > 0 ? h.find(x => x > k) : h.findLast(x => x < k); let s = sig(lista(c));
+  if (s !== undefined && !await permiso(c, s)) { s = sig(lista(c, true)); if (s === undefined) { $('tryno').textContent = `The mod has no other ${QUE[c]} of its own in that direction.`; return; } }
+  if (s === undefined) { $('tryno').textContent = `There is no ${QUE[c]} ${d > 0 ? 'after' : 'before'} this one.`; return; }
+  f.ver(v - k + s); aplicar(f, v - k + s);
+}
+$('try').addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return; e.preventDefault(); const s = sesion; prob = null; if (s) { if (ta.value === s.ultimo) { ta.focus(); callado = true; document.execCommand('undo'); callado = false; } cambiarTexto(s.base); guardar().then(() => { sesion = null; deCampos = ''; ta.focus(); verCampos(); }); } else ta.focus();
+});
+$('try').addEventListener('focusout', e => { if (e.relatedTarget && !$('try').contains(e.relatedTarget) && !callado && e.relatedTarget !== ta) terminar(); }); ta.addEventListener('pointerdown', () => terminar()); ta.addEventListener('keydown', () => terminar());
+function terminar() { if (prob !== null) { const t = prob; prob = null; escribir(t); guardar(); } sesion = null; }
 /* ---- botones y teclas */
 const ir = async n => { await vaciar(); tocado = 0; pedir('go', { n: abierta, line: n }); };
 $('go').onclick = () => ir(renglon()); $('next').onclick = () => pedir('next', {}); $('again').onclick = async () => { await vaciar(); pedir('restart', { n: abierta }); };
@@ -226,7 +295,7 @@ ta.addEventListener('keydown', e => {                             /* sangria de 
 addEventListener('beforeunload', e => { if (espera || enviando || choque) e.preventDefault(); });
 async function empezar() {
   const s = await pedir('state'); escenas = s.scenes; avisado = s.warned; juego = s.at; $('follow').value = s.follow; recibir({ closed: !s.running, names_errors: s.names_errors });
-  if (abierta < 0) await abrir(s.open, true); else if (ta.value === dado) await abrir(abierta); else guardar(); listar(); verJuego();
+  traerNumeros(); if (abierta < 0) await abrir(s.open, true); else if (ta.value === dado) await abrir(abierta); else guardar(); listar(); verJuego();
 }
 const ev = new EventSource('events'); ev.onmessage = e => recibir(JSON.parse(e.data));
 ev.onopen = () => { nota('corte'); empezar(); }; ev.onerror = () => nota('corte', 'The editor was closed in the terminal. Start it again and use the address it prints; copy anything not saved.', true);

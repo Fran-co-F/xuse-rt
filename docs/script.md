@@ -34,7 +34,8 @@ leads to: empty it and write your own there.
 | On the page | |
 |---|---|
 | typing | saves the file, builds that scene and shows the edited line. *After an edit, show: where the game was* keeps the game where it is |
-| Ctrl+Enter, or a click on a line number | takes the game to that line |
+| Play from this line: Ctrl+Enter, or a click on a line number | takes the game to that line and plays it, also if it was already there: the transition moves again and the sound is heard again |
+| Try on line N | appears when the cursor is on a line with a picture, a sound, an effect or a duration: see [below](#pictures-sounds-and-effects) |
 | Next, Alt+N | what a click in the game does. In a choice there is also a button for each option |
 | Restart scene, Alt+R | from the beginning, with the variables as they were on entering |
 | the marked line | where the game is. Play in the window and the mark follows |
@@ -46,6 +47,35 @@ If a line is wrong, the error shows next to it, at the top of the page and in th
 
 **With your own editor:** the files in `script/` are also watched, so saving from VS Code or vim does the same. With `--sin-pagina` there is no page: errors are
 written in the terminal, and closing the game's window ends. If a file changes on disk while it has unsaved changes on the page, the page asks which one to keep.
+
+### Pictures, sounds and effects
+
+Every line is run by the game itself, so all of them can be seen and heard, not only texts:
+
+| Editing or playing | The game shows |
+|---|---|
+| `transition`, `bg … transition=` | the whole transition, from the picture that was there before |
+| `bg`, `bgslot`, `bgcolor`, `sprite`, `filter`, `layer …` | the new picture with the rest of the scene in place. If a transition brings it in, also that transition |
+| `shake`, `flash`, `punch`, `fadeout`, `wait` | the effect, with its real duration |
+| `music`, `sound` | the sound. The music from before that line is also there |
+| a text with `voice=` | the voice, when its number changes or when you play the line. Changing the words does not repeat it |
+
+With the cursor on one of these lines, **Try on line N** has a control for each value, and the game shows each change at once:
+
+- a picture, track, sound or voice: the arrows go to the previous or next number that exists, or type one. It counts the files of the mods too.
+- the type of a transition, the kind of a filter, or how the text appears: a list with the names.
+- durations, positions and strengths: a slider. The line is written when you let go. The colour of `flash`, `bgcolor` and `filter` has its own picker.
+
+What you try stays written in the script. **Esc** puts back what the line said when you started, and Ctrl+Z undoes it in one step.
+
+The game has no names for its pictures and sounds that could be shown without spoiling it, so there are only numbers, and no thumbnails. The first time you
+are about to go through the game's own, a notice asks: they show things from later in the story. With *Only mine*, the arrows stay on the files of your mods.
+
+**Your own pictures and sounds** can be added with the game open: put `bg/9000.png` or `bm/900.ogg` in the mod's folder ([formats](mods.md#what-can-be-replaced)) and it can be used within
+a second. Saving a picture again changes it in the window too. A sound that changed is heard the next time it starts.
+
+What cannot be previewed: a short sound from before the line (only what is still sounding is resumed), how a picture was moving from an earlier line, the menus, and saves. Effects always
+show here, even if they are off in your options.
 
 ### How it gets to a line
 
@@ -64,7 +94,7 @@ says so when that was not enough:
 
 `--sin-navegador` prints the address without opening it, `--puerto N` uses a fixed port, `--programa FILE` says which xuse-rt to use, and `--datos FOLDER` where to
 keep its data. By default the data goes to `script/.live/`, with a copy of your `xuse-rt.ini`. **Your saves are not touched**, and nothing done here is saved as
-read or unlocked. The game's messages are in `script/.live/log.txt`.
+read or unlocked. The game's messages are in `script/.live/log.txt`. `make probar_vivo JUEGO=/path/to/game` runs the tests of all this without a window.
 
 The page only answers this computer, at an address with a random code that changes every time, and it can only read and write the `.scene` files and `names.txt` of that
 folder. Do not share the address while it is open.

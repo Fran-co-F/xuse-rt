@@ -48,6 +48,15 @@ bool mods_malo(const char *nombre, const char *motivo) {
     if (!atomic_exchange(&e->malo, true)) fprintf(stderr, "mods: %s no sirve (%s): no se usa\n", e->ruta, motivo);
     return true;
 }
+size_t mods_numeros(const char *carpeta, uint32_t *v, size_t tope) {
+    size_t l = strlen(carpeta), n = 0;
+    for (size_t i = 0; i < n_ent; i++) {
+        const char *q = ent[i].nombre; if (strncmp(q, carpeta, l) || q[l] != '/' || !q[l + 1] || q[l + 1 + strspn(q + l + 1, "0123456789")] || atomic_load(&ent[i].malo)) continue;
+        if (n < tope) v[n] = (uint32_t)strtoul(q + l + 1, NULL, 10);
+        n++;
+    }
+    return n;
+}
 uint8_t *mods_leer(const char *nombre, size_t *tam) {
     const char *r; *tam = 0;
     while ((r = mods_ruta(nombre))) {

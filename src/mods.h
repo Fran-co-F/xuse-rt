@@ -22,4 +22,5 @@ bool mods_malo(const char *nombre, const char *motivo);
 uint8_t *mods_leer(const char *nombre, size_t *tam);             /* el archivo del mod entero, con malloc; NULL si no hay o no se pudo leer */
 FILE *mods_abrir(const char *ruta);                              /* el del mod para el ultimo tramo de la ruta, o esa ruta */
 const char *mods_nombre(const char *ruta);                       /* ese ultimo tramo */
+size_t mods_numeros(const char *carpeta, uint32_t *v, size_t tope);        /* los N de "carpeta/N" que trajo algun mod, desde el primero agregado; un numero puede estar repetido. Devuelve cuantos hay */
 #endif

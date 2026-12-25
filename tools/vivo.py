@@ -190,6 +190,72 @@ def objetivo(e, l):
     return next((i for i, x in enumerate(e.ins) if x.donde > l), len(e.ins) - 1)
 
 
+SE_VE = {0x54, 0x55, 0x56, 0x70, 0x71, 0x7a, 0x7b, 0x7c, 0x7d, 0x7f, 0x80, 0x82, 0x83, 0x84, 0x85, 0x86, 0x88, 0x8b, 0x8c, 0x8e, 0x8f, 0x90}      # cambian la pantalla sin esperar a nadie, y el 71 espera la transicion
+DE_PASO = SE_VE | {0x01, 0x02, 0x08, 0x0d, 0x10, 0x43, 0x57, 0x58, 0x59, 0x5a, 0x5b}
+def ensayo(e, i):
+    """desde donde hay que correr para ver (y no solo dejar puesta) la instruccion i: si la muestra una transicion, desde ella"""
+    if i < len(e.ins) and e.ins[i].op in SE_VE:
+        for k in range(i - 1, -1, -1):
+            if e.ins[k].op in (0x76, 0x77): return k
+            if e.ins[k].op not in DE_PASO or e.ins[k].op == 0x71: break
+    return i
+
+
+# ---- lo que se puede probar en un renglon desde la pagina: {at: [desde, hasta), label, value, y uno de: numbers (clase), options, range [de, a, paso], color}
+MS = [0, 5000, 50]; RANGOS = {('bg', 'overlay'): [0, 3, 1], ('bg', 'transition'): MS, ('music', 'fade'): MS, ('music stop', 'fade'): MS, ('music change', 'fade'): MS, ('sound', 'fade'): MS, ('sound stop', 'fade'): MS, ('wait', 'ms'): MS,
+    ('shake', 'speed'): [0, 1000, 10], ('shake', 'x'): [0, 100, 1], ('shake', 'y'): [0, 100, 1], ('punch', 'ms'): [50, 3000, 50], ('punch', 'type'): [0, 8, 1], ('fadeout', 'ms'): MS, ('fadeout white', 'ms'): MS, ('transition', 'ms'): MS,
+    ('transition mask', 'ms'): MS, ('transition mask', 'edge'): [-100, 100, 1], ('blur', 'x'): [1, 6, 1], ('blur', 'y'): [1, 6, 1], ('hue', 'hue'): [0, 255, 1], ('hue', 'saturation'): [-256, 256, 4], ('brightness', 'amount'): [-255, 255, 5],
+    ('displace', 'angle'): [0, 3600, 50], ('displace', 'strength'): [0, 100, 1], ('displace', 'phase'): [0, 100, 1], ('filter', 'weight'): [0, 256, 4], ('filterset', 'weight'): [0, 256, 4], ('sprite', 'x'): [0, 800, 5], ('sprite', 'y'): [0, 600, 5]}
+CLASES = {('bg', 'image'): 'bg', ('bgslot', 'image'): 'bg', ('music', 'track'): 'bm', ('music change', 'track'): 'bm', ('sound', 'number'): 'k', ('transition mask', 'image'): 'mask', ('displace', 'map'): 'mask', ('palette', 'number'): 'pal'}
+FORMAS = [('blur', 'blur 3 3'), ('negative', 'negative'), ('hue', 'hue 128'), ('brightness', 'brightness 60'), ('grey', 'grey'), ('palette', 'palette 0'), ('color', 'color #ff8040'), ('inverted_brightness', 'inverted_brightness')]
+def campos(linea, en_lista=False):
+    san = len(linea) - len(linea.lstrip()); q = G.partir_linea(linea)[1]; r = []
+    if not q or linea[san:san + len(q)] != q: return r
+    def poner(a, b, rotulo, **k): r.append(dict(at=[san + a, san + b], label=rotulo, value=q[a:b], **k))
+    def numero(cual, nom, a, b, rotulo=None):
+        v = q[a:b]
+        if (cual, nom) in CLASES:
+            if v.isdigit(): poner(a, b, rotulo or nom, numbers=CLASES[cual, nom])
+        elif (cual, nom) in RANGOS and re.fullmatch(r'-?\d+', v): poner(a, b, rotulo or nom, range=RANGOS[cual, nom])
+    m = G.R_TEXTO.fullmatch(q)
+    if m and not (m.group(1) and m.group(1) in G.RESERVADAS):
+        v = re.search(r'\bvoice=(\d+)', m.group(3))
+        if v: poner(m.start(3) + v.start(1), m.start(3) + v.end(1), 'voice', numbers='bv')
+        return r
+    p = [(x.group(), x.start(), x.end()) for x in G.R_PALABRA.finditer(q)]
+    if en_lista and p and p[0][0].isdigit() or len(p) > 2 and p[0][0] == 'sprite' and p[1][0].isdigit():
+        p = p if en_lista else p[1:]
+        if len(p) > 1 and p[1][0].isdigit(): poner(p[1][1], p[1][2], 'sprite', numbers='bu')
+        for t, a, b in p[2:]:
+            v = re.fullmatch(r'at=(-?\d+),(-?\d+)', t)
+            if v: numero('sprite', 'x', a + v.start(1), a + v.end(1)); numero('sprite', 'y', a + v.start(2), a + v.end(2))
+        return r
+    o = n = None
+    for n in (3, 2, 1):
+        v = G.POR_CABEZA.get(tuple(x[0] for x in p[:n]), ()) if len(p) >= n else ()
+        if v:
+            clases = {x.palabra: k for k in v for x in k.campos if x.clase == 'K'}; o = v[0] if len(v) == 1 else next((clases[x[0]] for x in p[n:] if x[0] in clases), None); break
+    if not o: return r
+    lug = list(o.lugares); cual = o.cabeza; forma = None
+    for t, a, b in p[n:]:
+        k, igual, v = t.partition('=') if re.match(r'\w+=', t) else (t, '', '')
+        c = o.nombrados.get(k) if igual else None; i = a + len(k) + 1 if igual else a
+        if k == 'transition' and igual and cual == 'bg': numero('bg', 'transition', i, b, 'ms'); continue
+        if not igual:
+            if k in o.nombrados and o.nombrados[k].clase[:1] == 'w' or not lug: continue
+            c = lug.pop(0)
+            if c.clase == 'K': forma = [c.palabra, a, b]; continue
+        if not c: continue
+        if forma and not igual: forma[2] = b
+        d = forma[0] if forma and (forma[0], c.nombre) in {**RANGOS, **CLASES} else cual
+        if c.clase == 't': poner(i, b, 'type', options=[[x, x] for x in G.NOMBRE_TRANS]) if q[i:b] in G.NOMBRE_TRANS else None
+        elif c.clase == 'c' and re.fullmatch('#[0-9a-fA-F]{6}', q[i:b]): poner(i, b, 'colour', color=True)
+        elif c.clase == 'r': poner(i, b, 'how', options=[[x, x] for x in G.REVELAR])
+        else: numero(d, c.nombre, i, b)
+    if forma and forma[0] in dict(FORMAS) and 'saturation=' not in q: r.insert(0, dict(at=[san + forma[1], san + forma[2]], label='kind', value=forma[0], options=[[k, q[forma[1]:forma[2]] if k == forma[0] else t] for k, t in FORMAS]))
+    return r
+
+
 # ---- el juego abierto
 class Ventana:
     def __init__(s, orden, entorno, avisar, registro): s.orden, s.entorno, s.avisar, s.registro, s.p = orden, entorno, avisar, registro, None
@@ -200,7 +266,9 @@ class Ventana:
     def escuchar(s, p):
         for x in p.stdout:
             x = x.decode('utf-8', 'replace').strip()
-            if x[:1] == '@': s.avisar(x[1:].split())
+            if x[:1] != '@': continue
+            try: s.avisar(x[1:].split())
+            except Exception: traceback.print_exc()                 # que un aviso raro no deje al editor sordo
         p.wait()
         if s.p is p: s.avisar(['cerrado', str(p.returncode)])
     def decir(s, *renglones):
@@ -277,7 +345,7 @@ class Sesion:
             poner(os.path.join(carpeta, f'{s.del_juego:04d}.scene'), practica(j, s.del_juego).encode()); s.memo['open'] = s.del_juego
         print('building the mod...', flush=True); s.t = Taller(carpeta, juego, mod); abierta = s.memo.get('open')
         s.abierta = abierta if abierta in s.t.texto else max(s.t.texto); s.donde = None; s.espera = False; s.eleccion = 0; s.var = {}; s.t0 = None; s.fallo_en = None; s.recordar(open=s.abierta)
-        s.firmas = s.mirar(); s.nuevas_firmas = {}; d = datos or s.priv; os.makedirs(d, exist_ok=True)
+        s.firmas = s.mirar(); s.nuevas_firmas = {}; s.numeros, s.propios, s.sueltos, s.sueltos_antes = {}, {}, s.mirar_mod(), {}; d = datos or s.priv; os.makedirs(d, exist_ok=True)
         if not datos: heredar_ini(d)
         ent = dict(os.environ); s.v = Ventana([programa, '--vivo', os.path.abspath(mod), '--datos', d, '--texthooker', '0', juego], ent, s.aviso, os.path.join(s.priv, 'log.txt'))
     def recordar(s, **k):
@@ -307,6 +375,10 @@ class Sesion:
             elif x[0] == 'var': s.var[int(x[1])] = int(x[2]); s.contar(var=dict(id=int(x[1]), name=s.t.n.variable(int(x[1])), value=int(x[2])))
             elif x[0] in ('fin', 'error'): s.fallo_en = x[0]; s.contar(stopped=x[0], scene=int(x[1]), line=s.linea(int(x[1]), int(x[2])))
             elif x[0] == 'llego': s.contar(arrived=['ok', 'forced', 'jump', 'failed', 'entry'][int(x[3])], scene=int(x[1]), line=s.linea(int(x[1]), int(x[2])))
+            elif x[0] == 'suena': s.contar(sound=dict(kind=['music', 'sound', 'voice', 'voice'][int(x[1])], number=int(x[2])))
+            elif x[0] == 'listo': s.v.decir('numeros')
+            elif x[0] == 'numeros' and x[1] == 'fin': s.contar(numbers=True)
+            elif x[0] in ('numeros', 'propios'): getattr(s, x[0])[x[1]] = [[int(k) for k in t.split('-')] for t in x[2:]]
             elif x[0] == 'visto' and s.t0: s.ms = round((time.perf_counter() - s.t0) * 1000); s.t0 = None; s.contar(took=s.ms)
             elif x[0] == 'cerrado': s.donde = None; s.contar(closed=True)
             s.ultimo = x
@@ -322,7 +394,8 @@ class Sesion:
             if antes: a0, _ = cambiado(antes.texto.split('\n'), b); p = min(p, a0) if p == f else p
             if p == f: l = max(p, 1)                                # solo se saco: el de antes
             else: l = cursor if cursor and p < cursor <= f else next((k + 1 for k in range(p, f) if G.partir_linea(b[k])[1]), p + 1)
-            v = tramos(antes.ins, e.ins) if antes else []; o, modo = objetivo(e, l), 1
+            v = tramos(antes.ins, e.ins) if antes else []; o, modo = ensayo(e, objetivo(e, l)), 1
+            if antes and {x.voz for x in e.ins if p < x.donde <= f and x.voz} - {x.voz for x in antes.ins if p < x.donde <= f + len(a) - len(b) and x.voz}: modo = 5      # una voz nueva: que se oiga
             if seguir == 'stay' and s.donde: modo = 3; o = pasar(v, s.donde[1]) if s.donde[0] == n else o
             viejo_o = next((k + o - j for k, j, m in v if j <= o < j + m), -1)
             s.v.decir(*(f'archivo {x}\t{os.path.abspath(os.path.join(s.t.mod, x))}' for x in ('0.cd', *(f'{k:04d}.cd' for k in s.t.sal if k >= 0)) if os.path.exists(os.path.join(s.t.mod, x))),
@@ -331,7 +404,7 @@ class Sesion:
             return []
     def ir(s, n, l):
         with s.traba:
-            e = s.t.e[n]; l = trasladar(s.t.texto[n].split('\n'), e.texto.split('\n'), l); s.t0 = time.perf_counter(); s.v.viva() or s.abrir_juego(n); s.v.decir(f'ir {n} {objetivo(e, l)} 0')
+            e = s.t.e[n]; l = trasladar(s.t.texto[n].split('\n'), e.texto.split('\n'), l); s.t0 = time.perf_counter(); s.v.viva() or s.abrir_juego(n); s.v.decir(f'ir {n} {ensayo(e, objetivo(e, l))} 0')
     def escenas(s): return dict(mine=[n for n in sorted(s.t.texto) if n >= s.del_juego], game=[n for n in sorted(s.t.texto) if n < s.del_juego], bad=[n for n, v in s.t.err.items() if v])
     def nueva(s):
         with s.traba:
@@ -357,10 +430,25 @@ class Sesion:
                     try: q = x.stat(); r[x.name] = q.st_mtime_ns, q.st_size
                     except OSError: pass
         return r
+    def mirar_mod(s):                                               # las imagenes y los sonidos del mod, que se pueden agregar o cambiar con el juego abierto
+        r = {}
+        for d, _, v in os.walk(s.t.mod):
+            for x in v:
+                f = os.path.join(d, x); k = os.path.relpath(f, s.t.mod).replace(os.sep, '/')
+                if x[:1] == '.' or x.endswith(('.cd', '.nuevo')): continue
+                try: q = os.stat(f); r[k] = q.st_mtime_ns, q.st_size
+                except OSError: pass
+        return r
+    def vigilar_mod(s):
+        f = s.mirar_mod(); v = [x for x, q in f.items() if s.sueltos.get(x) != q]; listos = [x for x in v if s.sueltos_antes.get(x) == f[x]]; s.sueltos_antes = {x: f[x] for x in v}
+        if not listos: return
+        with s.traba: s.sueltos.update({x: f[x] for x in listos}); s.v.decir(*(f'archivo {x}\t{os.path.abspath(os.path.join(s.t.mod, x))}' for x in listos), 'numeros')
     def vigilar(s):
+        vuelta = 0
         while True:
-            time.sleep(.08)
+            time.sleep(.08); vuelta += 1
             try:
+                if vuelta % 6 == 0: s.vigilar_mod()
                 f = s.mirar(); v = [x for x, q in f.items() if s.firmas.get(x) != q]; listos = [x for x in v if s.nuevas_firmas.get(x) == f[x]]; s.nuevas_firmas = {x: f[x] for x in v}      # dos veces igual: ya terminaron de escribirlo
                 for x in listos:
                     with s.traba:
@@ -420,6 +508,8 @@ class Pedido(http.server.BaseHTTPRequestHandler):
                 if n < z.del_juego and not z.memo.get('warned'): s.responder(409, dict(error='warning')); return
                 z.abierta = n; z.recordar(open=n)
                 s.responder(200, dict(text=z.t.texto[n], hash=huella(z.t.texto[n]), errors=[dict(line=l, text=m) for l, m in z.t.err.get(n, ())], warnings=[dict(line=l, text=m) for l, m in z.t.av.get(n, ())], vars=z.variables(n), at=z.lugar()))
+        elif que == 'numbers':
+            with z.traba: s.responder(200, dict(all=z.numeros, own=z.propios, warned=bool(z.memo.get('warned_pictures'))))
         elif que == 'events': s.eventos(z)
         else: s.responder(404, dict(error='not found'))
     def eventos(s, z):
@@ -451,7 +541,7 @@ class Pedido(http.server.BaseHTTPRequestHandler):
                 disco = z.t.leer(z.t.archivo(n)) if os.path.exists(z.t.archivo(n)) else None
                 if disco is not None and huella(disco) != a.get('hash') and disco != t and not a.get('force'): return 409, dict(error='conflict', text=disco, hash=huella(disco))
                 if disco != t: z.t.guardar(n, t); z.firmas.update({k: v for k, v in z.mirar().items() if k == f'{n:04d}.scene'})
-                if t != z.t.texto[n]: z.cambio(n, t, int(a.get('line') or 0) or None, z.memo.get('follow', 'edit'), a.get('origin'))
+                if t != z.t.texto[n]: z.cambio(n, t, int(a.get('line') or 0) or None, 'edit' if a.get('play') else z.memo.get('follow', 'edit'), a.get('origin'))
                 return dict(hash=huella(t))
             if que == 'go': z.ir(int(a['n']), int(a['line'])); return
             if que == 'restart': n = int(a['n']); assert n in z.t.texto; z.v.viva() or z.abrir_juego(n); z.v.decir(f'reiniciar {n}'); return
@@ -465,6 +555,8 @@ class Pedido(http.server.BaseHTTPRequestHandler):
             if que == 'new_scene': return dict(n=z.nueva())
             if que == 'follow': z.recordar(follow='stay' if a['value'] == 'stay' else 'edit'); return
             if que == 'warned': z.recordar(warned=True); return
+            if que == 'warned_pictures': z.recordar(warned_pictures=True); return
+            if que == 'fields': return dict(fields=campos(str(a['text']), bool(a.get('list'))))
             return 404, dict(error='not found')
 
 

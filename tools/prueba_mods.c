@@ -173,7 +173,11 @@ static void probar_archivos(void) {
     uint8_t d[600]; size_t n; BaseEtiquetas b; char err[160];
     VER(mods_agregar("HD\\CDFiles/0007.CD", "a") && !strcmp(mods_ruta("0007.cd"), "a") && mods_agregar("0007.cd", "b") && !strcmp(mods_ruta("0007.cd"), "b") && !mods_ruta("0008.cd"));
     VER(mods_malo("0007.cd", "prueba") && !strcmp(mods_ruta("0007.cd"), "a") && mods_malo("0007.cd", "prueba") && !mods_ruta("0007.cd") && !mods_malo("0007.cd", "prueba"));
-    VER(mods_agregar("bg/00069.png", "c") && !strcmp(mods_ruta("bg/69"), "c") && mods_agregar("wnd/WaitIcon/3.png", "d") && !strcmp(mods_ruta("waiticon/3"), "d")); mods_soltar(); VER(!mods_ruta("bg/69"));
+    VER(mods_agregar("bg/00069.png", "c") && !strcmp(mods_ruta("bg/69"), "c") && mods_agregar("wnd/WaitIcon/3.png", "d") && !strcmp(mods_ruta("waiticon/3"), "d")); {
+        uint32_t v[4]; mods_agregar("bg/070.png", "e"); mods_agregar("bg/x.png", "e"); mods_agregar("bgx/3.png", "e"); VER(mods_numeros("bg", v, 4) == 2 && v[0] == 69 && v[1] == 70 && mods_numeros("bg", v, 1) == 2 && !mods_numeros("bu", v, 4));
+        mods_malo("bg/70", "prueba"); VER(mods_numeros("bg", v, 4) == 1); mods_agregar("bg/070.png", "e"); VER(mods_numeros("bg", v, 4) == 2);      /* la misma ruta otra vez: cambio, y vuelve a servir */
+    }
+    mods_soltar(); VER(!mods_ruta("bg/69"));
     /* el "juego": 0.cd y una escena; y mods sanos, vacios, cortados y con basura */
     n = armar_etiquetas(d, "a?x"); grabar(DIR "0.cd", d, n); VER(!rename(DIR "0.cd", "build/prueba_mods/0.cd")); VER(etiquetas_cargar(&b, "build/prueba_mods") && b.n == 1 && !strcmp(b.nombres, "a?x")); free(b.e); free(b.nombres);
     n = armar_cd(d, 1); grabar("build/prueba_mods/0003.cd", d, n);

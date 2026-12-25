@@ -43,11 +43,14 @@ class Navegador:                                                    # DevTools p
         try: s.p.wait(10)
         except subprocess.TimeoutExpired: s.p.kill()
 
+def ta_es(z, n): return b.js('ta.value') == z.t.texto[n]
 with tempfile.TemporaryDirectory(prefix='pagina', ignore_cleanup_errors=True) as d:
     z = Sesion(d + '/guion', JUEGO, d + '/mod', EXE if os.path.isabs(EXE) else os.path.abspath(EXE), d + '/datos'); n = z.del_juego
     srv = V.Servidor(('127.0.0.1', 0), V.Pedido); srv.sesion = z; srv.codigo = 'codigo-de-prueba'; threading.Thread(target=srv.serve_forever, daemon=True).start(); threading.Thread(target=z.vigilar, daemon=True).start(); z.abrir_juego(); quieto(z)
     os.makedirs(d + '/perfil'); b = Navegador(d + '/perfil'); js = b.js
     try:
+        # un navegador con bloqueador propio, recien instalado, frena los pedidos y vuelve a cargar la pagina cuando termina de arrancar: se espera en otra direccion
+        dire = f'http://127.0.0.1:{srv.server_address[1]}/codigo-de-prueba/'; b.pedir('Page.navigate', url=dire + 'state'); esperar(lambda: js("Promise.race([fetch('state').then(r => r.status), new Promise(r => setTimeout(r, 500))])") == 200, 30); time.sleep(2)
         b.pedir('Page.navigate', url=f'http://127.0.0.1:{srv.server_address[1]}/codigo-de-prueba/'); ver(esperar(lambda: js('typeof abierta !== "undefined" && abierta') == n), 'abre la escena de practica'); quieto(z); time.sleep(.3)
         ver(js('ta.value') == z.t.texto[n], 'el texto entero'); ver(js("document.querySelectorAll('#game li').length") == z.del_juego and js("$('det').open") is False, 'las escenas del juego, cerradas'); ver('practice' not in js("$('game').textContent"), 'solo numeros')
         ver(js("document.querySelector('#gut .now')?.dataset.n") == str(z.linea(*z.donde)), 'marca el renglon del juego'); ver(js("[...document.querySelectorAll('#hl .s')].length > 3 && [...document.querySelectorAll('#hl .k')].length > 3"), 'colores')
@@ -77,6 +80,22 @@ with tempfile.TemporaryDirectory(prefix='pagina', ignore_cleanup_errors=True) as
         b.clic("$('new')"); ver(esperar(lambda: js('abierta') == n + 1 and z.donde and z.donde[0] == n + 1), 'escena nueva'); quieto(z); js("$('det').open = true"); js("$('game').children[5].firstChild.click()"); ver(esperar(lambda: js("$('ask').open")), 'pide permiso para una del juego'); ver(js('abierta') == n + 1, 'y mientras no la muestra')
         b.clic("$('ask').querySelector('button[value=no]')"); time.sleep(.2); ver(js('abierta') == n + 1, 'volver'); js("$('game').children[5].firstChild.click()"); esperar(lambda: js("$('ask').open")); b.clic("$('ask').querySelector('button[value=yes]')"); ver(esperar(lambda: js('abierta') == 5), 'abrirla'); ver(z.memo.get('warned') is True, 'se acuerda')
         js(f"$('mine').children[0].firstChild.click()"); ver(esperar(lambda: js('abierta') == n), 'volver a la propia')
+        # probar en el renglon: el fondo con las flechas (y el aviso la primera vez), arrastrar la duracion, el tipo, Esc y deshacer
+        base = z.t.texto[n]; m = next(i + 1 for i, x in enumerate(base.split('\n')) if x.startswith('bg ')); viejo = base.split('\n')[m - 1]; num = int(viejo.split()[1]); en = lambda: z.t.texto[n].split('\n')[m - 1]; ver(esperar(lambda: js('(numeros.all.bg || []).length > 0')), 'los numeros que existen')
+        js(f'ta.focus(); ponerCursor({m})'); ver(esperar(lambda: js("$('rows').childElementCount") == 2 and not js("$('try').hidden")), 'los campos del renglon'); sig = "$('rows').children[0].querySelectorAll('button')[1]"
+        b.clic(sig); ver(esperar(lambda: js("$('ask2').open")), 'pide permiso para recorrer las del juego'); b.clic("$('ask2').querySelector('button[value=no]')"); time.sleep(.3); ver(en() == viejo and 'no other background of its own' in js("$('tryno').textContent"), 'solo las propias: no cambia nada')
+        b.clic(sig); esperar(lambda: js("$('ask2').open")); b.clic("$('ask2').querySelector('button[value=yes]')"); ver(esperar(lambda: en() == viejo.replace(f'bg {num}', f'bg {num + 1}')), f'el fondo que sigue: {en()}'); ver(z.memo.get('warned_pictures') is True, 'se acuerda')
+        k = len(z.pasos); b.clic(sig); ver(esperar(lambda: f'bg {num + 2} ' in en()) and esperar(lambda: ta_es(z, n)), 'y otro'); quieto(z); ver(renglon_de(z).startswith('Ana') and len(z.pasos) > k, 'el juego lo corre')
+        if FOTO: open(FOTO.replace('.png', '_probar.png'), 'wb').write(base64.b64decode(b.pedir('Page.captureScreenshot')['data']))
+        js("(() => { const i = $('rows').children[0].querySelector('input'); i.value = 99999; i.onchange(); })()"); ver(esperar(lambda: 'There is no background 99999' in js("$('tryno').textContent")) and f'bg {num + 2} ' in en() and js("$('rows').children[0].querySelector('input').value") == str(num + 2), 'uno que no existe no se escribe')
+        q = js("(() => { const r = $('rows').children[1].querySelector('[type=range]').getBoundingClientRect(); return [r.x, r.y + r.height / 2, r.width]; })()"); raton = lambda t, x, bt='left': b.pedir('Input.dispatchMouseEvent', type=t, x=x, y=q[1], button=bt, buttons=1, clickCount=1)
+        raton('mousePressed', q[0] + q[2] * .15); antes = js('ta.value'); vistos = set()
+        for x in range(20, 80, 6): raton('mouseMoved', q[0] + q[2] * x / 100); time.sleep(.06); vistos.add(en())
+        esperar(lambda: en() not in vistos or len(vistos) > 2); ver(len(vistos) > 2 and js('ta.value') == antes, f'arrastrando, el juego lo muestra y el editor todavia no ({len(vistos)})'); raton('mouseReleased', q[0] + q[2] * .8); ver(esperar(lambda: ta_es(z, n) and js('ta.value') != antes and open(z.t.archivo(n), encoding='utf-8').read() == js('ta.value')), 'al soltar queda escrito'); ver(3500 < int(en().split('=')[1]) < 4500, f'la duracion: {en()}')
+        b.tecla('Escape', 27); ver(esperar(lambda: en() == viejo) and js('ta.value') == base, 'Esc vuelve al que estaba'); time.sleep(.3); quieto(z); ver(js('document.activeElement.id') == 'ta', 'y al texto')
+        esperar(lambda: js("$('rows').childElementCount") == 2); [(b.clic(sig), time.sleep(.25)) for _ in range(3)]; ver(esperar(lambda: f'bg {num + 3} ' in en()), 'tres mas'); js('ta.focus()'); b.tecla('z', 90, 'KeyZ', 2); ver(esperar(lambda: en() == viejo), f'todo eso se deshace de una vez: {en()}')
+        js("ta.setSelectionRange(ta.value.length, ta.value.length)"); b.escribir('\ntransition fade 700'); ver(esperar(lambda: js("$('rows').querySelector('select')?.length") == len(G.NOMBRE_TRANS)), 'los tipos por nombre'); b.clic("$('rows').children[0].querySelectorAll('button')[1]"); ver(esperar(lambda: z.t.texto[n].endswith('transition ' + G.NOMBRE_TRANS[G.NOMBRE_TRANS.index('fade') + 1] + ' 700')), 'el tipo que sigue')
+        V.poner(z.t.archivo(n), base.encode()); ver(esperar(lambda: js('ta.value') == base), 'como estaba')
         # una escena larga, sin trabarse
         largas = max((x for x in z.t.texto if x < z.del_juego), key=lambda x: len(z.t.texto[x])); js(f'abrir({largas})'); esperar(lambda: js('abierta') == largas); ms = js("(() => { const t = performance.now(); for (let i = 0; i < 20; i++) { ta.scrollTop = i * 5000; leerTexto(); dibujarYa(); } return (performance.now() - t) / 20; })()"); ver(ms < 30, f'dibujar la larga: {ms}'); js(f'abrir({n})'); esperar(lambda: js('abierta') == n)
         # la ventana del juego cerrada
