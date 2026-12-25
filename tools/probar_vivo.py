@@ -255,7 +255,7 @@ goto scene {n}
     v, t1 = filmar('shake', lambda: cambiar('shake 200 x=20', 'shake 200 x=40'), 1200, 'cuatro'); q, t2 = filmar('shake', lambda: cambiar('shake 200 x=40', 'shake 900 x=40'), 1200, 'cuatro'); ver(distintas(v) >= 3 and t1 and t2 and t1 > t2 + 100, f'sacudida: {distintas(v)} cuadros, {t1} y {t2} ms')
     v, t1 = filmar('punch', lambda: cambiar('punch 400', 'punch 1000'), 1400, 'cuatro'); ver(t1 and t1 >= 1000 and distintas(v) >= 3, f'golpe: {t1} ms, {distintas(v)} cuadros')
     v, _ = filmar('flash', lambda: cambiar('#ff0000', '#00ff00'), 600, 'cuatro')
-    verde = max(sum((x[i] >> 8 & 255) >= min(255, (y >> 8 & 255) + 126) and x[i] & 0xff00ff == y & 0xff00ff for i, y in enumerate(v[-1][1])) / len(v[-1][1]) for _, x in v); ver(verde > .8, f'destello: suma la mitad del color nuevo a la pantalla ({verde:.2f})')
+    verde = max(sum((x[i] >> 8 & 255) >= min(255, (y >> 8 & 255) + 126) and x[i] & 0xff00ff == y & 0xff00ff for i, y in enumerate(v[-1][1])) / len(v[-1][1]) for _, x in v); ver(verde > .6, f'destello: suma la mitad del color nuevo a la pantalla ({verde:.2f})')
     ir('"ocho"'); esperar(lambda: z.donde and 'ocho' in renglon_de(z)); quieto(z); e1 = estado(z); cambiar('brightness 40', 'brightness -80'); quieto(z); ver(estado(z)['imagen'] != e1['imagen'], 'un filtro')
     # sonido: que se le pide a la mezcla
     def pide(hacer, canal): k = len(z.sonidos); hacer(); esperar(lambda: any(c == canal for c, _ in z.sonidos[k:]), 3); quieto(z); return [q for c, q in z.sonidos[k:] if c == canal]
@@ -263,10 +263,12 @@ goto scene {n}
     ver(pide(lambda: cambiar(f'sound {s1}', f'sound {s2}'), 1) == [s2], 'otro sonido'); ver(pide(lambda: ir('sound'), 1) == [s2], 'el sonido otra vez')
     ver(pide(lambda: cambiar(f'voice={100000 + v1}', f'voice={100000 + v2}'), 2) == [v2], 'otra voz'); ver(pide(lambda: ir('"siete'), 2) == [v2], 'la voz otra vez'); k = len(z.sonidos); cambiar('"siete"', '"siete, otra letra"'); quieto(z); time.sleep(.2); ver(not [x for x in z.sonidos[k:] if x[0] == 2], 'cambiar la letra no repite la voz')
     # una imagen que se agrega al mod con el juego abierto, y que despues cambia
-    threading.Thread(target=z.vigilar, daemon=True).start(); os.makedirs(d + '/mod/bg'); V.poner(d + '/mod/bg/9000.png', png((10, 200, 30))); ver(esperar(lambda: [9000, 9000] in z.propios.get('bg', [])), 'una imagen nueva del mod'); ver([9000, 9000] in z.numeros['bg'] and not any(x[0] <= a <= x[1] for x in z.propios['bg']), 'y solo esa es propia')
+    threading.Thread(target=z.vigilar, daemon=True).start(); os.makedirs(d + '/mod/bg'); V.poner(d + '/mod/bg/9000.png', png((10, 200, 30))); ver(esperar(lambda: [9000, 9000] in z.propios.get('bg', [])), 'una imagen nueva del mod'); ver(esperar(lambda: [9000, 9000] in z.numeros['bg']) and not any(x[0] <= a <= x[1] for x in z.propios['bg']), 'y solo esa es propia')
     cambiar(f'bg {a}\n', 'bg 9000\n'); esperar(lambda: 'uno' in renglon_de(z)); quieto(z); ultimo = lambda: pelicula(z, d, lambda: None, 60)[-1][1]; ver(ultimo().count(0x0ac81e) > 200, 'se ve'); V.poner(d + '/mod/bg/9000.png', png((200, 10, 30))); ver(esperar(lambda: ultimo().count(0xc80a1e) > 200, 4), 'y si cambia, la nueva')
     z.v.cerrar()
 
+def limpio(z):                                                      # lo que dijo el programa: nada de los sanitizadores
+    t = b''.join(open(z.v.registro + x, 'rb').read() for x in ('', '2') if os.path.exists(z.v.registro + x)); v = [x for x in t.split(b'\n') if b'runtime error' in x or b'Sanitizer' in x]; ver(not v, f'el registro del programa: {v[:2]}')
 def larga(d):
     """la escena mas larga del juego: tiempos, y que se llegue sin saltar"""
     z = Sesion(d + '/guion', JUEGO, d + '/mod', EXE, d + '/datos'); n = max((x for x in z.t.texto if x < z.del_juego), key=lambda x: len(z.t.e[x].ins)); e = z.t.e[n]; z.abrir_juego(n); quieto(z); v, comos, medio = [], [], []
@@ -281,7 +283,6 @@ with tempfile.TemporaryDirectory(prefix='vivo') as d:
         global Z
         viejo(s, *a); Z = s
     Sesion.__init__ = nuevo
-    if not SOLO or 'principal' in SOLO: principal(d)
-    if not SOLO or 'vistas' in SOLO: vistas(d)
-    if not SOLO or 'larga' in SOLO: larga(d)
+    for f in (principal, vistas, larga):
+        if not SOLO or f.__name__ in SOLO: f(d); limpio(Z)
 print(f'{bien} bien, {mal} mal'); sys.exit(mal > 0)

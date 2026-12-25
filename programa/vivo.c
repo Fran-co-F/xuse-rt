@@ -343,7 +343,7 @@ static void llegar(int esc, uint32_t pc, int antes, int modo, bool de_nuevo) {
     if (V.bi < 0) { V.quieto = true; m->sal = V.normal; decir("llego %d %u 3 0", esc, pc); return; }
     Base *b = V.base[V.bi]; size_t h0 = b->hecho0; if (de_nuevo) { pc = b->pc; V.n_hechos = h0; V.n_pasos = b->paso0; }
     V.t_esc = esc; V.t_pc = pc; V.rep = true; V.t_vez = antes >= 0 ? veces(esc, (uint32_t)antes) : 0; if (!V.t_vez) V.t_vez = 1;       /* la ultima vez que paso por ahi */
-    free(V.diario); V.n_diario = V.n_hechos - h0; V.diario = malloc((V.n_diario + 1) * sizeof *V.diario); if (V.diario) memcpy(V.diario, V.hechos + h0, V.n_diario * sizeof *V.diario); else V.n_diario = 0;
+    free(V.diario); V.n_diario = V.n_hechos - h0; V.diario = malloc((V.n_diario + 1) * sizeof *V.diario); if (!V.diario) V.n_diario = 0; else if (V.n_diario) memcpy(V.diario, V.hechos + h0, V.n_diario * sizeof *V.diario);
     while (V.n_base > V.bi + 1) base_soltar(V.base[--V.n_base]);
     alcance_soltar(); V.visto = 0; V.forzar = 0; m->sal = V.muda; m->cap_inicio_cb = NULL; m->cap_borrar_cb = NULL; m->no_leido_cb = NULL; m->auto_cb = NULL;
     bool ok = probar_todo(TOPE_MS), camino = b->pc < V.n_alcanza && V.alcanza[b->pc];

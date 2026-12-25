@@ -589,6 +589,8 @@ def main(a):
         srv = Servidor(('127.0.0.1', int(op.get('--puerto', 0))), Pedido); srv.sesion = z; srv.codigo = secrets.token_urlsafe(18); threading.Thread(target=srv.serve_forever, daemon=True).start()
         url = f'http://127.0.0.1:{srv.server_address[1]}/{srv.codigo}/'; print(f'editor: {url}', flush=True)
         if '--sin-navegador' not in op: threading.Thread(target=webbrowser.open, args=(url,), daemon=True).start()
+    for n, v in sorted(z.t.err.items()):
+        for l, m in v: print(f'{n:04d}.scene:{l}: {m}', flush=True)
     threading.Thread(target=z.vigilar, daemon=True).start(); z.abrir_juego()
     print(f'watching {z.dir}: save a .scene and the game shows it. Ctrl+C ends', flush=True)
     try:

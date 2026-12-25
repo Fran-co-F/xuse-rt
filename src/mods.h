@@ -14,7 +14,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
-bool mods_agregar(const char *rel, const char *ruta);            /* rel: dentro del mod, en UTF-8. El ultimo agregado gana. Todos antes de abrir el juego */
+bool mods_agregar(const char *rel, const char *ruta);            /* rel: dentro del mod, en UTF-8. El ultimo agregado gana. Todos antes de abrir el juego; con el juego abierto solo los agrega --vivo, que no tiene otros hilos leyendo */
 void mods_soltar(void);
 void mods_registrar(bool si);                                    /* escribe cada nombre que se busca, y si salio de un mod */
 const char *mods_ruta(const char *nombre);                       /* NULL: no hay mod para ese nombre */

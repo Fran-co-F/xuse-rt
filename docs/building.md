@@ -72,6 +72,7 @@ make test                        # what can be tested without the game
 make asan                        # the same with AddressSanitizer and UBSan
 make test JUEGO=/path/to/game    # adds the tests that need it
 make probar_programa JUEGO=...   # the whole program, with random clicks and choices
+make probar_vivo JUEGO=...       # the live script editor and its page (with a Chromium-like browser, if there is one)
 make probar_mineria JUEGO=...    # texthooker and image filters; uses the graphics card
 make comparar                    # against recordings of the original engine
 make probar_windows JUEGO=...    # the Windows build, under Wine
