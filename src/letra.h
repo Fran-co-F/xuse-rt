@@ -88,5 +88,7 @@ bool fuente_glifo_grande(Fuente *f, int fuente_id, int tam, int peso, bool dura,
 /* 0x4897d0 + 0x489990: construye la superficie RGBA del glifo con sombra/borde/color y devuelve
  * (dx, dy) relativo a la celda, mas (pad_x, pad_y) de margen interno (para subrayado 0x489350). */
 bool letra_construir(Superficie *out, int *out_dx, int *out_dy, int *pad_x, int *pad_y, const LetraGlifo *g, const LetraEstilo *est);
+/* lo mismo sin pintar: out queda con el tamano y sin pixeles */
+bool letra_medir(Superficie *out, int *out_dx, int *out_dy, int *pad_x, int *pad_y, const LetraGlifo *g, const LetraEstilo *est);
 
 #endif
